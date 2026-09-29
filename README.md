@@ -266,6 +266,17 @@ Before uninstalling, `/scene off` and prune entries you don't want to keep from 
 
 ## Changelog
 
+### v0.12.0 (2026-09-30)
+
+* **学习场景 (learning) 重磅升级**：
+  * **内置 `course-book` v2.5 出版级书稿工厂技能**：
+    * 支持从学习对话中增量沉淀 HTML 出版物，自动提取【模块 ➔ 章节 ➔ 小节】三级树状大纲并生成点导线（Dots Leader）目录；
+    * 内置**真·A4 物理拆页装订引擎**与**代码块防跨页撕裂保护**（上一页优雅留白，代码块完整推入新页顶部）；
+    * 内置**沉浸式纸质书单页键盘翻阅系统 (`paging.js`)**，支持键盘 `←` / `→` / `Space` / `PageUp/Down` 秒级翻书；
+    * 经典动物版画排印风格，配备真双面印刷页眉（`模块 • 章节` 单行防折行）与连续真实流水页脚（`— 第 N 页 —`）。
+  * **升级 `eli5` 教学技能**：注入实战淬炼的「比喻三分法（直觉建立 ➔ 理性归位 ➔ 平实直说）」终版铁律与「诚实教学六诫」；
+  * **预置 `/notes` 交互提示词模板**：打通浏览器内画线批注到 AI 针对性审校修改的双向闭环。
+
 ### v0.11.1 (2026-09-24)
 
 - **Anchor-form fix for borrowed detection** — a pre-existing zero-exposure anchor entry (`{source, autoload:false, skills:[]}`) in user settings (e.g. written by ≤v0.10 without being recorded in the anchors ledger) is no longer misjudged as a user-configured global: re-activation now normalizes it back into the anchor ledger and lands the project delta instead of skipping it as borrowed
