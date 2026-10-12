@@ -96,6 +96,8 @@ export interface SceneDef {
 	/** prompt 模板文件/目录路径（.md），支持 ~ 前缀；经 resources_discover 动态注入，不落 settings。
 	 *  同名时优先级低于用户手写模板（~/.pi/agent/prompts、项目 .pi/prompts）与包模板 */
 	prompts?: string[];
+	/** 场景专有 MCP servers 配置；激活时动态注入 settings.json，切走时精确回收 */
+	mcpServers?: Record<string, unknown>;
 }
 
 export interface EvolveConfig {
@@ -140,7 +142,7 @@ export interface SceneState {
 	/** 当前激活场景名；null = 仅通用层 */
 	active: string | null;
 	/** 本扩展注入 settings 的条目（切走时精确摘除） */
-	managed: { packages: PackageEntry[]; skills: string[] };
+	managed: { packages: PackageEntry[]; skills: string[]; mcpServers?: string[] };
 	/** v0.7 资产锚点（git 包 {source, autoload:false, skills:[]}）：零暴露 + 共享全局
 	 *  克隆；off/切换不摘，让下次切换零下载秒切。仅全局层 state 使用。 */
 	anchors?: PackageEntry[];
@@ -157,6 +159,21 @@ export interface ApplyResult {
 	removedSkills: string[];
 	borrowedPackages: PackageEntry[];
 	borrowedSkills: string[];
+	addedMcpServers?: string[];
+	removedMcpServers?: string[];
+	borrowedMcpServers?: string[];
+}
+
+export interface ImportReport {
+	sceneName: string;
+	sourcePath: string;
+	skillsCount: number;
+	skills: string[];
+	promptsCount: number;
+	prompts: string[];
+	mcpServersCount: number;
+	mcpServers: string[];
+	description: string;
 }
 
 // ── 工具函数 ────────────────────────────────────────────────
@@ -467,6 +484,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			managed: {
 				packages: Array.isArray(s.managed?.packages) ? s.managed!.packages : [],
 				skills: Array.isArray(s.managed?.skills) ? s.managed!.skills : [],
+				mcpServers: Array.isArray(s.managed?.mcpServers) ? s.managed!.mcpServers : [],
 			},
 			anchors: Array.isArray(s.anchors) ? s.anchors : [],
 			version: s.version,
@@ -519,7 +537,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 
 	/** 解析场景（沿 extends 链 union 合并，带环检测）——主场景/子场景的落点 */
 	function resolveScene(name: string, cfg: ScenesFile): SceneDef {
-		const merged: SceneDef = { packages: [], skills: [], prompts: [] };
+		const merged: SceneDef = { packages: [], skills: [], prompts: [], mcpServers: {} };
 		const seen = new Set<string>();
 		let cur: string | null = name;
 		while (cur) {
@@ -530,6 +548,9 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			merged.packages = dedupeEntries([...(merged.packages ?? []), ...(def.packages ?? [])]);
 			merged.skills = [...new Set([...(merged.skills ?? []), ...(def.skills ?? [])])];
 			merged.prompts = [...new Set([...(merged.prompts ?? []), ...(def.prompts ?? [])])];
+			if (def.mcpServers) {
+				merged.mcpServers = { ...(merged.mcpServers ?? {}), ...def.mcpServers };
+			}
 			if (def.description && !merged.description) merged.description = def.description;
 			cur = def.extends ?? null;
 		}
@@ -546,7 +567,16 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	function computeTarget(
 		active: string | null,
 		cfg: ScenesFile,
-	): { packages: PackageEntry[]; commonPackages: PackageEntry[]; scenePackages: PackageEntry[]; skills: string[]; commonSkills: string[]; sceneSkills: string[]; prompts: string[] } {
+	): {
+		packages: PackageEntry[];
+		commonPackages: PackageEntry[];
+		scenePackages: PackageEntry[];
+		skills: string[];
+		commonSkills: string[];
+		sceneSkills: string[];
+		prompts: string[];
+		mcpServers: Record<string, unknown>;
+	} {
 		const common = cfg.common ?? {};
 		let scene: SceneDef = {};
 		if (active) scene = resolveScene(active, cfg);
@@ -559,7 +589,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		const sceneSkills = [...new Set([...(scene.skills ?? [])].map(expandHome))];
 		const skills = [...new Set([...commonSkills, ...sceneSkills])];
 		const prompts = [...new Set([...(common.prompts ?? []), ...(scene.prompts ?? [])].map(expandHome))];
-		return { packages, commonPackages, scenePackages, skills, commonSkills, sceneSkills, prompts };
+		const mcpServers = { ...(common.mcpServers ?? {}), ...(scene.mcpServers ?? {}) };
+		return { packages, commonPackages, scenePackages, skills, commonSkills, sceneSkills, prompts, mcpServers };
 	}
 
 	/** 包是否已安装（探测 npm 目录 / git clone 目录 / 本地路径） */
@@ -638,7 +669,13 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	 * 为向后兼容旧调用（三参），签名默认值取 "user"；命令层显式传 scope。
 	 */
 	function applyToSettings(
-		target: { packages: PackageEntry[]; skills: string[]; commonSkills?: string[]; sceneSkills?: string[] },
+		target: {
+			packages: PackageEntry[];
+			skills: string[];
+			commonSkills?: string[];
+			sceneSkills?: string[];
+			mcpServers?: Record<string, unknown>;
+		},
 		active: string | null,
 		preInstallPackages: PackageEntry[] | undefined,
 		scope: "user" | "project" = "user",
@@ -660,6 +697,25 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		let projPkgs = removeFrom(oldProjPkgs, prevProj.managed.packages);
 		let projSkills = removeFrom(oldProjSkills, prevProj.managed.skills);
 		let anchors = prevUser.anchors ?? [];
+
+		// mcpServers 处理：摘除旧 managed
+		const oldUserMcps = (userSettings.mcpServers && typeof userSettings.mcpServers === "object" && !Array.isArray(userSettings.mcpServers))
+			? { ...(userSettings.mcpServers as Record<string, unknown>) }
+			: {};
+		const oldProjMcps = (projSettings.mcpServers && typeof projSettings.mcpServers === "object" && !Array.isArray(projSettings.mcpServers))
+			? { ...(projSettings.mcpServers as Record<string, unknown>) }
+			: {};
+		const prevUserMcps = prevUser.managed.mcpServers ?? [];
+		const prevProjMcps = prevProj.managed.mcpServers ?? [];
+		let userMcps = { ...oldUserMcps };
+		for (const k of prevUserMcps) {
+			delete userMcps[k];
+		}
+		let projMcps = { ...oldProjMcps };
+		for (const k of prevProjMcps) {
+			delete projMcps[k];
+		}
+
 		// 全局模式：目标 filtered 条目替换同包锚点（sameEntry 精确匹配锚点写法，
 		// 不碰用户手配的同包裸 spec —— 后者走 borrowed 语义保留）
 		if (!useProject) {
@@ -677,6 +733,12 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			removedSkills: [...oldUserSkills.filter((s) => !userSkills.includes(s)), ...oldProjSkills.filter((s) => !projSkills.includes(s))],
 			borrowedPackages: [],
 			borrowedSkills: [],
+			addedMcpServers: [],
+			removedMcpServers: [
+				...prevUserMcps.filter((k) => !(k in userMcps)),
+				...prevProjMcps.filter((k) => !(k in projMcps)),
+			],
+			borrowedMcpServers: [],
 		};
 
 		// 2) 补新：包条目按层落点
@@ -783,26 +845,49 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			}
 		}
 
+		// mcpServers 按层落点
+		const targetMcps = target.mcpServers ?? {};
+		const newUserManagedMcps: string[] = [];
+		const newProjManagedMcps: string[] = [];
+		for (const [key, val] of Object.entries(targetMcps)) {
+			const currentTargetMcps = useProject ? projMcps : userMcps;
+			const sink = useProject ? newProjManagedMcps : newUserManagedMcps;
+			if (key in currentTargetMcps) {
+				result.borrowedMcpServers!.push(key);
+			} else {
+				currentTargetMcps[key] = val;
+				sink.push(key);
+				result.addedMcpServers!.push(key);
+			}
+		}
+
 		// 3) 落盘：备份 → 原子写（两层）
 		for (const f of [paths.settingsFile, paths.projectSettingsFile]) {
 			if (fs.existsSync(f)) fs.copyFileSync(f, `${f}.scenes-bak`);
 		}
 		userSettings.packages = userPkgs;
 		userSettings.skills = userSkills;
+		if (Object.keys(userMcps).length > 0 || userSettings.mcpServers !== undefined) {
+			userSettings.mcpServers = userMcps;
+		}
 		writeJson(paths.settingsFile, userSettings);
+
 		projSettings.packages = projPkgs;
 		projSettings.skills = projSkills;
+		if (Object.keys(projMcps).length > 0 || projSettings.mcpServers !== undefined) {
+			projSettings.mcpServers = projMcps;
+		}
 		writeJson(paths.projectSettingsFile, projSettings);
 
 		saveUserState({
 			active: useProject ? null : active,
-			managed: { packages: newUserManagedPkgs, skills: newUserManagedSkills },
+			managed: { packages: newUserManagedPkgs, skills: newUserManagedSkills, mcpServers: newUserManagedMcps },
 			anchors,
 			version: 2,
 		});
 		saveProjectState({
 			active: useProject ? active : null,
-			managed: { packages: newProjManagedPkgs, skills: newProjManagedSkills },
+			managed: { packages: newProjManagedPkgs, skills: newProjManagedSkills, mcpServers: newProjManagedMcps },
 			version: 2,
 		});
 		return result;
@@ -1245,13 +1330,22 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					skills: ["~/.pi/agent/scenes/learning/skills"],
 					prompts: ["~/.pi/agent/scenes/learning/prompts"], // scaffold 预置 feynman / socratic / flashcards
 				},
+				productivity: {
+					description: "个人生产力：任务管理、日历与重要上下文沉淀（基于 Anthropic 规范）",
+					icon: "⚡",
+					packages: [
+						"npm:pi-carryover", // 跨会话工作承接与上下文保持
+					],
+					skills: ["~/.pi/agent/scenes/productivity/skills"],
+					prompts: ["~/.pi/agent/scenes/productivity/prompts"],
+				},
 			},
 		};
 		if (!fs.existsSync(paths.scenesFile)) {
 			writeJson(paths.scenesFile, template);
 			created.push(paths.scenesFile);
 		}
-		for (const s of ["common", "coding", "office", "pm", "research", "writing", "data", "learning"]) {
+		for (const s of ["common", "coding", "office", "pm", "research", "writing", "data", "learning", "productivity"]) {
 			for (const kind of ["skills", "prompts"] as const) {
 				const dir = path.join(paths.scenesRoot, s, kind);
 				if (!fs.existsSync(dir)) {
@@ -1269,6 +1363,127 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			// 资产同步失败不阻断 scaffold（如测试环境无 assets）
 		}
 		return created;
+	}
+
+	/**
+	 * 导入 Claude Plugin / Cowork 插件（或包含 plugin.json / skills 目录的插件）为场景
+	 */
+	function importClaudePlugin(
+		sourcePath: string,
+		options?: { sceneName?: string; icon?: string },
+	): ImportReport {
+		const absSource = path.resolve(expandHome(sourcePath));
+		if (!fs.existsSync(absSource)) {
+			throw new Error(`找不到插件源路径：${sourcePath} (${absSource})`);
+		}
+		const st = fs.statSync(absSource);
+		if (!st.isDirectory()) {
+			throw new Error(`插件源必须是目录：${sourcePath}`);
+		}
+
+		// 1) 寻找 plugin.json
+		let pluginMeta: { name?: string; description?: string } = {};
+		const manifestPaths = [
+			path.join(absSource, ".claude-plugin", "plugin.json"),
+			path.join(absSource, "plugin.json"),
+		];
+		for (const mf of manifestPaths) {
+			if (fs.existsSync(mf)) {
+				try {
+					pluginMeta = JSON.parse(fs.readFileSync(mf, "utf8"));
+					break;
+				} catch {}
+			}
+		}
+
+		// 确定场景名：优先用户指定 → 其次 plugin.json 的 name → 目录名
+		let name = (options?.sceneName || pluginMeta.name || path.basename(absSource))
+			.trim()
+			.toLowerCase()
+			.replace(/[^a-z0-9_-]+/g, "-");
+		if (!name) name = "imported-scene";
+
+		const desc = pluginMeta.description || `从 ${path.basename(absSource)} 导入的 Claude 知识工作流场景`;
+
+		// 2) 确定场景落盘目录 ~/.pi/agent/scenes/<name>
+		const sceneDir = path.join(paths.scenesRoot, name);
+		const skillsDstDir = path.join(sceneDir, "skills");
+		const promptsDstDir = path.join(sceneDir, "prompts");
+		fs.mkdirSync(skillsDstDir, { recursive: true });
+		fs.mkdirSync(promptsDstDir, { recursive: true });
+
+		// 3) 提取 skills
+		const importedSkills: string[] = [];
+		const skillsSrcDir = path.join(absSource, "skills");
+		if (fs.existsSync(skillsSrcDir) && fs.statSync(skillsSrcDir).isDirectory()) {
+			const entries = fs.readdirSync(skillsSrcDir);
+			for (const e of entries) {
+				const sp = path.join(skillsSrcDir, e);
+				if (fs.statSync(sp).isDirectory()) {
+					const dp = path.join(skillsDstDir, e);
+					fs.cpSync(sp, dp, { recursive: true });
+					importedSkills.push(e);
+				}
+			}
+		} else if (fs.existsSync(path.join(absSource, "SKILL.md"))) {
+			const dp = path.join(skillsDstDir, name);
+			fs.cpSync(absSource, dp, { recursive: true });
+			importedSkills.push(name);
+		}
+
+		// 4) 提取 commands → 转为 prompts
+		const importedPrompts: string[] = [];
+		const commandsSrcDir = path.join(absSource, "commands");
+		if (fs.existsSync(commandsSrcDir) && fs.statSync(commandsSrcDir).isDirectory()) {
+			const entries = fs.readdirSync(commandsSrcDir);
+			for (const e of entries) {
+				const cp = path.join(commandsSrcDir, e);
+				if (fs.statSync(cp).isFile()) {
+					const base = path.basename(e, path.extname(e));
+					const dp = path.join(promptsDstDir, `${base}.md`);
+					fs.copyFileSync(cp, dp);
+					importedPrompts.push(base);
+				}
+			}
+		}
+
+		// 5) 提取 .mcp.json
+		const importedMcpServers: string[] = [];
+		let mcpServers: Record<string, unknown> = {};
+		const mcpJsonPath = path.join(absSource, ".mcp.json");
+		if (fs.existsSync(mcpJsonPath)) {
+			try {
+				const mcpCfg = JSON.parse(fs.readFileSync(mcpJsonPath, "utf8"));
+				if (mcpCfg && typeof mcpCfg.mcpServers === "object" && mcpCfg.mcpServers !== null) {
+					mcpServers = mcpCfg.mcpServers;
+					importedMcpServers.push(...Object.keys(mcpServers));
+				}
+			} catch {}
+		}
+
+		// 6) 更新 scenes.json
+		const cfg = loadScenes();
+		cfg.scenes = cfg.scenes || {};
+		cfg.scenes[name] = {
+			description: desc,
+			icon: options?.icon || "🧩",
+			skills: [`~/.pi/agent/scenes/${name}/skills`],
+			prompts: [`~/.pi/agent/scenes/${name}/prompts`],
+			...(importedMcpServers.length > 0 ? { mcpServers } : {}),
+		};
+		saveScenes(cfg);
+
+		return {
+			sceneName: name,
+			sourcePath: absSource,
+			skillsCount: importedSkills.length,
+			skills: importedSkills,
+			promptsCount: importedPrompts.length,
+			prompts: importedPrompts,
+			mcpServersCount: importedMcpServers.length,
+			mcpServers: importedMcpServers,
+			description: desc,
+		};
 	}
 
 	return {
@@ -1299,6 +1514,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		buildToolMap,
 		scaffold,
 		syncVendoredAssets,
+		importClaudePlugin,
 	};
 }
 
@@ -1452,6 +1668,7 @@ export default function (pi: ExtensionAPI) {
 		const subs: Array<[string, string]> = [
 			["off", "关闭场景（摘两层，仅保留通用层；资产锚点保留）"],
 			["status", "查看当前场景与生效资源（项目/全局两级）"],
+			["import", "导入 Claude Plugin / Cowork 插件为场景"],
 			["migrate", "把 ≤0.6 遗留的全局场景转为当前项目场景"],
 			["init", "生成模板 scenes.json 与 skill 骨架"],
 			["stats", "用量仪表盘（会话/工具调用/反思）"],
@@ -1524,6 +1741,7 @@ export default function (pi: ExtensionAPI) {
 					`生效 packages（${target.packages.length}）：${target.packages.map(specOf).join(", ") || "—"}`,
 					`生效 skills（${target.skills.length}）：${target.skills.join(", ") || "—"}`,
 					`生效 prompt 模板（${target.prompts.length}，resources_discover 注入）：${target.prompts.join(", ") || "—"}`,
+					`生效 MCP servers（${Object.keys(target.mcpServers).length}）：${Object.keys(target.mcpServers).join(", ") || "—"}`,
 					`可用场景：${Object.keys(cfg.scenes ?? {}).join(", ") || "—"}`,
 				];
 				if ((user.anchors?.length ?? 0) > 0) {
@@ -1533,6 +1751,36 @@ export default function (pi: ExtensionAPI) {
 					lines.push(`⚠️ 同包多种写法（已按首个生效）：${collisions.map((c) => `${c.id}(${c.entries.map((e) => e.spec).join("|")})`).join("、")}`);
 				}
 				ctx.ui.notify(lines.join("\n"), "info");
+				return;
+			}
+
+			if (arg.startsWith("import ") || arg === "import") {
+				const rest = arg.replace(/^import\s*/, "").trim();
+				if (!rest) {
+					ctx.ui.notify("用法：/scene import <插件目录路径> [--as <场景名>]", "error");
+					return;
+				}
+				let src = rest;
+				let asName: string | undefined;
+				const m = rest.match(/--as\s+([^\s]+)/);
+				if (m) {
+					asName = m[1];
+					src = rest.replace(/--as\s+[^\s]+/, "").trim();
+				}
+				try {
+					const r = core.importClaudePlugin(src, { sceneName: asName });
+					const lines = [
+						`✅ 已成功导入 Claude 插件为场景「${r.sceneName}」！`,
+						`  · 描述：${r.description}`,
+						`  · 技能（${r.skillsCount}）：${r.skills.join("、") || "（无）"}`,
+						`  · Prompt 模板（${r.promptsCount}）：${r.prompts.join("、") || "（无）"}`,
+						`  · 挂载 MCP（${r.mcpServersCount}）：${r.mcpServers.join("、") || "（无）"}`,
+						`👉 输入 /scene ${r.sceneName} 即可秒级切换并加载！`,
+					];
+					ctx.ui.notify(lines.join("\n"), "info");
+				} catch (err: any) {
+					ctx.ui.notify(`导入失败：${err.message || String(err)}`, "error");
+				}
 				return;
 			}
 
