@@ -86,7 +86,7 @@ export type PackageEntry = string | { source: string; [k: string]: unknown };
 
 export interface SceneDef {
 	description?: string;
-	/** 状态栏徽标与选择器里的场景前缀（建议 emoji，如 💻）；缺省 ◆ */
+	/** 状态栏徽标与选择器里的场景前缀（建议 emoji，如 🍖）；缺省 ◆ */
 	icon?: string;
 	/** 前向兼容：继承父场景（主场景→子场景层级），资源按链 union 合并 */
 	extends?: string;
@@ -1265,7 +1265,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			scenes: {
 				"code-matt-pocock": {
 					description: "写代码：实时代码反馈（pi-lens）、子代理委派 + Matt Pocock 工程流（grill→spec→tickets→implement→review→pr）",
-					icon: "💻",
+					icon: "🍖", // grill（烤架/拷问）→ 烤肉，呼应 Matt 招牌 grill 工程流
 					packages: [
 						"npm:pi-lens", // LSP/linter/格式化实时代码反馈
 						"npm:pi-subagents", // 单代理委派 + 脚本化多代理工作流（与 implement-spec 并行派工协同）
@@ -1279,7 +1279,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				},
 				"code-poteto": {
 					description: "写代码：pstack 严谨工程流（poteto-mode 22 playbook 路由 + 22 条 principle 原则，Lauren Tan 出品）",
-					icon: "👑",
+					icon: "🥔", // poteto = 土豆的梗（上游官方 icon 是 crown，取谐音更亲民）
 					packages: [
 						"npm:pi-lens", // LSP/linter/格式化实时代码反馈
 						"npm:pi-subagents", // 子代理委派（swarm/arena/interrogate 的并行多代理落地）

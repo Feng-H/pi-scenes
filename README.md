@@ -26,7 +26,7 @@ active resources = common layer ∪ current scene
 - Switching rewrites `packages`/`skills` in `settings.json`, then `ctx.reload()` hot-reloads — **no pi restart, session untouched**; prompt templates take a different path: injected via pi's `resources_discover` event with **zero settings writes**
 - **Scene-scoped MCP servers (v0.13)** — each scene can declare its own `mcpServers`. Switching injects the scene's MCP tools into settings, and cleanly unmounts them when switching away. User-configured MCP servers are protected via borrow semantics
 - **Claude Plugin interoperability (v0.13)** — `/scene import <dir>` imports any Claude Code / Cowork plugin (from `anthropics/knowledge-work-plugins` or local) as a native scene, transpiling `plugin.json`, `skills/`, `commands/` (to prompts), and `.mcp.json` automatically
-- Every switch stamps a persistent **status-bar badge** (`◆ code-matt-pocock`, or a per-scene `icon` like `💻 code-matt-pocock`) so the bar always answers *"which scene am I in"* — restored at session start, cleared by `/scene off`
+- Every switch stamps a persistent **status-bar badge** (`◆ code-matt-pocock`, or a per-scene `icon` like `🍖 code-matt-pocock`) so the bar always answers *"which scene am I in"* — restored at session start, cleared by `/scene off`
 - **Zero-memory discoverability (v0.4.1)** — the command hint lists your scene names, and Tab completion shows every scene (icon + description + current marker) plus subcommands: type `/scene c` + Tab → `/scene code-matt-pocock`
 - The data model reserves an `extends` chain (with cycle detection) for future **parent → child scene** hierarchies
 
@@ -100,7 +100,7 @@ Edit it to fit your setup (each scene also gets a skill dir scaffold at `~/.pi/a
   "scenes": {                              // ── scene layers: stacked when active
     "code-matt-pocock": {
       "description": "coding (Matt Pocock workflow)",
-      "icon": "💻",
+      "icon": "🍖",
       "packages": ["npm:pi-carryover"],
       "skills": ["~/.pi/agent/scenes/code-matt-pocock/skills"]
     },
@@ -155,7 +155,7 @@ Skill exposure (the main point of scenes) is fully project-scoped via deltas. np
 
 A successful switch sets a persistent footer badge (`◆ code-matt-pocock`), restored automatically at every session start and cleared by `/scene off`. The status bar should answer *"which scene am I in"* — not display tool internals.
 
-The prefix is customizable per scene via the `icon` field — emoji works great (`💻 code-matt-pocock`, `👑 code-poteto`). The scaffolded presets ship with `💻 👑 📄 🎯 🔍 📝 📊`, and the picker plus `/scene status` display the same icon; unset scenes fall back to `◆`.
+The prefix is customizable per scene via the `icon` field — emoji works great (`🍖 code-matt-pocock` for the grill workflow, `🥔 code-poteto` for the potato). The scaffolded presets ship with `🍖 🥔 📄 🎯 🔍 📝 📊`, and the picker plus `/scene status` display the same icon; unset scenes fall back to `◆`.
 
 Scenes often bundle tool-heavy extensions whose own footer output crowds the bar. If you use either coding preset (`code-matt-pocock` / `code-poteto`), pi-lens's diagnostics widget and `LSP Inactive` status can be silenced **without losing any AI-side value** (turn-end error injection, `lens_diagnostics`, symbol navigation) via `~/.pi-lens/config.json`:
 
@@ -210,7 +210,7 @@ In short: **installed forever, loaded per scene**. One caveat: extensions you in
 
 You don't always remember to switch scenes before diving in. pi-scenes can notice and hint — **non-blocking toast, once per session, never auto-switches**:
 
-- **History line** (session start): if this project last used a scene (recorded on every project-scoped switch, 30-day window), a toast suggests restoring it: `💻 上次此项目用的是「code-matt-pocock」场景 → /scene code-matt-pocock`
+- **History line** (session start): if this project last used a scene (recorded on every project-scoped switch, 30-day window), a toast suggests restoring it: `🍖 上次此项目用的是「code-matt-pocock」场景 → /scene code-matt-pocock`
 - **Intent line** (first message): pure keyword heuristics (no LLM, zero cost). Each preset scene carries built-in strong (weight 2) / weak (weight 1) keyword lists; a scene can also declare `keywords` (weight 2). A hint fires only when the best scene scores ≥ 2 AND strictly beats the runner-up (ties stay silent); inputs starting with `/` are never matched
 
 Guardrails: one hint per session max (both lines share the budget); silent while any scene is active; after 3 consecutive ignored hints the project cools down until you actually switch (which resets the counter). `/scene suggest on|off` is the master switch (default on). Everything is a `ctx.ui.notify` toast — your typing flow is never interrupted.
@@ -279,7 +279,23 @@ cp ~/.pi/agent/settings.json.scenes-bak ~/.pi/agent/settings.json   # restore if
 
 Before uninstalling, `/scene off` and prune entries you don't want to keep from `packages`/`skills`. `scenes.json` / `scenes-state.json` / the `scenes/` tree are inert leftovers — safe to keep or delete.
 
+## Acknowledgements
+
+pi-scenes only curates and whitelists; the workflows below belong to their authors — thank you:
+
+- **[Matt Pocock](https://github.com/mattpocock)** — [mattpocock/skills](https://github.com/mattpocock/skills) (MIT): the engineering workflow (grill→spec→tickets→implement→review→pr) + grilling at the heart of the `code-matt-pocock` scene. Also the source of the vendored `/pre-commit` template inspiration.
+- **[Lauren Tan (poteto)](https://github.com/poteto)** — [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, distributed via the [backnotprop/pstack](https://github.com/backnotprop/pstack) standalone mirror): `poteto-mode` (22 playbooks) + 22 principles at the heart of the `code-poteto` scene.
+- **[Anthropic](https://github.com/anthropics/skills)** — anthropics/skills (MIT): office document suite (docx/pptx/xlsx/pdf), internal-comms and doc-coauthoring for the `office` / `writing` scenes.
+- **Vendored starter-skill authors** — [blader/humanizer](https://github.com/blader/humanizer), Hermes arXiv/OpenAlex ports and the other `assets/scene-skills/` starters (MIT; per-file attribution in each SKILL.md footer).
+
+All upstream skills keep their own licenses and repositories; scene whitelists follow their upstreams automatically.
+
 ## Changelog
+
+### v0.15.1 (2026-11-28)
+
+- **Scene icons** — `code-matt-pocock` 🍖 (grill → barbecue pun) and `code-poteto` 🥔 (potato pun); upstream crown icon replaced with something more approachable
+- **Acknowledgements section** added (Matt Pocock, Lauren Tan/poteto, Anthropic, vendored starter-skill authors)
 
 ### v0.15.0 (2026-11-28)
 
@@ -373,7 +389,7 @@ pi 的 `packages` / `skills` 是全局平铺的：所有已安装扩展、所有
 - **场景级 MCP 动态调度（v0.13）**——每个场景可声明专属 `mcpServers`。切换时动态挂载对应工具，切走时精确卸载；用户预配的 MCP 走借用保护不篡改
 - **Claude Plugin 原生协议互通（v0.13）**——`/scene import <dir>` 一键将 Claude Code / Cowork 插件（如 Anthropic 官方知识工作流插件或社区生态）转换为原生场景，自动转译 `plugin.json`、`skills/`、`commands/`（转为 prompt 模板）及 `.mcp.json`
 - 切换 = 改写 `settings.json` 的 `packages`/`skills` → `ctx.reload()` 热重载，**无需重启 pi**；prompt 模板走另一条路：经 pi 的 `resources_discover` 事件动态注入，**零 settings 写入**
-- 每次切换成功后状态栏常驻**场景徽标**（`◆ code-matt-pocock`，或每场景自定义 `icon` 如 `💻 code-matt-pocock`），状态栏随时回答「我现在在哪个场景」——会话启动自动恢复，`/scene off` 清除
+- 每次切换成功后状态栏常驻**场景徽标**（`◆ code-matt-pocock`，或每场景自定义 `icon` 如 `🍖 code-matt-pocock`），状态栏随时回答「我现在在哪个场景」——会话启动自动恢复，`/scene off` 清除
 - **零记忆可发现性（v0.4.1）**——命令提示行直接拼入场景名清单；Tab 补全列出全部场景（icon + 描述 + 当前标记）与子命令：`/scene c` + Tab → `/scene code-matt-pocock`
 - 数据模型预留 `extends` 继承链（带环检测），为将来「主场景 → 子场景」层级铺路
 
@@ -441,7 +457,7 @@ v0.8 起每个预设场景还携带流程模板（code-matt-pocock→`/pre-commi
   "scenes": {                              // ── 场景层：激活才叠加
     "code-matt-pocock": {
       "description": "写代码",
-      "icon": "💻",
+      "icon": "🍖",
       "packages": ["npm:pi-carryover"],
       "skills": ["~/.pi/agent/scenes/code-matt-pocock/skills"]
     },
@@ -482,7 +498,7 @@ v0.8 起每个预设场景还携带流程模板（code-matt-pocock→`/pre-commi
 
 切换成功后状态栏常驻徽标（项目场景 `◆ code-matt-pocock`，全局场景 `◇ code-matt-pocock ⌘`），每次会话启动自动恢复，`/scene off` 清除。状态栏应该回答「我现在在哪个场景、哪一层」——而不是展示工具的内部状态。
 
-徽标前缀可按场景用 `icon` 字段定制——emoji 完全可用（`💻 code-matt-pocock`、`👑 code-poteto`）。脚手架预设自带 `💻 👑 📄 🎯 🔍 📝 📊`，选择器与 `/scene status` 同步显示同一 icon；未配置的场景回退 `◆`。
+徽标前缀可按场景用 `icon` 字段定制——emoji 完全可用（`🍖 code-matt-pocock` 对应 grill 烤架工程流、`🥔 code-poteto` 对应土豆）。脚手架预设自带 `🍖 🥔 📄 🎯 🔍 📝 📊`，选择器与 `/scene status` 同步显示同一 icon；未配置的场景回退 `◆`。
 
 场景常打包工具型扩展，它们自己的 footer 输出会把状态栏拼得很吵。若使用任一编码预设（`code-matt-pocock` / `code-poteto`），pi-lens 的诊断 widget 与 `LSP Inactive` 状态可在**不损失任何 AI 侧价值**（turn-end 错误注入、`lens_diagnostics`、符号导航）的前提下静音，写入 `~/.pi-lens/config.json`：
 
@@ -552,7 +568,7 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 
 不是每次都会记得先切场景再干活。pi-scenes 可以察觉并提示 —— **非阻塞 toast、每会话至多一次、永不自动切换**：
 
-- **历史线**（会话启动）：本项目上次用过某场景（每次项目级切换都会记录，30 天有效），启动时提示恢复：`💻 上次此项目用的是「code-matt-pocock」场景 → /scene code-matt-pocock`
+- **历史线**（会话启动）：本项目上次用过某场景（每次项目级切换都会记录，30 天有效），启动时提示恢复：`🍖 上次此项目用的是「code-matt-pocock」场景 → /scene code-matt-pocock`
 - **意图线**（首条消息）：纯关键词启发式（无 LLM、零成本）。每个预置场景有内置词表（强词权重 2 / 弱词权重 1），场景还可用 `keywords` 字段自定义（权重 2）。best 得分 ≥ 2 且严格高于次名才出手（平手静默）；以 `/` 开头的命令输入永不参与匹配
 
 防打扰：每会话最多提示一次（两线共享预算）；任何场景已激活时静默；连续忽略 3 次项目级冷却，直到你真正切换场景才重置。`/scene suggest on|off` 总开关（缺省开）。全程只是 `ctx.ui.notify` 一行提示，不打断输入流。
@@ -620,7 +636,23 @@ cp ~/.pi/agent/settings.json.scenes-bak ~/.pi/agent/settings.json   # 如需恢�
 
 managed 注入的条目在卸载前建议先 `/scene off` + 手工清理 `packages`/`skills` 里不想保留的条目；`scenes.json` / `scenes-state.json` / `scenes/` 目录留着不影响 pi 运行。
 
+## 致谢
+
+pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者——感谢：
+
+- **[Matt Pocock](https://github.com/mattpocock)** —— [mattpocock/skills](https://github.com/mattpocock/skills)（MIT）：`code-matt-pocock` 场景核心的工程流（grill→spec→tickets→implement→review→pr）与 grilling 拷问流。
+- **[Lauren Tan (poteto)](https://github.com/poteto)** —— [pstack](https://github.com/cursor/plugins/tree/main/pstack)（MIT，经 [backnotprop/pstack](https://github.com/backnotprop/pstack) standalone 镜像分发）：`code-poteto` 场景核心的 poteto-mode（22 个 playbook）+ 22 条 principle 原则。
+- **[Anthropic](https://github.com/anthropics/skills)** —— anthropics/skills（MIT）：`office` / `writing` 场景引用的办公四件套（docx/pptx/xlsx/pdf）、internal-comms 与 doc-coauthoring。
+- **预置技能原作者** —— [blader/humanizer](https://github.com/blader/humanizer)、Hermes arXiv/OpenAlex 移植等 `assets/scene-skills/` 内的预置技能（MIT；逐文件归属声明见各 SKILL.md 尾部）。
+
+所有上游技能保留各自的许可与仓库；场景白名单自动跟随上游更新。
+
 ## 版本历史
+
+### v0.15.1（2026-11-28）
+
+- **场景 emoji 更换**——`code-matt-pocock` 🍖（grill 烤架→烤肉梗）、`code-poteto` 🥔（土豆梗；上游官方 crown 未采用，取亲民谐音）
+- 新增**致谢章节**（Matt Pocock、Lauren Tan/poteto、Anthropic、预置技能原作者）
 
 ### v0.15.0（2026-11-28）
 
