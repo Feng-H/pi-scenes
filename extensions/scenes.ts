@@ -241,7 +241,7 @@ function skillNameOf(file: string): string {
 		if (m) return m[1].trim();
 		const t = head.match(/^#\s+(.+)$/m);
 		if (t) return t[1].trim();
-	} catch {}
+	} catch { /* 头部读取失败：退回文件名 */ }
 	return path.basename(file).replace(/\.md$/i, "");
 }
 
@@ -1247,16 +1247,14 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			},
 			scenes: {
 				coding: {
-					description: "写代码：实时代码反馈、子代理委派、并行分支、变更审查",
+					description: "写代码：实时代码反馈（pi-lens）、子代理委派 + Matt Pocock 工程流（grill→spec→tickets→implement→review→pr）",
 					icon: "💻",
 					packages: [
 						"npm:pi-lens", // LSP/linter/格式化实时代码反馈
-						"npm:pi-subagents", // 单代理委派 + 脚本化多代理工作流
-						"npm:pi-git-worktree", // git worktree 并行开发
-						"npm:pi-simplify", // 近期变更代码审查（清晰度/一致性/可维护性）
+						"npm:pi-subagents", // 单代理委派 + 脚本化多代理工作流（与 implement-spec 并行派工协同）
 						{
-							source: "git:github.com/anthropics/skills", // Anthropic 官方技能库（16M），按需子集
-							skills: ["skills/frontend-design", "skills/webapp-testing", "skills/mcp-builder"],
+							source: "git:github.com/mattpocock/skills", // Matt Pocock 工程技能集（MIT），glob 白名单随上游自动跟进
+							skills: ["skills/engineering/**", "skills/productivity/grilling/**"],
 						},
 					],
 					skills: ["~/.pi/agent/scenes/coding/skills"],
@@ -1392,7 +1390,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				try {
 					pluginMeta = JSON.parse(fs.readFileSync(mf, "utf8"));
 					break;
-				} catch {}
+				} catch { /* 清单解析失败：尝试下一个候选 */ }
 			}
 		}
 
@@ -1458,7 +1456,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					mcpServers = mcpCfg.mcpServers;
 					importedMcpServers.push(...Object.keys(mcpServers));
 				}
-			} catch {}
+			} catch { /* .mcp.json 非法：忽略 */ }
 		}
 
 		// 6) 更新 scenes.json
@@ -1546,7 +1544,7 @@ export default function (pi: ExtensionAPI) {
 			} else {
 				ui.setStatus("pi-scene", undefined);
 			}
-		} catch {}
+		} catch { /* 徽标清理失败不阻断 */ }
 	}
 
 	/** 读两层 settings 的 packages（供缺失判定与冲突检测） */
@@ -1658,7 +1656,7 @@ export default function (pi: ExtensionAPI) {
 		try {
 			cfg = core.loadScenes();
 			active = core.effectiveActive();
-		} catch {}
+		} catch { /* 配置不可读：给出空补全 */ }
 		const items: Array<{ value: string; label: string; description?: string }> = [];
 		for (const [name, def] of Object.entries(cfg.scenes ?? {})) {
 			const icon = def?.icon?.trim() || "◆";
@@ -1686,7 +1684,7 @@ export default function (pi: ExtensionAPI) {
 		let names: string[] = [];
 		try {
 			names = Object.keys(core.loadScenes().scenes ?? {});
-		} catch {}
+		} catch { /* 配置不可读：降级为占位 */ }
 		return `切换场景（空格后 Tab 列出并补全）：${names.join("/") || "<name>"}`;
 	}
 
@@ -1918,7 +1916,7 @@ export default function (pi: ExtensionAPI) {
 	function backupScenes(): void {
 		try {
 			if (fs.existsSync(core.paths.scenesFile)) fs.copyFileSync(core.paths.scenesFile, `${core.paths.scenesFile}.scenes-bak`);
-		} catch {}
+		} catch { /* 备份失败不阻断主流程 */ }
 	}
 
 	function shortLabel(k: string): string {
@@ -1926,7 +1924,7 @@ export default function (pi: ExtensionAPI) {
 			const v = JSON.parse(k);
 			if (typeof v === "string") return v;
 			if (v && typeof v === "object" && v.source) return v.source;
-		} catch {}
+		} catch { /* 条目不可读：退回路径展示 */ }
 		return k.split(path.sep).slice(-2).join("/");
 	}
 
@@ -1981,7 +1979,7 @@ export default function (pi: ExtensionAPI) {
 		let entries: any[] = [];
 		try {
 			entries = ctx.sessionManager?.getEntries?.() ?? [];
-		} catch {}
+		} catch { /* 条目不可读：视为空 */ }
 		const msgs = entries.filter((e) => e?.type === "message").slice(-40);
 		return msgs
 			.map((e) => {
@@ -2042,7 +2040,7 @@ export default function (pi: ExtensionAPI) {
 						`自动进化已应用 ${proposals.length} 条提案（下次重载生效）：\n${proposals.map((p) => (p.kind === "absorb" ? `+ ${specOf(p.entry)} → ${p.scene}` : `- ${p.label} (${p.scene})`)).join("\n")}`,
 						"info",
 				);
-			} catch {}
+			} catch { /* 通知失败不阻断 */ }
 		}
 	}
 
@@ -2058,7 +2056,7 @@ export default function (pi: ExtensionAPI) {
 					"info",
 				);
 			}
-		} catch {}
+		} catch { /* 迁移提示失败不阻断 */ }
 	}
 
 	// v0.8：场景化 prompt 模板 —— resources_discover 事件动态注入。
@@ -2078,7 +2076,7 @@ export default function (pi: ExtensionAPI) {
 		try {
 			const all = readAllSettingsPackages();
 			core.beginSession(ctx.sessionManager?.getSessionFile?.() ?? null, [...all.project, ...all.user]);
-		} catch {}
+		} catch { /* 会话记账失败不阻断切换 */ }
 		updateSceneBadge(ctx);
 		notifyLegacyMigration(ctx);
 	});
@@ -2086,7 +2084,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("tool_call", async (event) => {
 		try {
 			core.recordToolUse((event as any).toolName, getToolMap().tools);
-		} catch {}
+		} catch { /* 用量记账失败不阻断 */ }
 	});
 
 	pi.on("session_shutdown", async (event, ctx) => {
@@ -2094,12 +2092,12 @@ export default function (pi: ExtensionAPI) {
 		if (reason === "reload") return;
 		try {
 			await runReflection(ctx);
-		} catch {}
+		} catch { /* 会话反思失败不阻断 */ }
 		try {
 			core.endSession(reason);
-		} catch {}
+		} catch { /* 会话收尾记账失败不阻断 */ }
 		try {
 			maybeAutoEvolve(ctx, reason);
-		} catch {}
+		} catch { /* 自动进化失败不阻断 */ }
 	});
 }

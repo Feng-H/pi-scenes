@@ -425,19 +425,24 @@ test("v0.6.0 scaffold：预置技能从 assets/scene-skills 复制到 research/w
 	assert.ok(!fs.existsSync(path.join(core.paths.scenesRoot, "research", "skills", "arxiv-research", "SKILL.md")));
 });
 
-test("v0.6.0 模板预设：coding 含 pi-simplify + anthropics/skills 对象形态；office/pm 各有新增", () => {
+test("v0.13.1 模板预设：coding = pi-lens + pi-subagents + mattpocock/skills 对象形态；office/pm 各有新增", () => {
 	const { core } = tmpBase();
 	core.scaffold();
 	const cfg = core.loadScenes();
 	const codingSpecs = cfg.scenes.coding.packages.map((p) => (typeof p === "string" ? p : p.source));
-	assert.ok(codingSpecs.includes("npm:pi-simplify"));
-	assert.ok(codingSpecs.includes("git:github.com/anthropics/skills"));
+	assert.ok(codingSpecs.includes("npm:pi-lens"));
+	assert.ok(codingSpecs.includes("npm:pi-subagents"));
+	assert.ok(codingSpecs.includes("git:github.com/mattpocock/skills"));
+	assert.ok(!codingSpecs.includes("npm:pi-simplify"), "v0.13.1 移除 pi-simplify（职责被 Matt 的 code-review 覆盖）");
+	assert.ok(!codingSpecs.includes("npm:pi-git-worktree"), "v0.13.1 移除 pi-git-worktree");
+	assert.ok(!codingSpecs.includes("git:github.com/anthropics/skills"), "v0.13.1 移除 anthropics/skills 三技能");
 	assert.ok(!codingSpecs.includes("git:github.com/openclaw/agent-skills"), "v0.8.1 移除 openclaw（项目专用库，非通用）");
-	// 对象形态带 skills 过滤子集
-	const anth = cfg.scenes.coding.packages.find(
-		(p) => typeof p === "object" && p.source === "git:github.com/anthropics/skills",
+	// 对象形态带 skills glob 白名单（含 grilling 依赖）
+	const mp = cfg.scenes.coding.packages.find(
+		(p) => typeof p === "object" && p.source === "git:github.com/mattpocock/skills",
 	);
-	assert.ok(Array.isArray(anth.skills) && anth.skills.length === 3);
+	assert.ok(Array.isArray(mp.skills) && mp.skills.includes("skills/engineering/**"));
+	assert.ok(mp.skills.includes("skills/productivity/grilling/**"), "grill-with-docs 硬依赖 grilling");
 	const officeSpecs = cfg.scenes.office.packages.map((p) => (typeof p === "string" ? p : p.source));
 	assert.ok(officeSpecs.includes("git:github.com/anthropics/skills"));
 	assert.ok(cfg.scenes.pm.packages.includes("npm:@juicesharp/rpiv-ask-user-question"));
@@ -671,7 +676,7 @@ test("v0.8 resolveScene：prompts 沿 extends 链 union", () => {
 
 test("v0.8 scaffold：模板 scenes.json 含 prompts 字段 + prompts 目录骨架 + 预置模板复制", () => {
 	const { core } = tmpBase();
-	const created = core.scaffold();
+	core.scaffold();
 	// 1) scenes.json 每个场景（含 common）声明 prompts 目录
 	const cfg = core.loadScenes();
 	const all = ["common", ...Object.keys(cfg.scenes)];

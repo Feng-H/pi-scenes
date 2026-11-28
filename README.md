@@ -68,7 +68,7 @@ First run of `/scene` offers to generate the template. It ships with **eight pre
 | Scene | Extensions | Skills | Prompt templates (v0.8) |
 |---|---|---|---|
 | `common` | `npm:pi-scenes`, `npm:pi-carryover` | — (your own dir) | — |
-| `coding` | `npm:pi-lens`, `npm:pi-subagents`, `npm:pi-git-worktree`, `npm:pi-simplify` | `anthropics/skills` → frontend-design, webapp-testing, mcp-builder | `/pre-commit` |
+| `coding` | `npm:pi-lens`, `npm:pi-subagents` | `mattpocock/skills` → engineering/** (20 skills) + productivity/grilling | `/pre-commit` |
 | `office` | `npm:pi-docparser` | `anthropics/skills` → docx, pptx, xlsx, pdf, internal-comms | `/doc-from-notes` |
 | `pm` | `npm:pi-web-access`, `npm:pi-goal-x`, `npm:@juicesharp/rpiv-todo`, `npm:@juicesharp/rpiv-ask-user-question` | — | `/prd-skeleton` |
 | `research` | `npm:pi-web-access`, `npm:pi-subagents` | 预置：arxiv-research, openalex-paper-search | `/deep-dive` |
@@ -268,6 +268,10 @@ Before uninstalling, `/scene off` and prune entries you don't want to keep from 
 
 ## Changelog
 
+### v0.13.1 (2026-11-28)
+
+- **Coding preset refresh** — the `coding` scaffold preset now ships `npm:pi-lens` (LSP/ast-grep live code feedback) + `npm:pi-subagents` + `git:github.com/mattpocock/skills` via glob whitelists (`skills/engineering/**` + `skills/productivity/grilling/**`; 20 engineering skills follow upstream automatically). Removed `npm:pi-git-worktree`, `npm:pi-simplify` (duties covered by Matt's `code-review`), and the anthropics trio (frontend-design/webapp-testing/mcp-builder) — re-add per taste if you do web UI / MCP work
+
 ### v0.12.0 (2026-09-30)
 
 * **学习场景 (learning) 重磅升级**：
@@ -388,7 +392,7 @@ pi install git:github.com/Feng-H/pi-scenes
 | 层 | 预设 packages | 理由 |
 |---|---|---|
 | `common` | `npm:pi-scenes`、`npm:pi-carryover` | 切换器自身 + 跨会话承接，恒需 |
-| `coding` | `npm:pi-lens`、`npm:pi-subagents`、`npm:pi-git-worktree` | LSP/lint 实时反馈、子代理委派、worktree 并行开发 |
+| `coding` | `npm:pi-lens`、`npm:pi-subagents`、`mattpocock/skills`（engineering/** + grilling） | LSP/lint 实时反馈、子代理委派、Matt Pocock 工程流（grill→spec→tickets→implement→review→pr） |
 | `office` | `npm:pi-docparser` | PDF/Office 文档解析 |
 | `pm` | `npm:pi-web-access`、`npm:pi-goal-x`、`npm:@juicesharp/rpiv-todo` | 竞品/市场调研、目标规划与完成度审计、需求/任务清单 overlay |
 | `research` | `npm:pi-web-access`、`npm:pi-subagents` | 多源搜索/抓取/PDF/视频，并行多角度深挖 |
@@ -581,6 +585,10 @@ cp ~/.pi/agent/settings.json.scenes-bak ~/.pi/agent/settings.json   # 如需恢�
 managed 注入的条目在卸载前建议先 `/scene off` + 手工清理 `packages`/`skills` 里不想保留的条目；`scenes.json` / `scenes-state.json` / `scenes/` 目录留着不影响 pi 运行。
 
 ## 版本历史
+
+### v0.13.1（2026-11-28）
+
+- **coding 预设焕新**——scaffold 预置改为 `npm:pi-lens`（LSP/ast-grep 实时代码反馈）+ `npm:pi-subagents` + `git:github.com/mattpocock/skills`（glob 白名单 `skills/engineering/**` + `skills/productivity/grilling/**`；20 个工程技能随上游自动跟进）。移除 `npm:pi-git-worktree`、`npm:pi-simplify`（职责被 Matt 的 `code-review` 覆盖）与 anthropics 三技能（frontend-design/webapp-testing/mcp-builder）——有 Web UI / MCP 需求可按需加回
 
 ### v0.11.1（2026-09-24）
 
