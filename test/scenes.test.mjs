@@ -49,11 +49,11 @@ const CFG = {
 	},
 };
 
-test("scaffold 生成模板与目录（含 7 个预设场景）", () => {
+test("scaffold 生成模板与目录（含预设场景）", () => {
 	const { core } = tmpBase();
 	const created = core.scaffold();
 	assert.ok(created.some((c) => c.endsWith("scenes.json")));
-	for (const s of ["common", "coding", "office", "pm", "research", "writing", "data", "learning"]) {
+	for (const s of ["common", "code-matt-pocock", "code-poteto", "office", "pm", "research", "writing", "data", "learning", "productivity"]) {
 		assert.ok(fs.existsSync(path.join(core.paths.scenesRoot, s, "skills")), s);
 	}
 	// 预设包均为真实 spec
@@ -61,7 +61,11 @@ test("scaffold 生成模板与目录（含 7 个预设场景）", () => {
 	assert.deepEqual(cfg.common.packages, ["npm:pi-scenes", "npm:pi-carryover"]);
 	assert.ok(cfg.scenes.pm.packages.includes("npm:@juicesharp/rpiv-todo"));
 	assert.ok(cfg.scenes.research.packages.includes("npm:pi-subagents"));
-	assert.ok(cfg.scenes.coding.packages.includes("npm:pi-lens"));
+	assert.ok(cfg.scenes["code-matt-pocock"].packages.includes("npm:pi-lens"));
+	assert.ok(cfg.scenes["code-poteto"].packages.includes("npm:pi-lens"));
+	assert.ok(
+		cfg.scenes["code-poteto"].packages.some((p) => typeof p === "object" && p.source === "git:github.com/backnotprop/pstack"),
+	);
 	assert.ok(cfg.scenes.office.packages.includes("npm:pi-docparser"));
 	assert.ok(cfg.scenes.writing.packages.includes("npm:pi-web-access"));
 	assert.ok(cfg.scenes.data.packages.includes("npm:pi-mcp-adapter"));
@@ -405,7 +409,7 @@ test("v0.6.0 对象形态条目：裸 spec 为 pi install 本次产物时替换�
 test("v0.6.0 scaffold：预置技能从 assets/scene-skills 复制到 research/writing 场景目录", () => {
 	const { core } = tmpBase();
 	const created = core.scaffold();
-	// research / writing 各预置 2/1 个技能；coding 等场景目录存在但无预置
+	// research / writing 各预置 2/1 个技能；code-matt-pocock 等场景目录存在但无预置
 	assert.ok(
 		fs.existsSync(path.join(core.paths.scenesRoot, "research", "skills", "arxiv-research", "SKILL.md")),
 		"arxiv-research 预置",
@@ -425,24 +429,34 @@ test("v0.6.0 scaffold：预置技能从 assets/scene-skills 复制到 research/w
 	assert.ok(!fs.existsSync(path.join(core.paths.scenesRoot, "research", "skills", "arxiv-research", "SKILL.md")));
 });
 
-test("v0.13.1 模板预设：coding = pi-lens + pi-subagents + mattpocock/skills 对象形态；office/pm 各有新增", () => {
+test("v0.15 模板预设：code-matt-pocock = pi-lens + pi-subagents + mattpocock/skills 对象形态；code-poteto = pstack 白名单；office/pm 各有新增", () => {
 	const { core } = tmpBase();
 	core.scaffold();
 	const cfg = core.loadScenes();
-	const codingSpecs = cfg.scenes.coding.packages.map((p) => (typeof p === "string" ? p : p.source));
-	assert.ok(codingSpecs.includes("npm:pi-lens"));
-	assert.ok(codingSpecs.includes("npm:pi-subagents"));
-	assert.ok(codingSpecs.includes("git:github.com/mattpocock/skills"));
-	assert.ok(!codingSpecs.includes("npm:pi-simplify"), "v0.13.1 移除 pi-simplify（职责被 Matt 的 code-review 覆盖）");
-	assert.ok(!codingSpecs.includes("npm:pi-git-worktree"), "v0.13.1 移除 pi-git-worktree");
-	assert.ok(!codingSpecs.includes("git:github.com/anthropics/skills"), "v0.13.1 移除 anthropics/skills 三技能");
-	assert.ok(!codingSpecs.includes("git:github.com/openclaw/agent-skills"), "v0.8.1 移除 openclaw（项目专用库，非通用）");
+	const mattSpecs = cfg.scenes["code-matt-pocock"].packages.map((p) => (typeof p === "string" ? p : p.source));
+	assert.ok(mattSpecs.includes("npm:pi-lens"));
+	assert.ok(mattSpecs.includes("npm:pi-subagents"));
+	assert.ok(mattSpecs.includes("git:github.com/mattpocock/skills"));
+	assert.ok(!mattSpecs.includes("npm:pi-simplify"), "v0.13.1 移除 pi-simplify（职责被 Matt 的 code-review 覆盖）");
+	assert.ok(!mattSpecs.includes("npm:pi-git-worktree"), "v0.13.1 移除 pi-git-worktree");
+	assert.ok(!mattSpecs.includes("git:github.com/anthropics/skills"), "v0.13.1 移除 anthropics/skills 三技能");
+	assert.ok(!mattSpecs.includes("git:github.com/openclaw/agent-skills"), "v0.8.1 移除 openclaw（项目专用库，非通用）");
 	// 对象形态带 skills glob 白名单（含 grilling 依赖）
-	const mp = cfg.scenes.coding.packages.find(
+	const mp = cfg.scenes["code-matt-pocock"].packages.find(
 		(p) => typeof p === "object" && p.source === "git:github.com/mattpocock/skills",
 	);
 	assert.ok(Array.isArray(mp.skills) && mp.skills.includes("skills/engineering/**"));
 	assert.ok(mp.skills.includes("skills/productivity/grilling/**"), "grill-with-docs 硬依赖 grilling");
+	// code-poteto：pstack 对象形态 + 主入口/原则/组合依赖白名单成组
+	const ps = cfg.scenes["code-poteto"].packages.find(
+		(p) => typeof p === "object" && p.source === "git:github.com/backnotprop/pstack",
+	);
+	assert.ok(Array.isArray(ps.skills) && ps.skills.includes("skills/poteto-mode/**"), "主入口 poteto-mode");
+	assert.ok(ps.skills.includes("skills/principle-*/**"), "poteto-mode 硬依赖全部 principle-*");
+	for (const dep of ["skills/arena/**", "skills/how/**", "skills/why/**", "skills/unslop/**"]) {
+		assert.ok(ps.skills.includes(dep), `组合技能依赖齐全：${dep}`);
+	}
+	assert.ok(!ps.skills.includes("skills/setup-pstack/**"), "Cursor 模型选择器不适用 pi，不入白名单");
 	const officeSpecs = cfg.scenes.office.packages.map((p) => (typeof p === "string" ? p : p.source));
 	assert.ok(officeSpecs.includes("git:github.com/anthropics/skills"));
 	assert.ok(cfg.scenes.pm.packages.includes("npm:@juicesharp/rpiv-ask-user-question"));
@@ -685,18 +699,18 @@ test("v0.8 scaffold：模板 scenes.json 含 prompts 字段 + prompts 目录骨�
 		assert.ok(Array.isArray(def.prompts) && def.prompts.length > 0, `${s} prompts`);
 	}
 	// 2) prompts 目录骨架
-	for (const s of ["common", "coding", "office", "pm", "research", "writing", "data", "learning"]) {
+	for (const s of ["common", "code-matt-pocock", "code-poteto", "office", "pm", "research", "writing", "data", "learning"]) {
 		assert.ok(fs.existsSync(path.join(core.paths.scenesRoot, s, "prompts")), `${s}/prompts`);
 	}
 	// 3) 预置模板从包内 assets/scene-prompts 复制（幂等，不覆盖已有）
-	assert.ok(fs.existsSync(path.join(core.paths.scenesRoot, "coding", "prompts", "pre-commit.md")));
+	assert.ok(fs.existsSync(path.join(core.paths.scenesRoot, "code-matt-pocock", "prompts", "pre-commit.md")));
 	assert.ok(fs.existsSync(path.join(core.paths.scenesRoot, "research", "prompts", "deep-dive.md")));
 	assert.ok(fs.existsSync(path.join(core.paths.scenesRoot, "learning", "prompts", "feynman.md")));
 	assert.ok(fs.existsSync(path.join(core.paths.scenesRoot, "learning", "skills", "eli5", "SKILL.md")), "eli5 预置技能");
 	assert.ok(fs.existsSync(path.join(core.paths.scenesRoot, "learning", "prompts", "socratic.md")));
 	assert.ok(fs.existsSync(path.join(core.paths.scenesRoot, "learning", "prompts", "flashcards.md")));
 	// 幂等：用户改过的文件不被 scaffold 覆盖
-	const mine = path.join(core.paths.scenesRoot, "coding", "prompts", "pre-commit.md");
+	const mine = path.join(core.paths.scenesRoot, "code-matt-pocock", "prompts", "pre-commit.md");
 	fs.writeFileSync(mine, "用户自定义内容");
 	core.scaffold();
 	assert.equal(fs.readFileSync(mine, "utf8"), "用户自定义内容");
@@ -814,7 +828,7 @@ test("v0.10 scaffold 内建同步：产出 manifest 且预置落盘", () => {
 	core.scaffold();
 	assert.ok(fs.existsSync(core.paths.assetsManifest), "manifest 生成");
 	const m = JSON.parse(fs.readFileSync(core.paths.assetsManifest, "utf8"));
-	assert.ok(m.files["coding/prompts/pre-commit.md"]);
+	assert.ok(m.files["code-matt-pocock/prompts/pre-commit.md"]);
 	assert.ok(m.files["learning/skills/eli5"]);
 });
 
@@ -824,10 +838,10 @@ test("v0.14 matchScene：强词 2 / 弱词 1，best ≥ 2 且严格高于次名�
 	const { core } = tmpBase();
 	core.scaffold();
 	const cfg = core.loadScenes();
-	// 强词命中：重构（coding strong）
-	assert.equal(core.matchScene("帮我重构这个模块", cfg)?.name, "coding");
+	// 强词命中：重构（code-matt-pocock strong）
+	assert.equal(core.matchScene("帮我重构这个模块", cfg)?.name, "code-matt-pocock");
 	// 两个弱词叠加 = 2：代码 + 测试
-	assert.equal(core.matchScene("看一下这段代码的测试", cfg)?.name, "coding");
+	assert.equal(core.matchScene("看一下这段代码的测试", cfg)?.name, "code-matt-pocock");
 	// 单个弱词 = 1 → 不出手
 	assert.equal(core.matchScene("帮我看下这个函数", cfg), null);
 	// 无命中
@@ -836,7 +850,7 @@ test("v0.14 matchScene：强词 2 / 弱词 1，best ≥ 2 且严格高于次名�
 	const tie = { scenes: { a: { keywords: ["方案"] }, b: { keywords: ["方案"] } } };
 	assert.equal(core.matchScene("这个方案怎么样", tie), null);
 	// 大小写不敏感（拉丁词）
-	assert.equal(core.matchScene("fix this BUG please", cfg)?.name, "coding");
+	assert.equal(core.matchScene("fix this BUG please", cfg)?.name, "code-matt-pocock");
 });
 
 test("v0.14 matchScene：用户 keywords 权重 2 覆盖预置；未知场景无内置词表", () => {
@@ -857,19 +871,19 @@ test("v0.14 suggestAllowed：已激活场景不出手；ignoreStreak ≥ 3 冷�
 	const { core } = tmpBase();
 	core.scaffold();
 	assert.deepEqual(core.suggestAllowed(), { ok: true });
-	// 模拟激活 coding（doSwitch = applyToSettings + recordSceneUse）
-	core.applyToSettings(core.computeTarget("coding", core.loadScenes()), "coding", undefined, "project");
-	core.recordSceneUse("coding");
+	// 模拟激活 code-matt-pocock（doSwitch = applyToSettings + recordSceneUse）
+	core.applyToSettings(core.computeTarget("code-matt-pocock", core.loadScenes()), "code-matt-pocock", undefined, "project");
+	core.recordSceneUse("code-matt-pocock");
 	assert.deepEqual(core.suggestAllowed(), { ok: false, why: "active" });
 	// 回到仅通用层（手工把 active 置空模拟 off；off 不清 lastScene）
 	const ps = core.loadProjectState();
 	core.saveProjectState({ ...ps, active: null });
-	assert.equal(core.loadProjectState().lastScene, "coding", "off 不清除 lastScene");
+	assert.equal(core.loadProjectState().lastScene, "code-matt-pocock", "off 不清除 lastScene");
 	assert.deepEqual(core.suggestAllowed(), { ok: true });
 	// 忽略 ×3 → 冷却
-	core.settleSuggested("coding", null);
-	core.settleSuggested("coding", null);
-	core.settleSuggested("coding", null);
+	core.settleSuggested("code-matt-pocock", null);
+	core.settleSuggested("code-matt-pocock", null);
+	core.settleSuggested("code-matt-pocock", null);
 	assert.deepEqual(core.suggestAllowed(), { ok: false, why: "muted" });
 	// 用户再次切换 → recordSceneUse 重置冷却 + 刷新 lastScene
 	core.recordSceneUse("research");
@@ -883,11 +897,11 @@ test("v0.14 settleSuggested：切到建议场景 → 清零；忽略 → +1；�
 	core.scaffold();
 	core.settleSuggested(null, null); // 未提示过：不产生 suggest 字段
 	assert.equal(core.loadProjectState().suggest, undefined);
-	core.recordSuggested("coding");
+	core.recordSuggested("code-matt-pocock");
 	assert.ok(core.loadProjectState().suggest?.lastSuggestedAt);
-	core.settleSuggested("coding", "coding");
+	core.settleSuggested("code-matt-pocock", "code-matt-pocock");
 	assert.equal(core.loadProjectState().suggest?.ignoreStreak, 0);
-	core.settleSuggested("coding", null);
+	core.settleSuggested("code-matt-pocock", null);
 	assert.equal(core.loadProjectState().suggest?.ignoreStreak, 1);
 });
 

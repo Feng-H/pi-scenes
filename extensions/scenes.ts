@@ -37,7 +37,7 @@
  *
  * 命令：
  *   /scene              弹出选择器（当前场景高亮 ●）
- *   /scene <name>       切换到指定场景（默认项目级；参数 Tab 补全：/scene c<Tab> → /scene coding）
+ *   /scene <name>       切换到指定场景（默认项目级；参数 Tab 补全：/scene c<Tab> → /scene code-matt-pocock）
  *   /scene <name> --global  切换为全局场景（所有项目生效，≤0.6 语义）
  *   /scene off|none     关闭场景（摘两层，仅保留通用层；资产锚点保留）
  *   /scene status       显示当前激活与生效资源（项目/全局两级）
@@ -1246,6 +1246,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	 * 按场景裁剪 skills 子集（anthropics/skills 16M 全量）。曾用 openclaw/agent-skills
 	 * （v0.8.1 移除：定位为 OpenClaw 项目专用工作流库而非通用编码技能；autoreview/handoff
 	 * 的职责已由 pi-simplify / pi-subagents 覆盖）。
+	 * v0.15：编码拆为双场景 code-matt-pocock（Matt 工程流）/ code-poteto（pstack 严谨流），
+	 * 白名单按技能依赖成组裁剪（poteto-mode 需全部 principle-*）。
 	 * 预置技能 vendored 自高质量开源技能（MIT，见各自 SKILL.md 尾部归属声明）。
 	 */
 	function scaffold(): string[] {
@@ -1261,7 +1263,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				prompts: ["~/.pi/agent/scenes/common/prompts"],
 			},
 			scenes: {
-				coding: {
+				"code-matt-pocock": {
 					description: "写代码：实时代码反馈（pi-lens）、子代理委派 + Matt Pocock 工程流（grill→spec→tickets→implement→review→pr）",
 					icon: "💻",
 					packages: [
@@ -1272,8 +1274,48 @@ export function makeCore(baseDir: string, projectDir?: string) {
 							skills: ["skills/engineering/**", "skills/productivity/grilling/**"],
 						},
 					],
-					skills: ["~/.pi/agent/scenes/coding/skills"],
-					prompts: ["~/.pi/agent/scenes/coding/prompts"], // scaffold 预置 pre-commit 提交前自检
+					skills: ["~/.pi/agent/scenes/code-matt-pocock/skills"],
+					prompts: ["~/.pi/agent/scenes/code-matt-pocock/prompts"], // scaffold 预置 pre-commit 提交前自检
+				},
+				"code-poteto": {
+					description: "写代码：pstack 严谨工程流（poteto-mode 22 playbook 路由 + 22 条 principle 原则，Lauren Tan 出品）",
+					icon: "👑",
+					packages: [
+						"npm:pi-lens", // LSP/linter/格式化实时代码反馈
+						"npm:pi-subagents", // 子代理委派（swarm/arena/interrogate 的并行多代理落地）
+						{
+							source: "git:github.com/backnotprop/pstack", // Poteto (Lauren Tan) pstack（MIT；standalone 镜像与上游 cursor/plugins/pstack 同步，README 明确支持 pi）
+							skills: [
+								// 主入口 + 硬依赖：poteto-mode 的 22 playbook 引用全部 principle-*
+								"skills/poteto-mode/**",
+								"skills/principle-*/**",
+								// 严谨编码核心（白名单按依赖成组；组合技能的依赖已齐：
+								// architect→arena；blast-radius→arena/how/why/unslop；technical-writing→unslop）
+								"skills/tdd/**",
+								"skills/how/**",
+								"skills/why/**",
+								"skills/architect/**",
+								"skills/arena/**",
+								"skills/swarm/**",
+								"skills/interrogate/**",
+								"skills/blast-radius/**",
+								"skills/unslop/**",
+								"skills/no-comments/**",
+								"skills/correct/**",
+								"skills/reflect/**",
+								"skills/statechart/**",
+								"skills/typescript-best-practices/**",
+								"skills/figure-it-out/**",
+								"skills/show-me-your-work/**",
+								"skills/technical-writing/**",
+							],
+							// 排除（按需自加）：ketchup-video、make-bot-ui、bro（非编码）、
+							// setup-pstack（Cursor 模型选择器，pi 不适用）、automate-me、
+							// create-verification-skill 系列（meta 类，用时再加）
+						},
+					],
+					skills: ["~/.pi/agent/scenes/code-poteto/skills"],
+					prompts: ["~/.pi/agent/scenes/code-poteto/prompts"],
 				},
 				office: {
 					description: "办公：文档解析与生成、内部沟通",
@@ -1358,7 +1400,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			writeJson(paths.scenesFile, template);
 			created.push(paths.scenesFile);
 		}
-		for (const s of ["common", "coding", "office", "pm", "research", "writing", "data", "learning", "productivity"]) {
+		for (const s of ["common", "code-matt-pocock", "code-poteto", "office", "pm", "research", "writing", "data", "learning", "productivity"]) {
 			for (const kind of ["skills", "prompts"] as const) {
 				const dir = path.join(paths.scenesRoot, s, kind);
 				if (!fs.existsSync(dir)) {
@@ -1610,9 +1652,15 @@ const PICKER_CANCEL = "—— 取消";
 
 /** v0.14 预置场景内置意图词表：strong 权重 2 / weak 权重 1；用户 scenes.json 可用 keywords 覆盖/叠加 */
 const PRESET_KEYWORDS: Record<string, { strong: string[]; weak: string[] }> = {
-	coding: {
+	"code-matt-pocock": {
 		strong: ["重构", "refactor", "报错", "调试", "debug", "bug", "单元测试", "单测", "tdd", "类型错误", "编译错误", "报异常", "实现一个", "写个脚本"],
 		weak: ["代码", "函数", "测试", "提交", "commit", "部署", "npm", "git", "脚本", "性能", "代码审查", "依赖"],
+	},
+	"code-poteto": {
+		// 差异化词表：只用 pstack 特色工作流词，避免与 code-matt-pocock 重叠
+		// （重叠词双方命中 → 平手不出手，意图提示保守正确；偏好可经 scenes.json keywords 覆盖）
+		strong: ["playbook", "poteto", "pstack", "swarm", "hillclimb", "autopilot", "过夜跑", "多阶段计划", "正式验证", "statechart"],
+		weak: ["严谨", "并行多代理", "验证链", "爆炸半径", "blast radius"],
 	},
 	office: {
 		strong: ["ppt", "docx", "xlsx", "excel", "幻灯片", "会议纪要", "周报", "写邮件", "邮件草稿", "word文档", "pdf转"],

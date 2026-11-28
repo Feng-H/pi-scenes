@@ -18,7 +18,7 @@ active resources = common layer ∪ current scene
 ```
 
 - **Common layer** — extensions + skills that stay loaded in *every* scenario (quota display, session carryover…)
-- **Scene layers** — per-scenario bundles (coding / office / writing…), loaded only while active
+- **Scene layers** — per-scenario bundles (code-matt-pocock / code-poteto / office / writing…), loaded only while active
 - **Project-scoped by default (v0.7)** — `/scene office` writes activation entries to `<cwd>/.pi/settings.json`, so a scene belongs to *this* directory only; opening a fresh directory starts clean. `--global` keeps the ≤0.6 all-projects behavior
 - **Asset/activation split (v0.7)** — packages are installed once globally and shared across projects; git skill bundles are pinned as zero-exposure *anchors* (`{source, autoload:false, skills:[]}`) in user settings, while the project layer writes a *delta* (`{source, autoload:false, skills:[...]}`) that enables just the scene's whitelist — one clone, per-project curation, via pi's native delta mechanism
 - **Full spatial isolation for scene packages (v0.11)** — *every* scene package (plain `npm:` specs included, not just filtered git bundles) now lands in the project layer as a universal delta (`{source, autoload:false, skills:["**"], extensions:["**"], ...}`) with a zero-exposure global anchor — one shared install, zero disk duplication, and a fresh directory loads **only the common layer**. Fixes the v0.7-v0.10 behavior where plain npm scene packages leaked into global settings and loaded in every project while the scene was active. Re-activating an existing scene migrates the leaked entries automatically (borrow semantics for user-configured globals is preserved)
@@ -26,8 +26,8 @@ active resources = common layer ∪ current scene
 - Switching rewrites `packages`/`skills` in `settings.json`, then `ctx.reload()` hot-reloads — **no pi restart, session untouched**; prompt templates take a different path: injected via pi's `resources_discover` event with **zero settings writes**
 - **Scene-scoped MCP servers (v0.13)** — each scene can declare its own `mcpServers`. Switching injects the scene's MCP tools into settings, and cleanly unmounts them when switching away. User-configured MCP servers are protected via borrow semantics
 - **Claude Plugin interoperability (v0.13)** — `/scene import <dir>` imports any Claude Code / Cowork plugin (from `anthropics/knowledge-work-plugins` or local) as a native scene, transpiling `plugin.json`, `skills/`, `commands/` (to prompts), and `.mcp.json` automatically
-- Every switch stamps a persistent **status-bar badge** (`◆ coding`, or a per-scene `icon` like `💻 coding`) so the bar always answers *"which scene am I in"* — restored at session start, cleared by `/scene off`
-- **Zero-memory discoverability (v0.4.1)** — the command hint lists your scene names, and Tab completion shows every scene (icon + description + current marker) plus subcommands: type `/scene c` + Tab → `/scene coding`
+- Every switch stamps a persistent **status-bar badge** (`◆ code-matt-pocock`, or a per-scene `icon` like `💻 code-matt-pocock`) so the bar always answers *"which scene am I in"* — restored at session start, cleared by `/scene off`
+- **Zero-memory discoverability (v0.4.1)** — the command hint lists your scene names, and Tab completion shows every scene (icon + description + current marker) plus subcommands: type `/scene c` + Tab → `/scene code-matt-pocock`
 - The data model reserves an `extends` chain (with cycle detection) for future **parent → child scene** hierarchies
 
 ## Install
@@ -49,9 +49,9 @@ Then `/reload` and `/scene` is live.
 ```
 /scene            # picker: all scenes, ● current project scene, ◐ global, ○ inactive
 /scene <Tab>      # tab-complete: lists all scenes (icon + description) and subcommands
-/scene c<Tab>     # completes to /scene coding — no scene names to memorize
-/scene coding     # switch to the coding scene (project-scoped: <cwd>/.pi only)
-/scene coding --global  # switch as a global scene (every project, ≤0.6 behavior)
+/scene c<Tab>     # completes to /scene code-matt-pocock — no scene names to memorize
+/scene code-matt-pocock     # switch to the Matt-Pocock coding scene (project-scoped: <cwd>/.pi only)
+/scene code-matt-pocock --global  # switch as a global scene (every project, ≤0.6 behavior)
 /scene office     # switch to the office scene
 /scene off        # common layer only (clears both layers; anchors kept)
 /scene status     # show project/global scenes + effective packages/skills
@@ -64,12 +64,13 @@ Then `/reload` and `/scene` is live.
 /scene suggest    # scene-suggestion hints on/off (non-blocking; fires only when no scene is active)
 ```
 
-First run of `/scene` offers to generate the template. It ships with **eight preset scenes + common** — a curated best-practice collection (all packages verified on npm/GitHub, 2026-09). v0.6.0 upgrades the presets with a full skill layer: git skill bundles install per scene with object-form resource filters, and research/writing ship vendored starter skills:
+First run of `/scene` offers to generate the template. It ships with **nine preset scenes + common** — a curated best-practice collection (all packages verified on npm/GitHub, 2026-09). v0.6.0 upgrades the presets with a full skill layer: git skill bundles install per scene with object-form resource filters, and research/writing ship vendored starter skills. Since v0.15 coding ships as two scenes: `code-matt-pocock` (Matt's grill→spec→tickets workflow) and `code-poteto` (pstack rigor engineering, poteto-mode + 22 principles):
 
 | Scene | Extensions | Skills | Prompt templates (v0.8) |
 |---|---|---|---|
 | `common` | `npm:pi-scenes`, `npm:pi-carryover` | — (your own dir) | — |
-| `coding` | `npm:pi-lens`, `npm:pi-subagents` | `mattpocock/skills` → engineering/** (20 skills) + productivity/grilling | `/pre-commit` |
+| `code-matt-pocock` | `npm:pi-lens`, `npm:pi-subagents` | `mattpocock/skills` → engineering/** (20 skills) + productivity/grilling | `/pre-commit` |
+| `code-poteto` | `npm:pi-lens`, `npm:pi-subagents` | `backnotprop/pstack` → poteto-mode + principle-* (22) + tdd/how/why/architect/arena/swarm/interrogate/blast-radius/unslop/no-comments/correct/reflect/statechart/ts-best-practices/figure-it-out/show-me-your-work/technical-writing | — |
 | `office` | `npm:pi-docparser` | `anthropics/skills` → docx, pptx, xlsx, pdf, internal-comms | `/doc-from-notes` |
 | `pm` | `npm:pi-web-access`, `npm:pi-goal-x`, `npm:@juicesharp/rpiv-todo`, `npm:@juicesharp/rpiv-ask-user-question` | — | `/prd-skeleton` |
 | `research` | `npm:pi-web-access`, `npm:pi-subagents` | 预置：arxiv-research, openalex-paper-search | `/deep-dive` |
@@ -97,11 +98,11 @@ Edit it to fit your setup (each scene also gets a skill dir scaffold at `~/.pi/a
     "skills": ["~/.pi/agent/scenes/common/skills"]
   },
   "scenes": {                              // ── scene layers: stacked when active
-    "coding": {
-      "description": "coding",
+    "code-matt-pocock": {
+      "description": "coding (Matt Pocock workflow)",
       "icon": "💻",
       "packages": ["npm:pi-carryover"],
-      "skills": ["~/.pi/agent/scenes/coding/skills"]
+      "skills": ["~/.pi/agent/scenes/code-matt-pocock/skills"]
     },
     "office": {
       "description": "office work",
@@ -114,7 +115,7 @@ Edit it to fit your setup (each scene also gets a skill dir scaffold at `~/.pi/a
 }
 ```
 
-Drop `SKILL.md` folders (or `.md` files) into a scene's skill directory; the whole directory toggles with the scene. `/scene init` scaffolds `~/.pi/agent/scenes/{common,coding,office,pm,research,writing,data}/skills/`.
+Drop `SKILL.md` folders (or `.md` files) into a scene's skill directory; the whole directory toggles with the scene. `/scene init` scaffolds `~/.pi/agent/scenes/{common,code-matt-pocock,code-poteto,office,pm,research,writing,data}/skills/`.
 
 ### Project vs global scopes (v0.7)
 
@@ -143,20 +144,20 @@ What actually lands on disk when you switch scenes:
 
 Two consequences worth internalizing:
 
-- **Loaded ≠ present.** Switching scenes swaps the *declarations*; disks keep whatever was copied before. After office→coding, the office skill dir still sits in `<cwd>/.pi/scenes/office/` but has no settings entry pointing at it — never scanned, never loaded, zero prompt cost. It only means switching back is instant.
+- **Loaded ≠ present.** Switching scenes swaps the *declarations*; disks keep whatever was copied before. After office→code-matt-pocock, the office skill dir still sits in `<cwd>/.pi/scenes/office/` but has no settings entry pointing at it — never scanned, never loaded, zero prompt cost. It only means switching back is instant.
 - **Copies are yours.** A vendored skill copied into the project can be edited or deleted freely; upgrading pi-scenes never touches it. Want your improvement everywhere? Edit the global source (`~/.pi/agent/scenes/<name>/skills/`) and let other projects copy it on their first switch.
 
 ### Known limitation: cross-scene npm extensions are a global singleton
 
-Skill exposure (the main point of scenes) is fully project-scoped via deltas. npm *extensions*, however, register their activation entries in the global layer — one slot per package. Running two pi instances in different projects with different scenes (A on `coding`, B on `office`): whichever switches last removes the other's npm entries from global settings on its next reload (skills stay fine; extensions like pi-lens/pi-docparser swap). Single-project workflows never hit this. If you need concurrent per-project extension sets, tell me — a future version can project-scope npm extensions at the cost of per-project `node_modules`.
+Skill exposure (the main point of scenes) is fully project-scoped via deltas. npm *extensions*, however, register their activation entries in the global layer — one slot per package. Running two pi instances in different projects with different scenes (A on `code-matt-pocock`, B on `office`): whichever switches last removes the other's npm entries from global settings on its next reload (skills stay fine; extensions like pi-lens/pi-docparser swap). Single-project workflows never hit this. If you need concurrent per-project extension sets, tell me — a future version can project-scope npm extensions at the cost of per-project `node_modules`.
 
 ### Status-bar scene badge
 
-A successful switch sets a persistent footer badge (`◆ coding`), restored automatically at every session start and cleared by `/scene off`. The status bar should answer *"which scene am I in"* — not display tool internals.
+A successful switch sets a persistent footer badge (`◆ code-matt-pocock`), restored automatically at every session start and cleared by `/scene off`. The status bar should answer *"which scene am I in"* — not display tool internals.
 
-The prefix is customizable per scene via the `icon` field — emoji works great (`💻 coding`). The scaffolded presets ship with `💻 📄 🎯 🔍 📝 📊`, and the picker plus `/scene status` display the same icon; unset scenes fall back to `◆`.
+The prefix is customizable per scene via the `icon` field — emoji works great (`💻 code-matt-pocock`, `👑 code-poteto`). The scaffolded presets ship with `💻 👑 📄 🎯 🔍 📝 📊`, and the picker plus `/scene status` display the same icon; unset scenes fall back to `◆`.
 
-Scenes often bundle tool-heavy extensions whose own footer output crowds the bar. If you use the preset `coding` scene, pi-lens's diagnostics widget and `LSP Inactive` status can be silenced **without losing any AI-side value** (turn-end error injection, `lens_diagnostics`, symbol navigation) via `~/.pi-lens/config.json`:
+Scenes often bundle tool-heavy extensions whose own footer output crowds the bar. If you use either coding preset (`code-matt-pocock` / `code-poteto`), pi-lens's diagnostics widget and `LSP Inactive` status can be silenced **without losing any AI-side value** (turn-end error injection, `lens_diagnostics`, symbol navigation) via `~/.pi-lens/config.json`:
 
 ```json
 { "ui": { "hideLspStatus": true }, "widget": { "visible": false } }
@@ -209,7 +210,7 @@ In short: **installed forever, loaded per scene**. One caveat: extensions you in
 
 You don't always remember to switch scenes before diving in. pi-scenes can notice and hint — **non-blocking toast, once per session, never auto-switches**:
 
-- **History line** (session start): if this project last used a scene (recorded on every project-scoped switch, 30-day window), a toast suggests restoring it: `💻 上次此项目用的是「coding」场景 → /scene coding`
+- **History line** (session start): if this project last used a scene (recorded on every project-scoped switch, 30-day window), a toast suggests restoring it: `💻 上次此项目用的是「code-matt-pocock」场景 → /scene code-matt-pocock`
 - **Intent line** (first message): pure keyword heuristics (no LLM, zero cost). Each preset scene carries built-in strong (weight 2) / weak (weight 1) keyword lists; a scene can also declare `keywords` (weight 2). A hint fires only when the best scene scores ≥ 2 AND strictly beats the runner-up (ties stay silent); inputs starting with `/` are never matched
 
 Guardrails: one hint per session max (both lines share the budget); silent while any scene is active; after 3 consecutive ignored hints the project cools down until you actually switch (which resets the counter). `/scene suggest on|off` is the master switch (default on). Everything is a `ctx.ui.notify` toast — your typing flow is never interrupted.
@@ -217,9 +218,9 @@ Guardrails: one hint per session max (both lines share the budget); silent while
 ## How it works
 
 ```
-/scene coding
+/scene code-matt-pocock
    │
-   ├─ read scenes.json → target set = common ∪ coding (extends chains resolved)
+   ├─ read scenes.json → target set = common ∪ code-matt-pocock (extends chains resolved)
    ├─ missing packages → confirm → `pi install` each (global scope isn't auto-installed)
    ├─ rewrite settings.json (see "Injection & reclamation")
    └─ await ctx.reload()  → extensions/skills hot-reload, session uninterrupted
@@ -265,7 +266,7 @@ Fixed workflows (release checklists, review procedures, research protocols) belo
 
 **How it's wired — zero settings pollution.** The extension listens to pi's `resources_discover` event: on every startup/reload pi asks which extra resource paths to load, and pi-scenes answers with the active scene's `promptPaths`. Switching away simply stops returning them — templates vanish with **no settings writes, no cleanup, no residue** (unlike packages/skills, which land in settings.json).
 
-- Scaffold preseeds one workflow template per preset scene (`/pre-commit` for coding, `/deep-dive` for research, `/fact-check` for writing, `/prd-skeleton` for pm, `/doc-from-notes` for office, `/data-audit` for data), vendored into `~/.pi/agent/scenes/<scene>/prompts/` (idempotent copy, yours to edit)
+- Scaffold preseeds one workflow template per preset scene (`/pre-commit` for code-matt-pocock, `/deep-dive` for research, `/fact-check` for writing, `/prd-skeleton` for pm, `/doc-from-notes` for office, `/data-audit` for data), vendored into `~/.pi/agent/scenes/<scene>/prompts/` (idempotent copy, yours to edit)
 - Same-name resolution: your hand-written templates (`~/.pi/agent/prompts/`, project `.pi/prompts/`) and package templates **win over** scene templates — user intent beats presets
 - Why templates at all: they pin down step-by-step procedures so the model can't take shortcuts; human remembers the command name, the template carries the checklist
 
@@ -279,6 +280,12 @@ cp ~/.pi/agent/settings.json.scenes-bak ~/.pi/agent/settings.json   # restore if
 Before uninstalling, `/scene off` and prune entries you don't want to keep from `packages`/`skills`. `scenes.json` / `scenes-state.json` / the `scenes/` tree are inert leftovers — safe to keep or delete.
 
 ## Changelog
+
+### v0.15.0 (2026-11-28)
+
+- **Coding ships as two scenes** — `coding` renamed to `code-matt-pocock` (Matt Pocock's grill→spec→tickets→implement→review→pr workflow, unchanged bundle), and a new **`code-poteto`** preset: pstack by Lauren Tan (poteto, React core team; MIT, via the `backnotprop/pstack` standalone mirror that officially supports pi). Whitelist groups skills by dependency: `poteto-mode` (22 playbooks: bug-fix/feature/refactoring/perf/shipping/overnight…) + all 22 `principle-*` (its hard dependencies) + the rigor core (tdd/how/why/architect/arena/swarm/interrogate/blast-radius/unslop/no-comments/correct/reflect/statechart/typescript-best-practices/figure-it-out/show-me-your-work/technical-writing). Excluded on purpose: setup-pstack (Cursor model picker), ketchup-video/make-bot-ui/bro (non-coding), automate-me & verification-skill authoring (meta; re-add per taste)
+- Vendored prompt dir `assets/scene-prompts/coding` → `code-matt-pocock`; users upgrading keep their on-disk copies (manifest reports the old key as removed, new key re-seeded on next `/scene init` or `/scene update-assets`)
+- Intent-suggestion tables follow the rename: `code-matt-pocock` keeps the former coding keyword table; `code-poteto` gets a differentiated table (playbook/poteto/pstack/swarm/hillclimb/autopilot…). Overlapping hits tie → no toast (conservative by design); declare your own `keywords` in scenes.json to steer
 
 ### v0.14.0 (2026-11-28)
 
@@ -344,7 +351,7 @@ MIT
 # 中文说明
 
 > [pi](https://pi.dev) 场景切换器：**通用层 + 分场景层**的 extension / skill / prompt 模板打包切换。
-> 写代码时 `/scene coding`，办公时 `/scene office`——一键换装，热重载生效；v0.8 起场景还携带流程模板（`/pre-commit`、`/deep-dive`…），步骤清单固化、AI 无法跳步。
+> 写代码时 `/scene code-matt-pocock`（Matt 工程流）或 `/scene code-poteto`（pstack 严谨流），办公时 `/scene office`——一键换装，热重载生效；v0.8 起场景还携带流程模板（`/pre-commit`、`/deep-dive`…），步骤清单固化、AI 无法跳步。
 
 ## 这是什么
 
@@ -366,8 +373,8 @@ pi 的 `packages` / `skills` 是全局平铺的：所有已安装扩展、所有
 - **场景级 MCP 动态调度（v0.13）**——每个场景可声明专属 `mcpServers`。切换时动态挂载对应工具，切走时精确卸载；用户预配的 MCP 走借用保护不篡改
 - **Claude Plugin 原生协议互通（v0.13）**——`/scene import <dir>` 一键将 Claude Code / Cowork 插件（如 Anthropic 官方知识工作流插件或社区生态）转换为原生场景，自动转译 `plugin.json`、`skills/`、`commands/`（转为 prompt 模板）及 `.mcp.json`
 - 切换 = 改写 `settings.json` 的 `packages`/`skills` → `ctx.reload()` 热重载，**无需重启 pi**；prompt 模板走另一条路：经 pi 的 `resources_discover` 事件动态注入，**零 settings 写入**
-- 每次切换成功后状态栏常驻**场景徽标**（`◆ coding`，或每场景自定义 `icon` 如 `💻 coding`），状态栏随时回答「我现在在哪个场景」——会话启动自动恢复，`/scene off` 清除
-- **零记忆可发现性（v0.4.1）**——命令提示行直接拼入场景名清单；Tab 补全列出全部场景（icon + 描述 + 当前标记）与子命令：`/scene c` + Tab → `/scene coding`
+- 每次切换成功后状态栏常驻**场景徽标**（`◆ code-matt-pocock`，或每场景自定义 `icon` 如 `💻 code-matt-pocock`），状态栏随时回答「我现在在哪个场景」——会话启动自动恢复，`/scene off` 清除
+- **零记忆可发现性（v0.4.1）**——命令提示行直接拼入场景名清单；Tab 补全列出全部场景（icon + 描述 + 当前标记）与子命令：`/scene c` + Tab → `/scene code-matt-pocock`
 - 数据模型预留 `extends` 继承链（带环检测），为将来「主场景 → 子场景」层级铺路
 
 ## 安装
@@ -389,9 +396,9 @@ pi install git:github.com/Feng-H/pi-scenes
 ```
 /scene            # 弹出选择器：● 当前项目场景，◐ 当前全局场景，○ 可切
 /scene <Tab>      # Tab 补全：列出全部场景（icon + 描述）与子命令
-/scene c<Tab>     # 补齐为 /scene coding —— 无需记忆任何场景名
-/scene coding     # 切到 coding 场景（项目级：只写入 <cwd>/.pi）
-/scene coding --global  # 切为全局场景（所有目录生效，≤0.6 语义）
+/scene c<Tab>     # 补齐为 /scene code-matt-pocock —— 无需记忆任何场景名
+/scene code-matt-pocock     # 切到 code-matt-pocock 场景（项目级：只写入 <cwd>/.pi）
+/scene code-matt-pocock --global  # 切为全局场景（所有目录生效，≤0.6 语义）
 /scene office     # 切到办公场景
 /scene off        # 仅保留通用层（摘两层；资产锚点保留）
 /scene status     # 查看项目/全局两级场景 + 生效 packages/skills
@@ -404,12 +411,13 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene suggest    # 场景意图提示开关（无场景激活时非阻塞建议切换）
 ```
 
-首次运行 `/scene` 会询问是否生成模板，生成后编辑场景定义。模板内置 **八个预设场景 + 通用层**（包均在 npm 核验存在，2026-09）：
+首次运行 `/scene` 会询问是否生成模板，生成后编辑场景定义。模板内置 **九个预设场景 + 通用层**（包均在 npm 核验存在，2026-09；v0.15 起编码拆为双场景 `code-matt-pocock` / `code-poteto`）：
 
 | 层 | 预设 packages | 理由 |
 |---|---|---|
 | `common` | `npm:pi-scenes`、`npm:pi-carryover` | 切换器自身 + 跨会话承接，恒需 |
-| `coding` | `npm:pi-lens`、`npm:pi-subagents`、`mattpocock/skills`（engineering/** + grilling） | LSP/lint 实时反馈、子代理委派、Matt Pocock 工程流（grill→spec→tickets→implement→review→pr） |
+| `code-matt-pocock` | `npm:pi-lens`、`npm:pi-subagents`、`mattpocock/skills`（engineering/** + grilling） | LSP/lint 实时反馈、子代理委派、Matt Pocock 工程流（grill→spec→tickets→implement→review→pr） |
+| `code-poteto` | `npm:pi-lens`、`npm:pi-subagents`、`backnotprop/pstack`（poteto-mode + principle-*×22 + tdd/how/why/architect/arena/swarm/interrogate/blast-radius/unslop/no-comments/correct/reflect/statechart/ts-best-practices/figure-it-out/show-me-your-work/technical-writing） | LSP/lint 实时反馈、子代理委派、pstack 严谨工程流（poteto-mode 22 playbook 路由：bug 修复/特性/重构/性能/过夜跑…+ 22 条 principle 原则） |
 | `office` | `npm:pi-docparser` | PDF/Office 文档解析 |
 | `pm` | `npm:pi-web-access`、`npm:pi-goal-x`、`npm:@juicesharp/rpiv-todo` | 竞品/市场调研、目标规划与完成度审计、需求/任务清单 overlay |
 | `research` | `npm:pi-web-access`、`npm:pi-subagents` | 多源搜索/抓取/PDF/视频，并行多角度深挖 |
@@ -418,7 +426,7 @@ pi install git:github.com/Feng-H/pi-scenes
 | `learning` | `npm:pi-web-access`、`npm:pi-subagents` | 学习材料获取、并行多视角学习；预置 skill：eli5（大白话解释） |
 | `productivity` | `npm:pi-carryover` | 个人生产力：任务清单驱动工作流与重要上下文沉淀（基于 Anthropic 知识插件规范） |
 
-v0.8 起每个预设场景还携带流程模板（coding→`/pre-commit`、office→`/doc-from-notes`、pm→`/prd-skeleton`、research→`/deep-dive`、writing→`/fact-check`、data→`/data-audit`；v0.9 learning 场景→`/feynman` 费曼内化 + `/socratic` 苏格拉底检验 + `/flashcards` 闪卡复习，三件套），切换后直接可用；自己加模板只需往 `~/.pi/agent/scenes/<名>/prompts/` 丢 `.md` 文件。
+v0.8 起每个预设场景还携带流程模板（code-matt-pocock→`/pre-commit`、office→`/doc-from-notes`、pm→`/prd-skeleton`、research→`/deep-dive`、writing→`/fact-check`、data→`/data-audit`；v0.9 learning 场景→`/feynman` 费曼内化 + `/socratic` 苏格拉底检验 + `/flashcards` 闪卡复习，三件套），切换后直接可用；自己加模板只需往 `~/.pi/agent/scenes/<名>/prompts/` 丢 `.md` 文件。
 
 每个场景同时生成 skill / prompts 目录骨架 `~/.pi/agent/scenes/<名>/{skills,prompts}/`，按需编辑：
 
@@ -431,11 +439,11 @@ v0.8 起每个预设场景还携带流程模板（coding→`/pre-commit`、offic
     "skills": ["~/.pi/agent/scenes/common/skills"]
   },
   "scenes": {                              // ── 场景层：激活才叠加
-    "coding": {
+    "code-matt-pocock": {
       "description": "写代码",
       "icon": "💻",
       "packages": ["npm:pi-carryover"],
-      "skills": ["~/.pi/agent/scenes/coding/skills"]
+      "skills": ["~/.pi/agent/scenes/code-matt-pocock/skills"]
     },
     "office": {
       "description": "办公",
@@ -449,7 +457,7 @@ v0.8 起每个预设场景还携带流程模板（coding→`/pre-commit`、offic
 ```
 
 场景 skill 目录里放 `SKILL.md` 文件夹（或 `.md` 文件）即可，切换场景时整目录启停。
-`/scene init` 会创建 `~/.pi/agent/scenes/{common,coding,office,pm,research,writing,data}/skills/` 骨架。
+`/scene init` 会创建 `~/.pi/agent/scenes/{common,code-matt-pocock,code-poteto,office,pm,research,writing,data}/skills/` 骨架。
 
 ### 资源加载方式：大件共享、小件复制、全程无软链接
 
@@ -463,20 +471,20 @@ v0.8 起每个预设场景还携带流程模板（coding→`/pre-commit`、offic
 
 两个值得记住的推论：
 
-- **「存在」≠「加载」。** 切换换的是声明，磁盘留着切过的所有副本。office→coding 后，office 技能目录仍在 `<cwd>/.pi/scenes/office/`，但没有任何 settings 条目指向它——不被扫描、不被加载、零提示成本；意义仅是切回时秒级。
+- **「存在」≠「加载」。** 切换换的是声明，磁盘留着切过的所有副本。office→code-matt-pocock 后，office 技能目录仍在 `<cwd>/.pi/scenes/office/`，但没有任何 settings 条目指向它——不被扫描、不被加载、零提示成本；意义仅是切回时秒级。
 - **复制即所有。** 复制进项目的技能随意改删，升级 pi-scenes 永远不会碰它；想让改进全局生效，改全局源（`~/.pi/agent/scenes/<名>/skills/`），其他项目首切时自然复制到。
 
 ### 已知限制：跨场景 npm 扩展是全局单例
 
-技能暴露（场景的核心差异）已通过 delta 完全项目级隔离；但 npm 扩展的激活条目在全局层——每包一个坑位。两个 pi 实例在不同项目跑不同场景（A 用 coding、B 用 office）时，后切换的一方会把先切换方的 npm 条目从全局 settings 摘掉（技能不受影响；pi-lens/pi-docparser 这类扩展会互换）。单项目工作流永远碰不到这个问题；确实需要多项目并行各自扩展集的，可以做到（代价：每项目重复装 node_modules），需要请在 issue 里说一声。
+技能暴露（场景的核心差异）已通过 delta 完全项目级隔离；但 npm 扩展的激活条目在全局层——每包一个坑位。两个 pi 实例在不同项目跑不同场景（A 用 code-matt-pocock、B 用 office）时，后切换的一方会把先切换方的 npm 条目从全局 settings 摘掉（技能不受影响；pi-lens/pi-docparser 这类扩展会互换）。单项目工作流永远碰不到这个问题；确实需要多项目并行各自扩展集的，可以做到（代价：每项目重复装 node_modules），需要请在 issue 里说一声。
 
 ### 状态栏场景徽标
 
-切换成功后状态栏常驻徽标（项目场景 `◆ coding`，全局场景 `◇ coding ⌘`），每次会话启动自动恢复，`/scene off` 清除。状态栏应该回答「我现在在哪个场景、哪一层」——而不是展示工具的内部状态。
+切换成功后状态栏常驻徽标（项目场景 `◆ code-matt-pocock`，全局场景 `◇ code-matt-pocock ⌘`），每次会话启动自动恢复，`/scene off` 清除。状态栏应该回答「我现在在哪个场景、哪一层」——而不是展示工具的内部状态。
 
-徽标前缀可按场景用 `icon` 字段定制——emoji 完全可用（`💻 coding`）。脚手架预设自带 `💻 📄 🎯 🔍 📝 📊`，选择器与 `/scene status` 同步显示同一 icon；未配置的场景回退 `◆`。
+徽标前缀可按场景用 `icon` 字段定制——emoji 完全可用（`💻 code-matt-pocock`、`👑 code-poteto`）。脚手架预设自带 `💻 👑 📄 🎯 🔍 📝 📊`，选择器与 `/scene status` 同步显示同一 icon；未配置的场景回退 `◆`。
 
-场景常打包工具型扩展，它们自己的 footer 输出会把状态栏拼得很吵。若使用预设 `coding` 场景，pi-lens 的诊断 widget 与 `LSP Inactive` 状态可在**不损失任何 AI 侧价值**（turn-end 错误注入、`lens_diagnostics`、符号导航）的前提下静音，写入 `~/.pi-lens/config.json`：
+场景常打包工具型扩展，它们自己的 footer 输出会把状态栏拼得很吵。若使用任一编码预设（`code-matt-pocock` / `code-poteto`），pi-lens 的诊断 widget 与 `LSP Inactive` 状态可在**不损失任何 AI 侧价值**（turn-end 错误注入、`lens_diagnostics`、符号导航）的前提下静音，写入 `~/.pi-lens/config.json`：
 
 ```json
 { "ui": { "hideLspStatus": true }, "widget": { "visible": false } }
@@ -544,7 +552,7 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 
 不是每次都会记得先切场景再干活。pi-scenes 可以察觉并提示 —— **非阻塞 toast、每会话至多一次、永不自动切换**：
 
-- **历史线**（会话启动）：本项目上次用过某场景（每次项目级切换都会记录，30 天有效），启动时提示恢复：`💻 上次此项目用的是「coding」场景 → /scene coding`
+- **历史线**（会话启动）：本项目上次用过某场景（每次项目级切换都会记录，30 天有效），启动时提示恢复：`💻 上次此项目用的是「code-matt-pocock」场景 → /scene code-matt-pocock`
 - **意图线**（首条消息）：纯关键词启发式（无 LLM、零成本）。每个预置场景有内置词表（强词权重 2 / 弱词权重 1），场景还可用 `keywords` 字段自定义（权重 2）。best 得分 ≥ 2 且严格高于次名才出手（平手静默）；以 `/` 开头的命令输入永不参与匹配
 
 防打扰：每会话最多提示一次（两线共享预算）；任何场景已激活时静默；连续忽略 3 次项目级冷却，直到你真正切换场景才重置。`/scene suggest on|off` 总开关（缺省开）。全程只是 `ctx.ui.notify` 一行提示，不打断输入流。
@@ -552,9 +560,9 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 ## 工作原理
 
 ```
-/scene coding
+/scene code-matt-pocock
    │
-   ├─ 读 scenes.json → 生效集合 = common ∪ coding（extends 链自动展开）
+   ├─ 读 scenes.json → 生效集合 = common ∪ code-matt-pocock（extends 链自动展开）
    ├─ 缺失的包 → confirm 后逐个 `pi install`（全局 scope pi 不自动装）
    ├─ 改写 settings.json（见「注入与回收」）
    └─ await ctx.reload()  → 扩展/skill 热重载，会话不中断
@@ -599,7 +607,7 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 
 **接线方式——零 settings 污染。** 与 packages/skills 落 settings.json 不同，模板走 pi 的 `resources_discover` 事件：每次启动/重载 pi 会询问各扩展需要加载哪些额外资源，pi-scenes 按当前激活场景返回模板路径。切走场景后不再返回——模板自动消失，**不写 settings、无需清理、零残留**。
 
-- scaffold 为每个预设场景预置一个流程模板（coding→`/pre-commit`、research→`/deep-dive`、writing→`/fact-check`、pm→`/prd-skeleton`、office→`/doc-from-notes`、data→`/data-audit`），vendored 复制到 `~/.pi/agent/scenes/<场景>/prompts/`（幂等，复制后归你所有，可改可删）
+- scaffold 为每个预设场景预置一个流程模板（code-matt-pocock→`/pre-commit`、research→`/deep-dive`、writing→`/fact-check`、pm→`/prd-skeleton`、office→`/doc-from-notes`、data→`/data-audit`），vendored 复制到 `~/.pi/agent/scenes/<场景>/prompts/`（幂等，复制后归你所有，可改可删）
 - 同名解析：你手写的模板（`~/.pi/agent/prompts/`、项目 `.pi/prompts/`）与包模板**优先于**场景模板——用户意图压过预设
 - 为什么需要模板：把步骤清单固化成模板，模型就无法挑最快路径跳步；人只记命令名，清单由模板携带
 
@@ -613,6 +621,12 @@ cp ~/.pi/agent/settings.json.scenes-bak ~/.pi/agent/settings.json   # 如需恢�
 managed 注入的条目在卸载前建议先 `/scene off` + 手工清理 `packages`/`skills` 里不想保留的条目；`scenes.json` / `scenes-state.json` / `scenes/` 目录留着不影响 pi 运行。
 
 ## 版本历史
+
+### v0.15.0（2026-11-28）
+
+- **编码拆为双场景**——`coding` 更名 `code-matt-pocock`（Matt Pocock 工程流 grill→spec→tickets→implement→review→pr，组合不变），新增 **`code-poteto`** 预设：Lauren Tan（poteto，React 核心团队）的 pstack（MIT，经官方支持 pi 的 standalone 镜像 `backnotprop/pstack`）。白名单按技能依赖成组：`poteto-mode`（22 个 playbook：bug 修复/特性/重构/性能/发布/过夜跑…）+ 全部 22 条 `principle-*`（其硬依赖）+ 严谨核心（tdd/how/why/architect/arena/swarm/interrogate/blast-radius/unslop/no-comments/correct/reflect/statechart/typescript-best-practices/figure-it-out/show-me-your-work/technical-writing）。有意排除：setup-pstack（Cursor 模型选择器）、ketchup-video/make-bot-ui/bro（非编码）、automate-me 与验证技能创作类（meta；按需自加）
+- vendored 模板目录 `assets/scene-prompts/coding` → `code-matt-pocock`；升级用户落盘副本保留（manifest 报告旧 key 为 removed，下次 `/scene init` 或 `/scene update-assets` 补种新 key）
+- 意图提示词表随更名：`code-matt-pocock` 沿用原 coding 词表；`code-poteto` 用差异化词表（playbook/poteto/pstack/swarm/hillclimb/autopilot…）。重叠词双方命中 → 平手不出手（保守设计）；可在 scenes.json 用 `keywords` 自定义偏好
 
 ### v0.14.0（2026-11-28）
 
