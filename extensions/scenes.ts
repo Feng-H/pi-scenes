@@ -98,6 +98,8 @@ export interface SceneDef {
 	prompts?: string[];
 	/** 场景专有 MCP servers 配置；激活时动态注入 settings.json，切走时精确回收 */
 	mcpServers?: Record<string, unknown>;
+	/** v0.14 意图提示自定义关键词（用户声明 → 权重 2，叠加在预置词表之上） */
+	keywords?: string[];
 }
 
 export interface EvolveConfig {
@@ -114,6 +116,8 @@ export interface ScenesFile {
 	scenes?: Record<string, SceneDef>;
 	/** 自进化配置（v0.2） */
 	evolve?: EvolveConfig;
+	/** v0.14 场景意图提示配置（缺省启用） */
+	suggest?: { enabled?: boolean };
 }
 
 export interface ResourceUsage {
@@ -150,6 +154,11 @@ export interface SceneState {
 	version?: number;
 	/** ≤0.6 遗留全局场景的迁移提示是否已弹过（仅全局层 state 使用） */
 	migrateNotified?: boolean;
+	/** v0.14 项目最近使用场景（历史线提示数据源；off 不清除，30 天过期） */
+	lastScene?: string | null;
+	lastSceneAt?: string;
+	/** v0.14 意图提示记账：连续忽略计数（≥3 冷却静默，切换场景重置） */
+	suggest?: { ignoreStreak: number; lastSuggestedAt?: string };
 }
 
 export interface ApplyResult {
@@ -489,6 +498,12 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			anchors: Array.isArray(s.anchors) ? s.anchors : [],
 			version: s.version,
 			migrateNotified: s.migrateNotified,
+			lastScene: s.lastScene ?? null,
+			lastSceneAt: s.lastSceneAt,
+			suggest:
+				s.suggest && typeof s.suggest.ignoreStreak === "number"
+					? { ignoreStreak: s.suggest.ignoreStreak, lastSuggestedAt: s.suggest.lastSuggestedAt }
+					: undefined,
 		};
 	}
 
@@ -1484,6 +1499,72 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		};
 	}
 
+	// ── v0.14 场景意图提示（/scene suggest）──────────────────
+	// 纯关键词启发式（无 LLM）：场景可声明 keywords（权重 2，用户声明）+ 预置场景内置词表（强词 2 / 弱词 1）。
+	// 出手条件：best 得分 ≥ 2 且严格高于次名（平手不出手，避免误导）；非阻塞 notify，每会话至多一次。
+
+	function suggestEnabled(cfg: ScenesFile): boolean {
+		return cfg.suggest?.enabled !== false;
+	}
+
+	function suggestAllowed(): { ok: boolean; why?: "active" | "muted" } {
+		if (effectiveActive()) return { ok: false, why: "active" };
+		if ((loadProjectState().suggest?.ignoreStreak ?? 0) >= 3) return { ok: false, why: "muted" };
+		return { ok: true };
+	}
+
+	function matchScene(text: string, cfg: ScenesFile): { name: string; score: number } | null {
+		const lower = text.toLowerCase();
+		let best: { name: string; score: number } | null = null;
+		let second = 0;
+		for (const [name, def] of Object.entries(cfg.scenes ?? {})) {
+			const preset = PRESET_KEYWORDS[name];
+			const userKw = Array.isArray(def.keywords) ? def.keywords : [];
+			let score = 0;
+			for (const k of userKw) if (lower.includes(k.toLowerCase())) score += 2;
+			if (preset) {
+				for (const k of preset.strong) if (lower.includes(k.toLowerCase())) score += 2;
+				for (const k of preset.weak) if (lower.includes(k.toLowerCase())) score += 1;
+			}
+			if (score <= 0) continue;
+			if (!best || score > best.score) {
+				second = best ? best.score : second;
+				best = { name, score };
+			} else if (score > second) {
+				second = score;
+			}
+		}
+		if (!best || best.score < 2 || best.score <= second) return null;
+		return best;
+	}
+
+	function recordSuggested(_scene: string): void {
+		const ps = loadProjectState();
+		saveProjectState({
+			...ps,
+			suggest: { ignoreStreak: ps.suggest?.ignoreStreak ?? 0, lastSuggestedAt: new Date().toISOString() },
+		});
+	}
+
+	/** 会话收尾结算：提示后用户切到了建议场景 → 重置冷却；否则忽略计数 +1（≥3 冷却静默） */
+	function settleSuggested(scene: string | null, activeNow: string | null): void {
+		if (!scene) return;
+		const ps = loadProjectState();
+		const ignoreStreak = activeNow === scene ? 0 : (ps.suggest?.ignoreStreak ?? 0) + 1;
+		saveProjectState({ ...ps, suggest: { ignoreStreak, lastSuggestedAt: ps.suggest?.lastSuggestedAt } });
+	}
+
+	/** 切换场景时记录项目最近使用（历史线数据源）+ 重置提示冷却；off 不清除 lastScene */
+	function recordSceneUse(name: string): void {
+		const ps = loadProjectState();
+		saveProjectState({
+			...ps,
+			lastScene: name,
+			lastSceneAt: new Date().toISOString(),
+			suggest: { ignoreStreak: 0, lastSuggestedAt: ps.suggest?.lastSuggestedAt },
+		});
+	}
+
 	return {
 		paths,
 		loadScenes,
@@ -1513,6 +1594,12 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		scaffold,
 		syncVendoredAssets,
 		importClaudePlugin,
+		suggestEnabled,
+		suggestAllowed,
+		matchScene,
+		recordSuggested,
+		settleSuggested,
+		recordSceneUse,
 	};
 }
 
@@ -1521,9 +1608,47 @@ export function makeCore(baseDir: string, projectDir?: string) {
 const PICKER_OFF = "∅  仅通用层（关闭场景）";
 const PICKER_CANCEL = "—— 取消";
 
+/** v0.14 预置场景内置意图词表：strong 权重 2 / weak 权重 1；用户 scenes.json 可用 keywords 覆盖/叠加 */
+const PRESET_KEYWORDS: Record<string, { strong: string[]; weak: string[] }> = {
+	coding: {
+		strong: ["重构", "refactor", "报错", "调试", "debug", "bug", "单元测试", "单测", "tdd", "类型错误", "编译错误", "报异常", "实现一个", "写个脚本"],
+		weak: ["代码", "函数", "测试", "提交", "commit", "部署", "npm", "git", "脚本", "性能", "代码审查", "依赖"],
+	},
+	office: {
+		strong: ["ppt", "docx", "xlsx", "excel", "幻灯片", "会议纪要", "周报", "写邮件", "邮件草稿", "word文档", "pdf转"],
+		weak: ["文档", "表格", "通知", "公告", "简历", "排版"],
+	},
+	pm: {
+		strong: ["竞品分析", "prd", "需求文档", "用户故事", "roadmap", "排期", "目标拆解", "需求拆解"],
+		weak: ["产品", "需求", "迭代", "里程碑", "优先级", "backlog"],
+	},
+	research: {
+		strong: ["调研", "文献综述", "arxiv", "论文", "深度调研", "行业报告", "信源"],
+		weak: ["检索", "搜集", "多角度", "对比分析", "调查"],
+	},
+	writing: {
+		strong: ["润色", "写文章", "公众号", "推文", "文风", "去ai味", "改写"],
+		weak: ["文章", "写作", "文案", "标题", "摘要", "草稿"],
+	},
+	data: {
+		strong: ["数据分析", "数据清洗", "透视表", "可视化", "sql", "图表", "统计一下"],
+		weak: ["数据", "csv", "数据库", "报表", "统计"],
+	},
+	learning: {
+		strong: ["费曼", "闪卡", "苏格拉底", "eli5", "教我", "通俗易懂"],
+		weak: ["学习", "理解", "概念", "复习", "入门", "讲解"],
+	},
+	productivity: {
+		strong: ["待办", "任务清单", "任务管理"],
+		weak: ["任务", "日程", "计划"],
+	},
+};
+
 export default function (pi: ExtensionAPI) {
 	const baseDir = process.env.PI_SCENES_DIR || path.join(os.homedir(), ".pi", "agent");
 	const core = makeCore(baseDir);
+	// v0.14 意图提示会话记账：每会话至多提示一次（历史线 + 意图线共享预算）
+	const suggestSession: { used: boolean; scene: string | null } = { used: false, scene: null };
 
 	/**
 	 * 状态栏常驻场景徽标：项目场景 ◆ <名>（默认层级）；全局场景 ◇ <名> ⌘（--global）。
@@ -1632,6 +1757,11 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		const r = core.applyToSettings(target, name, preInstallPackages, scope);
+		if (scope === "project" && name) {
+			try {
+				core.recordSceneUse(name); // v0.14 项目历史线数据源 + 重置提示冷却
+			} catch { /* 场景历史记录失败不阻断切换 */ }
+		}
 		updateSceneBadge(ctx);
 		const promptCount = target.prompts.filter((p) => fs.existsSync(p)).length;
 		ctx.ui.notify(
@@ -1673,6 +1803,7 @@ export default function (pi: ExtensionAPI) {
 			["update-assets", "同步包内预置模板/skill（未修改的跟随新版，改过的保留）"],
 			["evolve", "生成并应用进化提案"],
 			["evolve auto", "开关：会话结束自动应用进化"],
+			["suggest", "场景意图提示开关（on/off）：无场景时非阻塞建议切换"],
 		];
 		for (const [value, description] of subs) items.push({ value, label: value, description });
 		const filtered = items.filter((i) => i.value.toLowerCase().startsWith(p));
@@ -1822,6 +1953,21 @@ export default function (pi: ExtensionAPI) {
 
 			if (arg === "evolve") {
 				await runEvolve(ctx);
+				return;
+			}
+
+			if (arg === "suggest" || arg.startsWith("suggest ")) {
+				const sub = arg.replace(/^suggest\s*/, "").trim();
+				if (sub === "on" || sub === "off") {
+					const cfgNow = core.loadScenes();
+					backupScenes();
+					core.saveScenes({ ...cfgNow, suggest: { ...(cfgNow.suggest ?? {}), enabled: sub === "on" } });
+				}
+				const enabled = core.suggestEnabled(core.loadScenes());
+				ctx.ui.notify(
+					`场景意图提示：${enabled ? "开" : "关"}\n无激活场景时，会话启动（项目历史）或首条消息（关键词命中）→ 非阻塞提示一次；连续忽略 3 次自动冷却，切换场景后重置`,
+					"info",
+				);
 				return;
 			}
 
@@ -2059,6 +2205,25 @@ export default function (pi: ExtensionAPI) {
 		} catch { /* 迁移提示失败不阻断 */ }
 	}
 
+	// v0.14 历史线：本项目上次用的场景 → 非阻塞提示恢复（reload 不触发；与意图线共享每会话预算）
+	function suggestFromHistory(ctx: any): void {
+		const cfg = core.loadScenes();
+		if (!core.suggestEnabled(cfg)) return;
+		if (!core.suggestAllowed().ok) return;
+		const ps = core.loadProjectState();
+		const name = ps.lastScene;
+		if (!name || !cfg.scenes?.[name]) return;
+		if (ps.lastSceneAt && Date.now() - Date.parse(ps.lastSceneAt) > 30 * 86_400_000) return; // 30 天过期
+		const icon = cfg.scenes[name]?.icon?.trim() || "◆";
+		ctx.ui?.notify(
+			`${icon} 上次此项目用的是「${name}」场景 → /scene ${name} 恢复（提示可用 /scene suggest off 关闭）`,
+			"info",
+		);
+		suggestSession.used = true;
+		suggestSession.scene = name;
+		core.recordSuggested(name);
+	}
+
 	// v0.8：场景化 prompt 模板 —— resources_discover 事件动态注入。
 	// 每次 startup/reload pi 都会询问本扩展；按当前激活场景返回 promptPaths，
 	// 切走后不再返回 → 模板自动消失，零 settings 写入、零残留。
@@ -2072,13 +2237,47 @@ export default function (pi: ExtensionAPI) {
 		}
 	});
 
-	pi.on("session_start", async (_event, ctx) => {
+	pi.on("session_start", async (event, ctx) => {
+		const reason = (event as any)?.reason ?? "startup";
+		suggestSession.used = false;
+		suggestSession.scene = null;
 		try {
 			const all = readAllSettingsPackages();
 			core.beginSession(ctx.sessionManager?.getSessionFile?.() ?? null, [...all.project, ...all.user]);
 		} catch { /* 会话记账失败不阻断切换 */ }
 		updateSceneBadge(ctx);
 		notifyLegacyMigration(ctx);
+		if (reason !== "reload") {
+			try {
+				suggestFromHistory(ctx);
+			} catch { /* 历史场景提示失败不阻断 */ }
+		}
+	});
+
+	// v0.14 意图线：首条非命令消息命中场景关键词 → 非阻塞提示（notify，不打断输入流）。
+	// 每会话至多一次；已激活场景 / 冷却中 / 功能关闭 / 平手时不出手；始终放行输入。
+	pi.on("input", async (event, ctx) => {
+		try {
+			const e = event as any;
+			if (e?.source === "extension") return { action: "continue" };
+			const text = String(e?.text ?? "");
+			if (!text.trim() || text.trimStart().startsWith("/")) return { action: "continue" };
+			if (suggestSession.used) return { action: "continue" };
+			const cfg = core.loadScenes();
+			if (!core.suggestEnabled(cfg)) return { action: "continue" };
+			if (!core.suggestAllowed().ok) return { action: "continue" };
+			const hit = core.matchScene(text, cfg);
+			if (!hit) return { action: "continue" };
+			const icon = cfg.scenes?.[hit.name]?.icon?.trim() || "◆";
+			ctx.ui?.notify(
+				`💡 这条像「${icon} ${hit.name}」的活儿 → /scene ${hit.name} 启用场景（提示可用 /scene suggest off 关闭）`,
+				"info",
+			);
+			suggestSession.used = true;
+			suggestSession.scene = hit.name;
+			core.recordSuggested(hit.name);
+		} catch { /* 意图提示失败不阻断输入 */ }
+		return { action: "continue" };
 	});
 
 	pi.on("tool_call", async (event) => {
@@ -2090,6 +2289,9 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_shutdown", async (event, ctx) => {
 		const reason = (event as any)?.reason ?? "quit";
 		if (reason === "reload") return;
+		try {
+			core.settleSuggested(suggestSession.scene, core.effectiveActive());
+		} catch { /* 提示记账失败不阻断 */ }
 		try {
 			await runReflection(ctx);
 		} catch { /* 会话反思失败不阻断 */ }

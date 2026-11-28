@@ -817,3 +817,87 @@ test("v0.10 scaffold 内建同步：产出 manifest 且预置落盘", () => {
 	assert.ok(m.files["coding/prompts/pre-commit.md"]);
 	assert.ok(m.files["learning/skills/eli5"]);
 });
+
+// ── v0.14 场景意图提示（/scene suggest）──────────────────
+
+test("v0.14 matchScene：强词 2 / 弱词 1，best ≥ 2 且严格高于次名才出手，平手不出手", () => {
+	const { core } = tmpBase();
+	core.scaffold();
+	const cfg = core.loadScenes();
+	// 强词命中：重构（coding strong）
+	assert.equal(core.matchScene("帮我重构这个模块", cfg)?.name, "coding");
+	// 两个弱词叠加 = 2：代码 + 测试
+	assert.equal(core.matchScene("看一下这段代码的测试", cfg)?.name, "coding");
+	// 单个弱词 = 1 → 不出手
+	assert.equal(core.matchScene("帮我看下这个函数", cfg), null);
+	// 无命中
+	assert.equal(core.matchScene("你好", cfg), null);
+	// 平手：竞品调研 → pm(竞品 weak=1) vs research(调研 strong=2)? research 胜出；换成严格平手用自定义场景
+	const tie = { scenes: { a: { keywords: ["方案"] }, b: { keywords: ["方案"] } } };
+	assert.equal(core.matchScene("这个方案怎么样", tie), null);
+	// 大小写不敏感（拉丁词）
+	assert.equal(core.matchScene("fix this BUG please", cfg)?.name, "coding");
+});
+
+test("v0.14 matchScene：用户 keywords 权重 2 覆盖预置；未知场景无内置词表", () => {
+	const { core } = tmpBase();
+	const cfg = {
+		scenes: {
+			coding: { keywords: ["稿子"] },
+			legal: { keywords: ["合同", "条款"] },
+		},
+	};
+	// 用户给 coding 声明「稿子」（权重 2）→ 即便预置词表没有也命中 coding
+	assert.equal(core.matchScene("帮我改下这篇稿子", cfg)?.name, "coding");
+	// legal 无预置词表，纯靠用户 keywords
+	assert.equal(core.matchScene("审查一下这份合同的条款", cfg)?.name, "legal");
+});
+
+test("v0.14 suggestAllowed：已激活场景不出手；ignoreStreak ≥ 3 冷却静默", () => {
+	const { core } = tmpBase();
+	core.scaffold();
+	assert.deepEqual(core.suggestAllowed(), { ok: true });
+	// 模拟激活 coding（doSwitch = applyToSettings + recordSceneUse）
+	core.applyToSettings(core.computeTarget("coding", core.loadScenes()), "coding", undefined, "project");
+	core.recordSceneUse("coding");
+	assert.deepEqual(core.suggestAllowed(), { ok: false, why: "active" });
+	// 回到仅通用层（手工把 active 置空模拟 off；off 不清 lastScene）
+	const ps = core.loadProjectState();
+	core.saveProjectState({ ...ps, active: null });
+	assert.equal(core.loadProjectState().lastScene, "coding", "off 不清除 lastScene");
+	assert.deepEqual(core.suggestAllowed(), { ok: true });
+	// 忽略 ×3 → 冷却
+	core.settleSuggested("coding", null);
+	core.settleSuggested("coding", null);
+	core.settleSuggested("coding", null);
+	assert.deepEqual(core.suggestAllowed(), { ok: false, why: "muted" });
+	// 用户再次切换 → recordSceneUse 重置冷却 + 刷新 lastScene
+	core.recordSceneUse("research");
+	const after = core.loadProjectState();
+	assert.equal(after.lastScene, "research");
+	assert.equal(after.suggest?.ignoreStreak, 0);
+});
+
+test("v0.14 settleSuggested：切到建议场景 → 清零；忽略 → +1；未提示过 → no-op", () => {
+	const { core } = tmpBase();
+	core.scaffold();
+	core.settleSuggested(null, null); // 未提示过：不产生 suggest 字段
+	assert.equal(core.loadProjectState().suggest, undefined);
+	core.recordSuggested("coding");
+	assert.ok(core.loadProjectState().suggest?.lastSuggestedAt);
+	core.settleSuggested("coding", "coding");
+	assert.equal(core.loadProjectState().suggest?.ignoreStreak, 0);
+	core.settleSuggested("coding", null);
+	assert.equal(core.loadProjectState().suggest?.ignoreStreak, 1);
+});
+
+test("v0.14 suggestEnabled：缺省开，suggest.enabled=false 关", () => {
+	const { core } = tmpBase();
+	core.scaffold();
+	assert.equal(core.suggestEnabled(core.loadScenes()), true);
+	fs.writeFileSync(
+		path.join(core.paths.scenesFile),
+		JSON.stringify({ ...core.loadScenes(), suggest: { enabled: false } }),
+	);
+	assert.equal(core.suggestEnabled(core.loadScenes()), false);
+});

@@ -61,6 +61,7 @@ Then `/reload` and `/scene` is live.
 /scene update-assets # sync preset templates/skills from the package (edits kept, rest updated)
 /scene evolve     # generate & apply evolution proposals (confirm-first)
 /scene evolve auto # toggle auto-apply at session end (opt-in)
+/scene suggest    # scene-suggestion hints on/off (non-blocking; fires only when no scene is active)
 ```
 
 First run of `/scene` offers to generate the template. It ships with **eight preset scenes + common** — a curated best-practice collection (all packages verified on npm/GitHub, 2026-09). v0.6.0 upgrades the presets with a full skill layer: git skill bundles install per scene with object-form resource filters, and research/writing ship vendored starter skills:
@@ -204,6 +205,15 @@ In short: **installed forever, loaded per scene**. One caveat: extensions you in
 - **Local path vs npm spelling (v0.2.1):** if settings already loads a package via a local path (e.g. your dev checkout `/Users/you/dev/pi-carryover`), a scene preset listing `npm:pi-carryover` will *borrow* your entry instead of installing — `pi install` is skipped so a second spelling is never appended to settings. This matters because two spellings of one package = the same extension loaded twice = pi exits at startup with a tool-name conflict. If settings ever ends up in that state (e.g. a manual `pi install` added the duplicate), `/scene` refuses to switch and tells you exactly which entries to delete.
 - **Hotfix (v0.2.2):** `/scene <name>` crashed with `Extension "command:scene" error: target.filter is not a function` — the v0.2.1 refactor passed `computeTarget()`'s `{packages, skills}` object where the old call site used `target.packages`. Any scene switch hit this. Fixed, plus a command-layer smoke test (isolated via `PI_SCENES_DIR` + dynamic import in a dedicated test file, because the extension's default export resolves its base dir at module-evaluation time — a static import in tests would read/write your real `~/.pi/agent`).
 
+## Scene suggestions (v0.14)
+
+You don't always remember to switch scenes before diving in. pi-scenes can notice and hint — **non-blocking toast, once per session, never auto-switches**:
+
+- **History line** (session start): if this project last used a scene (recorded on every project-scoped switch, 30-day window), a toast suggests restoring it: `💻 上次此项目用的是「coding」场景 → /scene coding`
+- **Intent line** (first message): pure keyword heuristics (no LLM, zero cost). Each preset scene carries built-in strong (weight 2) / weak (weight 1) keyword lists; a scene can also declare `keywords` (weight 2). A hint fires only when the best scene scores ≥ 2 AND strictly beats the runner-up (ties stay silent); inputs starting with `/` are never matched
+
+Guardrails: one hint per session max (both lines share the budget); silent while any scene is active; after 3 consecutive ignored hints the project cools down until you actually switch (which resets the counter). `/scene suggest on|off` is the master switch (default on). Everything is a `ctx.ui.notify` toast — your typing flow is never interrupted.
+
 ## How it works
 
 ```
@@ -236,6 +246,8 @@ In short: **installed forever, loaded per scene**. One caveat: extensions you in
 | `scenes.<name>.prompts` | prompt-template files/directories (`.md`), `~` expanded; injected via `resources_discover`, never written to settings (v0.8) |
 | `scenes.<name>.extends` | 🧪 inherit a parent scene (union merge + cycle detection) — forward-compatible entry for parent→child hierarchies |
 | `evolve.patience` / `evolve.absorbThreshold` / `evolve.skillUnusedThreshold` | self-evolution tunables (see "Self-evolution") |
+| `scenes.<name>.keywords` | v0.14 intent-hint keywords (weight 2), stacked on the built-in preset tables |
+| `suggest.enabled` | master switch for scene suggestions (default on; `/scene suggest on\|off`) |
 
 ## Scene-scoped prompt templates (v0.8)
 
@@ -267,6 +279,10 @@ cp ~/.pi/agent/settings.json.scenes-bak ~/.pi/agent/settings.json   # restore if
 Before uninstalling, `/scene off` and prune entries you don't want to keep from `packages`/`skills`. `scenes.json` / `scenes-state.json` / the `scenes/` tree are inert leftovers — safe to keep or delete.
 
 ## Changelog
+
+### v0.14.0 (2026-11-28)
+
+- **Scene suggestions** — when no scene is active, pi-scenes hints (non-blocking toast, once per session, never auto-switches): a **history line** at session start suggests restoring the scene this project last used (30-day window), and an **intent line** matches your first message against per-scene keyword tables (pure heuristics, no LLM; fires only when the best scene scores ≥ 2 and strictly beats the runner-up). Guardrails: silent while a scene is active, 3 consecutive ignores cool the project down (reset on switch), `/scene suggest on|off` master switch. Scenes accept a new `keywords` field (weight 2) to extend/override the built-in tables
 
 ### v0.13.1 (2026-11-28)
 
@@ -385,6 +401,7 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene update-assets # 同步包内预置模板/skill（未修改跟随新版，改过的保留）
 /scene evolve     # 生成并应用进化提案（逐条确认）
 /scene evolve auto # 开关：会话结束自动应用（opt-in）
+/scene suggest    # 场景意图提示开关（无场景激活时非阻塞建议切换）
 ```
 
 首次运行 `/scene` 会询问是否生成模板，生成后编辑场景定义。模板内置 **八个预设场景 + 通用层**（包均在 npm 核验存在，2026-09）：
@@ -523,6 +540,15 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 - **本地路径与 npm 写法并存（v0.2.1）：** 若 settings 已通过本地路径加载某包（如你的开发目录 `/Users/you/dev/pi-carryover`），场景预设里的 `npm:pi-carryover` 会*借用*你的条目而不安装——跳过 `pi install`，绝不向 settings 追加第二种写法。这一点很关键：同一包双写法 = 同一扩展被加载两份 = pi 启动时工具重名冲突退出。若 settings 已陷入该状态（如手动 `pi install` 造成的重复），`/scene` 会拒绝切换并明确告知需要删除哪个条目。
 - **热修（v0.2.2）：** `/scene <name>` 曾报 `Extension "command:scene" error: target.filter is not a function`——v0.2.1 重构时把 `computeTarget()` 返回的 `{packages, skills}` 对象传给了旧调用点用 `target.packages` 的地方，任何场景切换必触发。已修复，并补 command 层冒烟测试（独立测试文件 + `PI_SCENES_DIR` 环境变量 + 动态 import 隔离：扩展 default export 在模块求值时解析 base 目录，测试里静态 import 会直接读写真实 `~/.pi/agent`）。
 
+## 场景意图提示（v0.14）
+
+不是每次都会记得先切场景再干活。pi-scenes 可以察觉并提示 —— **非阻塞 toast、每会话至多一次、永不自动切换**：
+
+- **历史线**（会话启动）：本项目上次用过某场景（每次项目级切换都会记录，30 天有效），启动时提示恢复：`💻 上次此项目用的是「coding」场景 → /scene coding`
+- **意图线**（首条消息）：纯关键词启发式（无 LLM、零成本）。每个预置场景有内置词表（强词权重 2 / 弱词权重 1），场景还可用 `keywords` 字段自定义（权重 2）。best 得分 ≥ 2 且严格高于次名才出手（平手静默）；以 `/` 开头的命令输入永不参与匹配
+
+防打扰：每会话最多提示一次（两线共享预算）；任何场景已激活时静默；连续忽略 3 次项目级冷却，直到你真正切换场景才重置。`/scene suggest on|off` 总开关（缺省开）。全程只是 `ctx.ui.notify` 一行提示，不打断输入流。
+
 ## 工作原理
 
 ```
@@ -554,6 +580,8 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 | `scenes.<name>.prompts` | prompt 模板文件/目录（`.md`），支持 `~` 展开；经 `resources_discover` 动态注入，永不写 settings（v0.8） |
 | `scenes.<name>.extends` | 🧪 继承父场景（union 合并，带环检测）——「主场景→子场景」层级的前向兼容入口 |
 | `evolve.patience` / `evolve.absorbThreshold` / `evolve.skillUnusedThreshold` | 自进化阈值（见「自进化」节） |
+| `scenes.<name>.keywords` | v0.14 意图提示关键词（权重 2），叠加在预置内置词表之上 |
+| `suggest.enabled` | 场景意图提示总开关（缺省开；`/scene suggest on\|off`） |
 
 ## 场景化 prompt 模板（v0.8）
 
@@ -585,6 +613,10 @@ cp ~/.pi/agent/settings.json.scenes-bak ~/.pi/agent/settings.json   # 如需恢�
 managed 注入的条目在卸载前建议先 `/scene off` + 手工清理 `packages`/`skills` 里不想保留的条目；`scenes.json` / `scenes-state.json` / `scenes/` 目录留着不影响 pi 运行。
 
 ## 版本历史
+
+### v0.14.0（2026-11-28）
+
+- **场景意图提示**——无激活场景时非阻塞提示（toast、每会话至多一次、永不自动切换）：**历史线**在会话启动时建议恢复本项目上次用的场景（30 天有效）；**意图线**把首条消息与各场景关键词表匹配（纯启发式、无 LLM；best ≥ 2 且严格高于次名才出手，平手静默）。防打扰：场景已激活即静默、连续忽略 3 次项目冷却（切换重置）、`/scene suggest on|off` 总开关。场景新增 `keywords` 字段（权重 2）可扩展/覆盖内置词表
 
 ### v0.13.1（2026-11-28）
 
