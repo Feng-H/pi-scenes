@@ -131,10 +131,10 @@ test("状态栏场景徽标：切换成功 setStatus('pi-scene','◆ coding')，
 	await handler("coding", mkCtx());
 	assert.equal(statuses.get("pi-scene"), "◆ coding", "切换成功后应 setStatus('pi-scene','◆ coding')");
 
-	// 2) 新会话（如重启 pi）→ session_start 恢复徽标
+	// 2) 新会话（如重启 pi）→ session_start 恢复徽标（v0.15.1 自动迁移：coding→code-matt-pocock🍖）
 	statuses.delete("pi-scene");
 	await events.session_start({}, mkCtx());
-	assert.equal(statuses.get("pi-scene"), "◆ coding", "session_start 应从 scenes-state.json 恢复徽标");
+	assert.equal(statuses.get("pi-scene"), "🍖 code-matt-pocock", "session_start 应恢复徽标（旧 coding 已自动迁移）");
 
 	// 3) off（仅通用层）→ 徽标清除
 	await handler("off", mkCtx());
@@ -185,10 +185,10 @@ test("徽标 icon 定制：scenes.json 配 icon → '💻 coding'，未配 → �
 	await handler("coding", mkCtx());
 	assert.equal(statuses.get("pi-scene"), "💻 coding", "配置 icon 后徽标应为 '💻 coding'");
 
-	// session_start 恢复同样带 icon
+	// session_start 恢复同样带 icon（v0.15.1 自动迁移：💻→🍖、coding→code-matt-pocock）
 	statuses.delete("pi-scene");
 	await events.session_start({}, mkCtx());
-	assert.equal(statuses.get("pi-scene"), "💻 coding", "session_start 恢复应保留 icon");
+	assert.equal(statuses.get("pi-scene"), "🍖 code-matt-pocock", "session_start 恢复应带迁移后的 icon 与场景名");
 
 	await handler("plain", mkCtx());
 	assert.equal(statuses.get("pi-scene"), "◆ plain", "未配 icon 的场景应回退 '◆ plain'");

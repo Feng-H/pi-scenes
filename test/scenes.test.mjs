@@ -915,3 +915,95 @@ test("v0.14 suggestEnabled：缺省开，suggest.enabled=false 关", () => {
 	);
 	assert.equal(core.suggestEnabled(core.loadScenes()), false);
 });
+
+// ── v0.15.1 升级自动迁移（upgrade-presets migration）──────────
+
+test("v0.15.1 migratePresets：coding 改名保留自定义 + 补 code-poteto + 幂等", () => {
+	const { core } = tmpBase();
+	// 模拟老用户 scenes.json：coding 场景（用户自定义过的 packages + 旧路径 + 旧 icon）
+	core.saveScenes({
+		common: { packages: ["npm:pi-scenes"], skills: [] },
+		scenes: {
+			coding: {
+				description: "老用户自定义描述",
+				icon: "💻",
+				packages: ["npm:pi-lens", "npm:pi-simplify"],
+				skills: ["~/.pi/agent/scenes/coding/skills"],
+				prompts: ["~/.pi/agent/scenes/coding/prompts"],
+			},
+		},
+	});
+	const r1 = core.migratePresets();
+	assert.ok(r1, "应报告变更");
+	assert.ok(r1.renamed, "应报告改名");
+	assert.deepEqual(r1.added, ["code-poteto"]);
+	core.saveScenes(r1.cfg);
+	const cfg = core.loadScenes();
+	assert.equal(cfg.scenes.coding, undefined, "旧 coding 应消失");
+	const matt = cfg.scenes["code-matt-pocock"];
+	assert.equal(matt.icon, "🍖", "旧 icon 💻 应同步为新 🍖");
+	assert.equal(matt.description, "老用户自定义描述", "用户自定义字段保留");
+	assert.deepEqual(matt.packages, ["npm:pi-lens", "npm:pi-simplify"], "用户自定义 packages 保留");
+	assert.deepEqual(matt.skills, ["~/.pi/agent/scenes/code-matt-pocock/skills"], "skills 路径应同步");
+	assert.deepEqual(matt.prompts, ["~/.pi/agent/scenes/code-matt-pocock/prompts"], "prompts 路径应同步");
+	assert.equal(cfg.scenes["code-poteto"].icon, "🥔");
+	assert.ok(
+		cfg.scenes["code-poteto"].packages.some((p) => typeof p === "object" && p.source === "git:github.com/backnotprop/pstack"),
+		"应注入 pstack 预置",
+	);
+	// 幂等：第二次无变更
+	assert.equal(core.migratePresets(), null, "迁移应幂等");
+});
+
+test("v0.15.1 migratePresets：已有 code-matt-pocock 时不覆盖 coding；落盘工件跟随迁移", () => {
+	const { core } = tmpBase();
+	const fs2 = await_import_fs();
+	// 用户已自己建了 code-matt-pocock + 还留着旧 coding → 不动两者，只补 poteto
+	core.saveScenes({
+		common: { packages: [], skills: [] },
+		scenes: {
+			coding: { icon: "💻", packages: [], skills: [] },
+			"code-matt-pocock": { icon: "🥩", packages: [], skills: [] },
+		},
+	});
+	const r = core.migratePresets();
+	assert.ok(r);
+	assert.equal(r.renamed, false, "已有 code-matt-pocock 时不应改名（避免覆盖用户已建场景）");
+	assert.deepEqual(r.added, ["code-poteto"]);
+	const cfg = core.loadScenes();
+	assert.ok(cfg.scenes.coding, "旧 coding 保留（用户自己处理）");
+	assert.equal(cfg.scenes["code-matt-pocock"].icon, "🥩", "用户已有场景不被覆盖");
+
+	// 落盘工件迁移：目录 mv + manifest key + 两层 state + 项目 settings
+	fs2.mkdirSync(path.join(core.paths.scenesRoot, "coding", "prompts"), { recursive: true });
+	fs2.writeFileSync(path.join(core.paths.scenesRoot, "coding", "prompts", "pre-commit.md"), "x");
+	fs2.mkdirSync(path.join(core.paths.projectScenesRoot, "coding", "skills"), { recursive: true });
+	fs2.writeFileSync(core.paths.assetsManifest, JSON.stringify({ files: { "coding/prompts/pre-commit.md": "abc" } }));
+	core.saveUserState({ active: "coding", managed: { packages: [], skills: [] }, version: 2 });
+	core.saveProjectState({
+		active: "coding",
+		managed: { packages: [], skills: ["scenes/coding/skills"] },
+		version: 2,
+	});
+	writeSettings(core, { packages: [], skills: ["scenes/coding/skills"] });
+
+	const r2 = core.migratePresets();
+	assert.ok(r2, "工件在盘上有旧痕迹 → 应报告变更");
+	core.saveScenes(r2.cfg); // 写入由入口层负责（同生产路径）
+	assert.ok(fs2.existsSync(path.join(core.paths.scenesRoot, "code-matt-pocock", "prompts", "pre-commit.md")), "全局目录应 mv");
+	assert.ok(!fs2.existsSync(path.join(core.paths.scenesRoot, "coding")), "旧全局目录应消失");
+	assert.ok(fs2.existsSync(path.join(core.paths.projectScenesRoot, "code-matt-pocock")), "项目目录应 mv");
+	const m = JSON.parse(fs2.readFileSync(core.paths.assetsManifest, "utf8"));
+	assert.ok(m.files["code-matt-pocock/prompts/pre-commit.md"], "manifest key 应跟随");
+	assert.equal(core.loadUserState().active, "code-matt-pocock", "全局 state active 应跟随");
+	assert.equal(core.loadProjectState().active, "code-matt-pocock", "项目 state active 应跟随");
+	assert.deepEqual(core.loadProjectState().managed.skills, ["scenes/code-matt-pocock/skills"], "项目 managed 路径应跟随");
+	assert.deepEqual(readSettings(core).skills, ["scenes/code-matt-pocock/skills"], "项目 settings 引用应跟随");
+	// 幂等：目录/state 均已新命名，二次迁移无变更
+	assert.equal(core.migratePresets(), null, "工件迁移后应幂等");
+});
+
+function await_import_fs() {
+	// node --test 顶层已 import fs；此 helper 只为可读性包裹
+	return fs;
+}

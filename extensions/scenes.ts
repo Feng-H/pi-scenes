@@ -187,6 +187,49 @@ export interface ImportReport {
 
 // ── 工具函数 ────────────────────────────────────────────────
 
+/** v0.15.1 预置场景常量：scaffold 模板与升级自动迁移共用（单一事实源）。
+ *  code-poteto：Lauren Tan (poteto) pstack 严谨工程流，白名单按依赖成组裁剪。 */
+const PRESET_CODE_POTETO: SceneDef = {
+	description: "写代码：pstack 严谨工程流（poteto-mode 22 playbook 路由 + 22 条 principle 原则，Lauren Tan 出品）",
+	icon: "🥔", // poteto = 土豆的梗（上游官方 icon 是 crown，取谐音更亲民）
+	packages: [
+		"npm:pi-lens", // LSP/linter/格式化实时代码反馈
+		"npm:pi-subagents", // 子代理委派（swarm/arena/interrogate 的并行多代理落地）
+		{
+			source: "git:github.com/backnotprop/pstack", // Poteto (Lauren Tan) pstack（MIT；standalone 镜像与上游 cursor/plugins/pstack 同步，README 明确支持 pi）
+			skills: [
+				// 主入口 + 硬依赖：poteto-mode 的 22 playbook 引用全部 principle-*
+				"skills/poteto-mode/**",
+				"skills/principle-*/**",
+				// 严谨编码核心（白名单按依赖成组；组合技能的依赖已齐：
+				// architect→arena；blast-radius→arena/how/why/unslop；technical-writing→unslop）
+				"skills/tdd/**",
+				"skills/how/**",
+				"skills/why/**",
+				"skills/architect/**",
+				"skills/arena/**",
+				"skills/swarm/**",
+				"skills/interrogate/**",
+				"skills/blast-radius/**",
+				"skills/unslop/**",
+				"skills/no-comments/**",
+				"skills/correct/**",
+				"skills/reflect/**",
+				"skills/statechart/**",
+				"skills/typescript-best-practices/**",
+				"skills/figure-it-out/**",
+				"skills/show-me-your-work/**",
+				"skills/technical-writing/**",
+			],
+			// 排除（按需自加）：ketchup-video、make-bot-ui、bro（非编码）、
+			// setup-pstack（Cursor 模型选择器，pi 不适用）、automate-me、
+			// create-verification-skill 系列（meta 类，用时再加）
+		},
+	],
+	skills: ["~/.pi/agent/scenes/code-poteto/skills"],
+	prompts: ["~/.pi/agent/scenes/code-poteto/prompts"],
+};
+
 function expandHome(p: string): string {
 	if (p === "~") return os.homedir();
 	if (p.startsWith("~/")) return path.join(os.homedir(), p.slice(2));
@@ -1277,46 +1320,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					skills: ["~/.pi/agent/scenes/code-matt-pocock/skills"],
 					prompts: ["~/.pi/agent/scenes/code-matt-pocock/prompts"], // scaffold 预置 pre-commit 提交前自检
 				},
-				"code-poteto": {
-					description: "写代码：pstack 严谨工程流（poteto-mode 22 playbook 路由 + 22 条 principle 原则，Lauren Tan 出品）",
-					icon: "🥔", // poteto = 土豆的梗（上游官方 icon 是 crown，取谐音更亲民）
-					packages: [
-						"npm:pi-lens", // LSP/linter/格式化实时代码反馈
-						"npm:pi-subagents", // 子代理委派（swarm/arena/interrogate 的并行多代理落地）
-						{
-							source: "git:github.com/backnotprop/pstack", // Poteto (Lauren Tan) pstack（MIT；standalone 镜像与上游 cursor/plugins/pstack 同步，README 明确支持 pi）
-							skills: [
-								// 主入口 + 硬依赖：poteto-mode 的 22 playbook 引用全部 principle-*
-								"skills/poteto-mode/**",
-								"skills/principle-*/**",
-								// 严谨编码核心（白名单按依赖成组；组合技能的依赖已齐：
-								// architect→arena；blast-radius→arena/how/why/unslop；technical-writing→unslop）
-								"skills/tdd/**",
-								"skills/how/**",
-								"skills/why/**",
-								"skills/architect/**",
-								"skills/arena/**",
-								"skills/swarm/**",
-								"skills/interrogate/**",
-								"skills/blast-radius/**",
-								"skills/unslop/**",
-								"skills/no-comments/**",
-								"skills/correct/**",
-								"skills/reflect/**",
-								"skills/statechart/**",
-								"skills/typescript-best-practices/**",
-								"skills/figure-it-out/**",
-								"skills/show-me-your-work/**",
-								"skills/technical-writing/**",
-							],
-							// 排除（按需自加）：ketchup-video、make-bot-ui、bro（非编码）、
-							// setup-pstack（Cursor 模型选择器，pi 不适用）、automate-me、
-							// create-verification-skill 系列（meta 类，用时再加）
-						},
-					],
-					skills: ["~/.pi/agent/scenes/code-poteto/skills"],
-					prompts: ["~/.pi/agent/scenes/code-poteto/prompts"],
-				},
+				"code-poteto": PRESET_CODE_POTETO,
 				office: {
 					description: "办公：文档解析与生成、内部沟通",
 					icon: "📄",
@@ -1418,6 +1422,107 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			// 资产同步失败不阻断 scaffold（如测试环境无 assets）
 		}
 		return created;
+	}
+
+	/**
+	 * v0.15.1 升级自动迁移：老用户升级扩展后 scenes.json（用户文件）不会被 scaffold 覆盖，
+	 * 新场景命令（/scene code-matt-pocock、/scene code-poteto）不会自动出现。
+	 * 本函数在每次 session_start 时幂等执行：
+	 * 1) 旧预设 `coding` → 改名 `code-matt-pocock`（保留用户对该场景的一切自定义字段，
+	 *    仅同步 icon 💻→🍖 与 skills/prompts 路径；code-matt-pocock 已存在时不动 coding，避免覆盖）
+	 * 2) 缺失的新预设 `code-poteto` → 注入完整定义（与 scaffold 同源常量）
+	 * 3) 落盘工件跟随迁移（幂等）：全局/项目场景目录 mv、assets manifest key、
+	 *    两层 state（active/lastScene/managed.skills）、两层 settings 里的 scenes/coding/ 路径
+	 * 返回变更报告；无变化返回 null（零动作零提示）。写入由入口层负责（备份 + saveScenes）。
+	 */
+	function migratePresets(): { cfg: ScenesFile; renamed: boolean; added: string[] } | null {
+		const cfg = loadScenes();
+		const old = cfg.scenes ?? {};
+		let renamed = false;
+		const added: string[] = [];
+		const scenes: Record<string, SceneDef> = {};
+		for (const [name, def] of Object.entries(old)) {
+			if (name === "coding" && !old["code-matt-pocock"]) {
+				const migrated: SceneDef = {
+					...def,
+					icon: def.icon === "💻" || !def.icon ? "🍖" : def.icon,
+					skills: (def.skills ?? []).map((s) => s.replace("scenes/coding/", "scenes/code-matt-pocock/")),
+					prompts: (def.prompts ?? []).map((s) => s.replace("scenes/coding/", "scenes/code-matt-pocock/")),
+				};
+				scenes["code-matt-pocock"] = migrated;
+				renamed = true;
+				continue;
+			}
+			scenes[name] = def;
+		}
+		if (!scenes["code-poteto"]) {
+			scenes["code-poteto"] = PRESET_CODE_POTETO;
+			added.push("code-poteto");
+		}
+		if (!renamed && added.length === 0) return null;
+		const next: ScenesFile = { ...cfg, scenes };
+		migrateSceneArtifacts();
+		return { cfg: next, renamed, added };
+	}
+
+	/** 落盘工件跟随场景改名（幂等：目标已存在则跳过；全部失败安全）。 */
+	function migrateSceneArtifacts(): void {
+		const mvSceneDir = (root: string): void => {
+			const from = path.join(root, "coding");
+			const to = path.join(root, "code-matt-pocock");
+			try {
+				if (fs.existsSync(from) && !fs.existsSync(to)) fs.renameSync(from, to);
+			} catch { /* 目录迁移失败不阻断（下次启动重试） */ }
+		};
+		mvSceneDir(paths.scenesRoot);
+		mvSceneDir(paths.projectScenesRoot);
+		// manifest key：coding/... → code-matt-pocock/...
+		try {
+			const m = loadAssetsManifest();
+			const keys = Object.keys(m.files);
+			if (keys.some((k) => k.startsWith("coding/"))) {
+				m.files = Object.fromEntries(keys.map((k) => [k.replace(/^coding\//, "code-matt-pocock/"), m.files[k]]));
+				saveAssetsManifest(m);
+			}
+		} catch { /* manifest 迁移失败不阻断 */ }
+		// 两层 state：active/lastScene + managed.skills 路径
+		const fixState = (load: () => SceneState, save: (s: SceneState) => void): void => {
+			try {
+				const st = load();
+				if (st.active !== "coding" && st.lastScene !== "coding" && !(st.managed?.skills ?? []).some((s) => s.includes("scenes/coding/"))) return;
+				if (st.active === "coding") st.active = "code-matt-pocock";
+				if (st.lastScene === "coding") st.lastScene = "code-matt-pocock";
+				st.managed.skills = (st.managed?.skills ?? []).map((s) => s.replace("scenes/coding/", "scenes/code-matt-pocock/"));
+				save(st);
+			} catch { /* state 迁移失败不阻断 */ }
+		};
+		fixState(loadUserState, saveUserState);
+		fixState(loadProjectState, saveProjectState);
+		// 两层 settings：递归替换字符串值里的 scenes/coding/ 路径（原子写）
+		type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+		const fixSettings = (file: string): void => {
+			try {
+				if (!fs.existsSync(file)) return;
+				const data = JSON.parse(fs.readFileSync(file, "utf8")) as JsonValue;
+				let touched = false;
+				const walk = (v: JsonValue): JsonValue => {
+					if (typeof v === "string") {
+						if (v.includes("scenes/coding/")) {
+							touched = true;
+							return v.replace(/scenes\/coding\//g, "scenes/code-matt-pocock/");
+						}
+						return v;
+					}
+					if (Array.isArray(v)) return v.map(walk);
+					if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+					return v;
+				};
+				const next = walk(data);
+				if (touched) writeJson(file, next);
+			} catch { /* settings 迁移失败不阻断 */ }
+		};
+		fixSettings(paths.settingsFile);
+		fixSettings(paths.projectSettingsFile);
 	}
 
 	/**
@@ -1634,6 +1739,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		endSession,
 		buildToolMap,
 		scaffold,
+		migratePresets,
 		syncVendoredAssets,
 		importClaudePlugin,
 		suggestEnabled,
@@ -2239,6 +2345,28 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	/** ≤0.6 遗留全局场景的一次性迁移提示（不自动改配置，只提醒一次） */
+	/** v0.15.1 升级自动迁移：旧 coding 预设改名 + 补 code-poteto（幂等，无变化零提示）。
+	 *  老用户升级扩展后 scenes.json（用户文件）不会被 scaffold 覆盖，新命令不会自动出现——
+	 *  本函数在每次 session_start 补齐：改名/注入 + 落盘工件（目录/manifest/state/settings）同步，
+	 *  激活状态无感切换，下次 reload 完全生效。 */
+	function migratePresetScenes(ctx: any): void {
+		try {
+			const r = core.migratePresets();
+			if (!r) return;
+			backupScenes();
+			core.saveScenes(r.cfg);
+			updateSceneBadge(ctx); // active 已随迁，徽标立即刷新
+			const parts: string[] = [];
+			if (r.renamed) parts.push("coding → code-matt-pocock 🍖（自定义内容保留）");
+			if (r.added.length) parts.push(`新增 ${r.added.join("、")} 🥔`);
+			ctx.ui?.notify(
+				`pi-scenes 预设已自动迁移：${parts.join("；")}。激活状态与技能路径已同步，执行 /reload 一次即完全生效`,
+				"info",
+			);
+		} catch { /* 预设迁移失败不阻断启动 */ }
+	}
+
+	/** ≤0.6 遗留全局场景的一次性迁移提示（不自动改配置，只提醒一次） */
 	function notifyLegacyMigration(ctx: any): void {
 		try {
 			const user = core.loadUserState();
@@ -2295,6 +2423,7 @@ export default function (pi: ExtensionAPI) {
 		} catch { /* 会话记账失败不阻断切换 */ }
 		updateSceneBadge(ctx);
 		notifyLegacyMigration(ctx);
+		migratePresetScenes(ctx);
 		if (reason !== "reload") {
 			try {
 				suggestFromHistory(ctx);

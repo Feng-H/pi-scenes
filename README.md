@@ -292,6 +292,10 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 ## Changelog
 
+### v0.15.2 (2026-11-28)
+
+- **Auto-migration on upgrade** — the `scenes.json` you already have is never overwritten by scaffold, so new scene names used to require manual editing. Now every `session_start` runs an idempotent preset migration: old `coding` is renamed to `code-matt-pocock` (🍖, your custom packages/description kept), missing `code-poteto` (🥔) is seeded, and on-disk artifacts follow along (scene dirs, assets manifest keys, both state files' active/lastScene/managed paths, both settings' `scenes/coding/` references). Your active coding scene keeps working across the rename — one `/reload` and everything is live. Backs up `scenes.json` first; silent when there's nothing to migrate
+
 ### v0.15.1 (2026-11-28)
 
 - **Scene icons** — `code-matt-pocock` 🍖 (grill → barbecue pun) and `code-poteto` 🥔 (potato pun); upstream crown icon replaced with something more approachable
@@ -648,6 +652,10 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 所有上游技能保留各自的许可与仓库；场景白名单自动跟随上游更新。
 
 ## 版本历史
+
+### v0.15.2（2026-11-28）
+
+- **升级自动迁移**——已有的 `scenes.json`（用户文件）scaffold 从不覆盖，旧版新场景命令需要手工改名才能出现。现在每次 `session_start` 幂等执行预设迁移：旧 `coding` 自动改名 `code-matt-pocock`（🍖，你自定义的 packages/描述原样保留）、缺失的 `code-poteto`（🥔）自动补种，落盘工件全部跟随（场景目录、assets manifest key、两层 state 的 active/lastScene/managed 路径、两层 settings 里的 `scenes/coding/` 引用）。激活中的编码场景无感切换，`/reload` 一次完全生效；迁移前自动备份 scenes.json，无需迁移时零动作零提示
 
 ### v0.15.1（2026-11-28）
 
