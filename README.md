@@ -292,6 +292,10 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 ## Changelog
 
+### v0.15.3 (2026-12-02)
+
+- **writing: humanizer refreshed 2.5.1 → 4.0.0** — the vendored starter skill now tracks blader/humanizer directly (previously a 2.5.1 port via the Hermes Agent adaptation). Upstream 4.0.0 is a ground-up rewrite: 26 patterns graded strongest-first (§1–§5 justify an edit on one sighting, others marked *weak alone*), a new **Voice** section (writing samples override the patterns; informal text is protected from over-editing), file/pasted/embedded return modes, and new tells (§26 re-explaining to the wrong reader, §25 self-describing text, §24 heading repeated in the first sentence). The upstream body is tool-agnostic, so it ships verbatim with only an Attribution footer added; `syncVendoredAssets` updates copies you haven't modified on the next upgrade
+
 ### v0.15.2 (2026-11-28)
 
 - **Auto-migration on upgrade** — the `scenes.json` you already have is never overwritten by scaffold, so new scene names used to require manual editing. Now every `session_start` runs an idempotent preset migration: old `coding` is renamed to `code-matt-pocock` (🍖, your custom packages/description kept), missing `code-poteto` (🥔) is seeded, and on-disk artifacts follow along (scene dirs, assets manifest keys, both state files' active/lastScene/managed paths, both settings' `scenes/coding/` references). Your active coding scene keeps working across the rename — one `/reload` and everything is live. Backs up `scenes.json` first; silent when there's nothing to migrate
@@ -652,6 +656,10 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 所有上游技能保留各自的许可与仓库；场景白名单自动跟随上游更新。
 
 ## 版本历史
+
+### v0.15.3（2026-12-02）
+
+- **writing：humanizer 预置技能 2.5.1 → 4.0.0**——vendored 副本改为直接跟踪 blader/humanizer 上游（此前是经 Hermes Agent 转手的 2.5.1 移植）。上游 4.0.0 为全新重写：26 个模式按强到弱分级（§1–§5 单次出现即可动手，其余标注 *weak alone* 需同段多证）、新增 **Voice** 章节（写作用户样例优先、保护非正式文本不被过度编辑）、粘贴/文件/内嵌三种返回模式，以及新话术（§26 对错误读者复述背景、§25 描述文档自身而非主题、§24 标题在首句复读）。上游正文已工具无关，逐字收录、仅追加 Attribution 尾注；`syncVendoredAssets` 会在下次升级时自动更新你未修改过的副本
 
 ### v0.15.2（2026-11-28）
 
