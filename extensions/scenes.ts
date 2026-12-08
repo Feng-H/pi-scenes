@@ -116,6 +116,8 @@ export interface EvolveConfig {
 }
 
 export interface ScenesFile {
+	/** 编辑器 schema 引用（v0.17） */
+	$schema?: string;
 	common?: SceneDef;
 	scenes?: Record<string, SceneDef>;
 	/** 自进化配置（v0.2） */
@@ -202,6 +204,7 @@ export interface SceneDiff {
 export interface ImportReport {
 	sceneName: string;
 	sourcePath: string;
+	scope: "project" | "global";
 	skillsCount: number;
 	skills: string[];
 	promptsCount: number;
@@ -209,6 +212,58 @@ export interface ImportReport {
 	mcpServersCount: number;
 	mcpServers: string[];
 	description: string;
+}
+
+/** v0.17 可移植场景包（export/import 的交换格式） */
+export interface ScenePackage {
+	schemaVersion: 1;
+	name: string;
+	description?: string;
+	icon?: string;
+	packages?: PackageEntry[];
+	skills?: string[];
+	prompts?: string[];
+	mcpServers?: Record<string, unknown>;
+	keywords?: string[];
+}
+
+export interface SceneExportReport {
+	name: string;
+	format: "json" | "dir" | "claude";
+	outPath: string;
+	files: number;
+	warnings: string[];
+}
+
+export interface LockEntry {
+	kind: "npm" | "git" | "local";
+	name: string;
+	version?: string;
+	commit?: string;
+}
+
+export interface LockFile {
+	lockVersion: 1;
+	generatedAt: string;
+	packages: Record<string, LockEntry>;
+}
+
+export interface LockDrift {
+	spec: string;
+	expected: string;
+	actual: string;
+}
+
+export interface SceneImportReport {
+	sceneName: string;
+	sourcePath: string;
+	kind: "scene-package" | "scene-set" | "claude-plugin";
+	scope: "project" | "global";
+	scenes: string[];
+	skillsCount: number;
+	promptsCount: number;
+	mcpServersCount: number;
+	warnings: string[];
 }
 
 // ── 工具函数 ────────────────────────────────────────────────
@@ -357,6 +412,111 @@ function dedupeByIdentity(entries: PackageEntry[]): PackageEntry[] {
 	const out: PackageEntry[] = [];
 	for (const e of entries) if (!out.some((x) => sameResource(x, e))) out.push(e);
 	return out;
+}
+
+/** 项目场景里的相对路径（skill/prompt/local package）解析到 <cwd>/.pi；npm/git/~ 原样 */
+export function normalizeScenePaths(def: SceneDef, projectDir: string): SceneDef {
+	const resolve = (p: string): string => {
+		if (p.startsWith("npm:") || p.startsWith("git:")) return p;
+		if (p === "~" || p.startsWith("~/") || path.isAbsolute(p)) return p;
+		return path.join(projectDir, p);
+	};
+	return {
+		...def,
+		packages: def.packages ? mapPackagePaths(def.packages, resolve) : undefined,
+		skills: def.skills ? def.skills.map(resolve) : undefined,
+		prompts: def.prompts ? def.prompts.map(resolve) : undefined,
+	};
+}
+
+/** 写回项目层时，项目 scenes 根下的绝对路径还原为 ./scenes/<name>/... */
+export function denormalizeScenePaths(def: SceneDef, projectDir: string, projectScenesRoot: string): SceneDef {
+	const rel = (p: string): string => {
+		if (p.startsWith("npm:") || p.startsWith("git:")) return p;
+		const abs = path.resolve(expandHome(p));
+		if (abs === projectScenesRoot || abs.startsWith(projectScenesRoot + path.sep)) {
+			return "./" + path.relative(projectDir, abs).split(path.sep).join("/");
+		}
+		return p;
+	};
+	return {
+		...def,
+		packages: def.packages ? mapPackagePaths(def.packages, rel) : undefined,
+		skills: def.skills ? def.skills.map(rel) : undefined,
+		prompts: def.prompts ? def.prompts.map(rel) : undefined,
+	};
+}
+
+function mapPackagePaths(entries: PackageEntry[], fn: (p: string) => string): PackageEntry[] {
+	return entries.map((e) => {
+		if (typeof e === "string") return fn(e);
+		if (e && typeof e === "object" && typeof (e as Record<string, unknown>).source === "string") {
+			return { ...e, source: fn((e as Record<string, unknown>).source as string) };
+		}
+		return e;
+	});
+}
+
+/**
+ * v0.17 项目 overlay：global 为底，project 覆盖。
+ * - common 加法合并（数组 union，按身份去重）
+ * - 同名场景浅合并：project 标量覆盖；packages/skills/prompts 有则替换；
+ *   mcpServers 按 key 合并；extends 以 project 为准
+ * - evolve / suggest 按字段覆盖
+ */
+export function mergeScenes(global: ScenesFile, project: ScenesFile, projectDir: string): ScenesFile {
+	const hasProject = Boolean(project) && Object.keys(project).some((k) => k !== "$schema");
+	if (!hasProject) return global;
+
+	const out: ScenesFile = { ...global };
+	if (project.$schema) out.$schema = project.$schema;
+
+	if (project.common) {
+		const g = global.common ?? {};
+		const p = normalizeScenePaths(project.common, projectDir);
+		out.common = {
+			...g,
+			...p,
+			packages: dedupeByIdentity([...(g.packages ?? []), ...(p.packages ?? [])]),
+			skills: [...new Set([...(g.skills ?? []), ...(p.skills ?? [])])],
+			prompts: [...new Set([...(g.prompts ?? []), ...(p.prompts ?? [])])],
+			mcpServers: { ...(g.mcpServers ?? {}), ...(p.mcpServers ?? {}) },
+		};
+	}
+
+	if (project.scenes) {
+		const scenes: Record<string, SceneDef> = { ...(global.scenes ?? {}) };
+		for (const [name, raw] of Object.entries(project.scenes)) {
+			const pDef = normalizeScenePaths(raw, projectDir);
+			const gDef = global.scenes?.[name];
+			if (!gDef) {
+				scenes[name] = pDef;
+				continue;
+			}
+			scenes[name] = {
+				...gDef,
+				...pDef,
+				packages: pDef.packages ?? gDef.packages,
+				skills: pDef.skills ?? gDef.skills,
+				prompts: pDef.prompts ?? gDef.prompts,
+				mcpServers: { ...(gDef.mcpServers ?? {}), ...(pDef.mcpServers ?? {}) },
+				extends: pDef.extends ?? gDef.extends,
+			};
+		}
+		out.scenes = scenes;
+	}
+
+	if (project.evolve) out.evolve = { ...(global.evolve ?? {}), ...project.evolve };
+	if (project.suggest) out.suggest = { ...(global.suggest ?? {}), ...project.suggest };
+	return out;
+}
+
+/** 生效配置里的全部包（common ∪ 所有场景，按身份去重） */
+function allPackages(cfg: ScenesFile): PackageEntry[] {
+	return dedupeByIdentity([
+		...(cfg.common?.packages ?? []),
+		...Object.values(cfg.scenes ?? {}).flatMap((d) => d.packages ?? []),
+	]);
 }
 
 function skillNameOf(file: string): string {
@@ -620,6 +780,12 @@ export interface CorePaths {
 	assetsManifest: string; // <scenesRoot>/.assets-manifest.json
 	// v0.16：切换失败的错误日志（机器本地，便于事后排查）
 	errorLog: string; // <baseDir>/scenes-errors.log
+	// v0.17：项目级场景 overlay / 锁文件 / schema
+	projectScenesFile: string; // <cwd>/.pi/scenes.json
+	schemaFile: string; // <baseDir>/scenes.schema.json
+	projectSchemaFile: string; // <cwd>/.pi/scenes.schema.json
+	lockFile: string; // <baseDir>/scenes.lock
+	projectLockFile: string; // <cwd>/.pi/scenes.lock
 }
 
 export function makeCore(baseDir: string, projectDir?: string) {
@@ -639,14 +805,61 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		projectScenesRoot: path.join(projDir, "scenes"),
 		assetsManifest: path.join(baseDir, "scenes", ".assets-manifest.json"),
 		errorLog: path.join(baseDir, "scenes-errors.log"),
+		projectScenesFile: path.join(projDir, "scenes.json"),
+		schemaFile: path.join(baseDir, "scenes.schema.json"),
+		projectSchemaFile: path.join(projDir, "scenes.schema.json"),
+		lockFile: path.join(baseDir, "scenes.lock"),
+		projectLockFile: path.join(projDir, "scenes.lock"),
 	};
 
-	function loadScenes(): ScenesFile {
+	/** 原始全局层（不含项目 overlay） */
+	function loadRawGlobal(): ScenesFile {
 		return readJson<ScenesFile>(paths.scenesFile, {});
+	}
+
+	/** 原始项目层 */
+	function loadRawProject(): ScenesFile {
+		return readJson<ScenesFile>(paths.projectScenesFile, {});
+	}
+
+	/** 生效配置 = 全局 ← 项目 overlay（v0.17） */
+	function loadScenes(): ScenesFile {
+		return mergeScenes(loadRawGlobal(), loadRawProject(), paths.projectDir);
 	}
 
 	function saveScenes(cfg: ScenesFile): void {
 		writeJson(paths.scenesFile, cfg);
+	}
+
+	function saveProjectScenes(cfg: ScenesFile): void {
+		writeJson(paths.projectScenesFile, cfg);
+	}
+
+	/** 场景定义所在层（写回时用） */
+	function sceneLayer(name: string): "project" | "global" | "both" | "none" {
+		const g = Boolean(loadRawGlobal().scenes?.[name]);
+		const p = Boolean(loadRawProject().scenes?.[name]);
+		if (g && p) return "both";
+		if (p) return "project";
+		if (g) return "global";
+		return "none";
+	}
+
+	/** 写回单个场景：项目定义（含 both）写项目层，纯全局写全局层 */
+	function persistScene(name: string, def: SceneDef): void {
+		const layer = sceneLayer(name);
+		if (layer === "project" || layer === "both") {
+			const p = loadRawProject();
+			p.scenes = {
+				...(p.scenes ?? {}),
+				[name]: denormalizeScenePaths(def, paths.projectDir, paths.projectScenesRoot),
+			};
+			saveProjectScenes(p);
+		} else {
+			const g = loadRawGlobal();
+			g.scenes = { ...(g.scenes ?? {}), [name]: def };
+			saveScenes(g);
+		}
 	}
 
 	function loadStateFrom(file: string): SceneState {
@@ -735,11 +948,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			if (parts[0]) return parts[0];
 		}
 		const conf = cfg ?? loadScenes();
-		const entries: PackageEntry[] = [
-			...(conf.common?.packages ?? []),
-			...Object.values(conf.scenes ?? {}).flatMap((d) => d.packages ?? []),
-		];
-		const roots = entries
+		const roots = allPackages(conf)
 			.map((e) => {
 				const loc = specLocation(typeof e === "string" ? e : e.source);
 				if (loc.kind === "git" && loc.gitDir) {
@@ -785,6 +994,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				merged.mcpServers = { ...(merged.mcpServers ?? {}), ...def.mcpServers };
 			}
 			if (def.description && !merged.description) merged.description = def.description;
+			if (def.icon && !merged.icon) merged.icon = def.icon;
+			if (def.keywords?.length) merged.keywords = [...new Set([...(merged.keywords ?? []), ...def.keywords])];
 			cur = def.extends ?? null;
 		}
 		return merged;
@@ -860,6 +1071,17 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				entry: path.posix.join("scenes", rel.split(path.sep).join("/")),
 				dir: path.join(paths.projectScenesRoot, rel),
 				globalDir: abs,
+			};
+		}
+		// 项目 overlay 的场景目录：<cwd>/.pi/scenes/<name>/... → settings 相对路径
+		const projRootAbs = path.resolve(paths.projectScenesRoot);
+		const absResolved = path.resolve(abs);
+		if (absResolved === projRootAbs || absResolved.startsWith(projRootAbs + path.sep)) {
+			const rel = path.relative(projRootAbs, absResolved);
+			return {
+				entry: path.posix.join("scenes", rel.split(path.sep).join("/")),
+				dir: absResolved,
+				globalDir: absResolved,
 			};
 		}
 		return { entry: p };
@@ -1066,7 +1288,10 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					result.addedSkills.push(m.entry);
 				}
 				// vendor 资产：全局 scaffold 目录 → 项目目录（幂等，不覆盖用户已有）
-				if (m.dir && m.globalDir) copyTreeIfMissing(m.globalDir, m.dir);
+				// 项目 overlay 的目录已经就在项目里，跳过自复制
+				if (m.dir && m.globalDir && path.resolve(m.dir) !== path.resolve(m.globalDir)) {
+					copyTreeIfMissing(m.globalDir, m.dir);
+				}
 			} else {
 				if (userSkills.includes(s)) {
 					result.borrowedSkills.push(s);
@@ -1401,11 +1626,15 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	}
 
 	/** 包内 vendored 资产全集：键=相对 scenesRoot 路径，值={pkgPath(绝对), isDir, hash} */
-	function enumeratePkgAssets(assetsRoots: { skills: string; prompts: string }): Map<string, { pkgPath: string; isDir: boolean; hash: string }> {
+	function enumeratePkgAssets(
+		assetsRoots: { skills: string; prompts: string },
+		onlyScenes?: Set<string>,
+	): Map<string, { pkgPath: string; isDir: boolean; hash: string }> {
 		const out = new Map<string, { pkgPath: string; isDir: boolean; hash: string }>();
 		const skillsRoot = assetsRoots.skills;
 		if (fs.existsSync(skillsRoot)) {
 			for (const scene of fs.readdirSync(skillsRoot)) {
+				if (onlyScenes && !onlyScenes.has(scene)) continue;
 				const sceneDir = path.join(skillsRoot, scene);
 				if (!fs.statSync(sceneDir).isDirectory()) continue;
 				for (const skill of fs.readdirSync(sceneDir)) {
@@ -1419,6 +1648,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		const promptsRoot = assetsRoots.prompts;
 		if (fs.existsSync(promptsRoot)) {
 			for (const scene of fs.readdirSync(promptsRoot)) {
+				if (onlyScenes && !onlyScenes.has(scene)) continue;
 				const sceneDir = path.join(promptsRoot, scene);
 				if (!fs.statSync(sceneDir).isDirectory()) continue;
 				for (const f of fs.readdirSync(sceneDir)) {
@@ -1443,7 +1673,10 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	 *  added=补缺失；updated=用户未改且包有新版→覆盖；conflicts=用户改过→保留用户版；
 	 *  removed=manifest 有记录但包内已删→仅提示不删；baselineRepaired=无基线且与包一致→补录。
 	 *  assetsRoots 可注入（测试用），缺省从本扩展包根推导。 */
-	function syncVendoredAssets(assetsRoots?: { skills: string; prompts: string }): AssetsSyncReport {
+	function syncVendoredAssets(
+		assetsRoots?: { skills: string; prompts: string },
+		onlyScenes?: Set<string>,
+	): AssetsSyncReport {
 		const report: AssetsSyncReport = { added: [], updated: [], conflicts: [], removed: [], baselineRepaired: [] };
 		let pkgRoot: string;
 		try {
@@ -1452,7 +1685,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			return report;
 		}
 		const roots = assetsRoots ?? { skills: path.join(pkgRoot, "assets", "scene-skills"), prompts: path.join(pkgRoot, "assets", "scene-prompts") };
-		const pkgAssets = enumeratePkgAssets(roots);
+		const pkgAssets = enumeratePkgAssets(roots, onlyScenes);
 		const manifest = loadAssetsManifest();
 		for (const [key, info] of pkgAssets) {
 			const dst = path.join(paths.scenesRoot, key);
@@ -1503,9 +1736,9 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	 * 白名单按技能依赖成组裁剪（poteto-mode 需全部 principle-*）。
 	 * 预置技能 vendored 自高质量开源技能（MIT，见各自 SKILL.md 尾部归属声明）。
 	 */
-	function scaffold(): string[] {
-		const created: string[] = [];
-		const template: ScenesFile = {
+	function presetTemplate(): ScenesFile {
+		return {
+			$schema: "./scenes.schema.json",
 			common: {
 				description: "通用层：任何场景都恒加载的基础设施",
 				packages: [
@@ -1610,28 +1843,113 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				},
 			},
 		};
-		if (!fs.existsSync(paths.scenesFile)) {
-			writeJson(paths.scenesFile, template);
-			created.push(paths.scenesFile);
+	}
+
+	function projectifyTemplate(t: ScenesFile): ScenesFile {
+		const map = (p: string) => p.replace(/^~\/\.pi\/agent\/scenes\//, "./scenes/");
+		const fix = (d: SceneDef): SceneDef => ({
+			...d,
+			skills: d.skills?.map(map),
+			prompts: d.prompts?.map(map),
+		});
+		const scenes: Record<string, SceneDef> = {};
+		for (const [name, def] of Object.entries(t.scenes ?? {})) scenes[name] = fix(def);
+		return { ...t, common: t.common ? fix(t.common) : undefined, scenes };
+	}
+
+	function schemaSource(): string | null {
+		try {
+			const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+			const src = path.join(pkgRoot, "assets", "scenes.schema.json");
+			return fs.existsSync(src) ? src : null;
+		} catch {
+			return null;
 		}
-		for (const s of ["common", "code-matt-pocock", "code-poteto", "office", "pm", "research", "writing", "data", "learning", "productivity"]) {
+	}
+
+	function copySchema(project: boolean): string | null {
+		const src = schemaSource();
+		if (!src) return null;
+		const dst = project ? paths.projectSchemaFile : paths.schemaFile;
+		if (fs.existsSync(dst)) return null;
+		fs.mkdirSync(path.dirname(dst), { recursive: true });
+		fs.copyFileSync(src, dst);
+		return dst;
+	}
+
+	/**
+	 * v0.17 scaffold：
+	 * - 默认全量预置；minimal 只建 common + office
+	 * - project 写 <cwd>/.pi/scenes.json，路径改为 ./scenes/...
+	 * - 复制 scenes.schema.json，并在文件里写 $schema
+	 */
+	function scaffold(options?: { minimal?: boolean; project?: boolean }): string[] {
+		const created: string[] = [];
+		const project = options?.project === true;
+		const targetFile = project ? paths.projectScenesFile : paths.scenesFile;
+		const sceneRoot = project ? paths.projectScenesRoot : paths.scenesRoot;
+		let template = presetTemplate();
+		if (options?.minimal) template = { ...template, scenes: { office: template.scenes!.office } };
+		if (project) template = projectifyTemplate(template);
+
+		if (!fs.existsSync(targetFile)) {
+			writeJson(targetFile, template);
+			created.push(targetFile);
+		}
+		for (const s of ["common", ...Object.keys(template.scenes ?? {})]) {
 			for (const kind of ["skills", "prompts"] as const) {
-				const dir = path.join(paths.scenesRoot, s, kind);
+				const dir = path.join(sceneRoot, s, kind);
 				if (!fs.existsSync(dir)) {
 					fs.mkdirSync(dir, { recursive: true });
 					created.push(dir);
 				}
 			}
 		}
-		// v0.10：vendored 预置（技能+模板）统一走安全同步：补缺失 + 记指纹基线 +
-		// 未修改的跟随包新版（用户改过的保留）。所有权语义见 syncVendoredAssets 注释。
-		try {
-			const report = syncVendoredAssets();
-			for (const key of report.added) created.push(path.join(paths.scenesRoot, key));
-		} catch {
-			// 资产同步失败不阻断 scaffold（如测试环境无 assets）
+		const schema = copySchema(project);
+		if (schema) created.push(schema);
+
+		const onlyScenes = new Set(Object.keys(template.scenes ?? {}));
+		if (project) {
+			// 项目层自包含：先把全局 vendored 资产同步好，再复制到项目
+			try {
+				syncVendoredAssets(undefined, onlyScenes);
+			} catch { /* 无 assets 时跳过 */ }
+			for (const s of Object.keys(template.scenes ?? {})) {
+				for (const kind of ["skills", "prompts"] as const) {
+					copyTreeIfMissing(path.join(paths.scenesRoot, s, kind), path.join(paths.projectScenesRoot, s, kind));
+				}
+			}
+		} else {
+			// v0.10：vendored 预置（技能+模板）统一走安全同步：补缺失 + 记指纹基线 +
+			// 未修改的跟随包新版（用户改过的保留）。所有权语义见 syncVendoredAssets 注释。
+			try {
+				const report = syncVendoredAssets(undefined, onlyScenes);
+				for (const key of report.added) created.push(path.join(paths.scenesRoot, key));
+			} catch {
+				// 资产同步失败不阻断 scaffold（如测试环境无 assets）
+			}
 		}
 		return created;
+	}
+
+	/** 预置模板里存在、但用户配置里缺失的场景名 */
+	function missingPresets(cfg: ScenesFile): string[] {
+		return Object.keys(presetTemplate().scenes ?? {}).filter((n) => !cfg.scenes?.[n]);
+	}
+
+	/** 只补缺失预置，绝不覆盖已有场景定义 */
+	function mergePresets(cfg: ScenesFile, names: string[]): { cfg: ScenesFile; added: string[] } {
+		const template = presetTemplate();
+		const next: ScenesFile = structuredClone(cfg);
+		next.scenes ??= {};
+		const added: string[] = [];
+		for (const n of names) {
+			const def = template.scenes?.[n];
+			if (!def || next.scenes[n]) continue;
+			next.scenes[n] = def;
+			added.push(n);
+		}
+		return { cfg: next, added };
 	}
 
 	/** 零暴露锚点 / 项目 delta 形态（autoload:false）——跨层同包是设计内组合，不算冲突 */
@@ -1727,6 +2045,15 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				severity: "warning",
 				message: `当前场景的包尚未安装：${specOf(m)}`,
 				fix: `pi install ${specOf(m)}`,
+			});
+		}
+
+		for (const d of lockDrift(cfg)) {
+			out.push({
+				code: "lock-drift",
+				severity: "warning",
+				message: `锁文件漂移：${d.spec}（锁 ${d.expected}，现 ${d.actual}）`,
+				fix: "/scene lock 更新锁文件，或检查上游变更",
 			});
 		}
 
@@ -1858,7 +2185,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	 * 返回变更报告；无变化返回 null（零动作零提示）。写入由入口层负责（备份 + saveScenes）。
 	 */
 	function migratePresets(): { cfg: ScenesFile; renamed: boolean; added: string[] } | null {
-		const cfg = loadScenes();
+		// 迁移只改全局层：项目 overlay 由用户自己维护
+		const cfg = loadRawGlobal();
 		const old = cfg.scenes ?? {};
 		let renamed = false;
 		const added: string[] = [];
@@ -1952,8 +2280,9 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	 */
 	function importClaudePlugin(
 		sourcePath: string,
-		options?: { sceneName?: string; icon?: string },
+		options?: { sceneName?: string; icon?: string; scope?: "project" | "global" },
 	): ImportReport {
+		const scope = options?.scope ?? "global";
 		const absSource = path.resolve(expandHome(sourcePath));
 		if (!fs.existsSync(absSource)) {
 			throw new Error(`找不到插件源路径：${sourcePath} (${absSource})`);
@@ -1987,8 +2316,9 @@ export function makeCore(baseDir: string, projectDir?: string) {
 
 		const desc = pluginMeta.description || `从 ${path.basename(absSource)} 导入的 Claude 知识工作流场景`;
 
-		// 2) 确定场景落盘目录 ~/.pi/agent/scenes/<name>
-		const sceneDir = path.join(paths.scenesRoot, name);
+		// 2) 确定场景落盘目录（全局 ~/.pi/agent/scenes 或项目 <cwd>/.pi/scenes）
+		const destRoot = scope === "project" ? paths.projectScenesRoot : paths.scenesRoot;
+		const sceneDir = path.join(destRoot, name);
 		const skillsDstDir = path.join(sceneDir, "skills");
 		const promptsDstDir = path.join(sceneDir, "prompts");
 		fs.mkdirSync(skillsDstDir, { recursive: true });
@@ -2043,21 +2373,29 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			} catch { /* .mcp.json 非法：忽略 */ }
 		}
 
-		// 6) 更新 scenes.json
-		const cfg = loadScenes();
+		// 6) 更新 scenes.json（只写目标层，避免把 merged 配置复制到全局）
+		const skillsPath = scope === "project" ? `./scenes/${name}/skills` : `~/.pi/agent/scenes/${name}/skills`;
+		const promptsPath = scope === "project" ? `./scenes/${name}/prompts` : `~/.pi/agent/scenes/${name}/prompts`;
+		const cfg = scope === "project" ? loadRawProject() : loadRawGlobal();
 		cfg.scenes = cfg.scenes || {};
 		cfg.scenes[name] = {
 			description: desc,
 			icon: options?.icon || "🧩",
-			skills: [`~/.pi/agent/scenes/${name}/skills`],
-			prompts: [`~/.pi/agent/scenes/${name}/prompts`],
+			skills: [skillsPath],
+			prompts: [promptsPath],
 			...(importedMcpServers.length > 0 ? { mcpServers } : {}),
 		};
-		saveScenes(cfg);
+		if (scope === "project") {
+			cfg.$schema ??= "./scenes.schema.json";
+			saveProjectScenes(cfg);
+		} else {
+			saveScenes(cfg);
+		}
 
 		return {
 			sceneName: name,
 			sourcePath: absSource,
+			scope,
 			skillsCount: importedSkills.length,
 			skills: importedSkills,
 			promptsCount: importedPrompts.length,
@@ -2066,6 +2404,437 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			mcpServers: importedMcpServers,
 			description: desc,
 		};
+	}
+
+	// ── v0.17 场景导出 / 导入 ────────────────────────────────
+
+	function sanitizeSceneName(name: string): string {
+		const cleaned = (name || "imported-scene")
+			.trim()
+			.toLowerCase()
+			.replace(/[^\p{L}\p{N}_-]+/gu, "-")
+			.replace(/^-+|-+$/g, "");
+		return cleaned || "imported-scene";
+	}
+
+	/** 生效场景（extends 已展开）→ 可移植场景包 */
+	function sceneToPackage(name: string, cfg: ScenesFile): ScenePackage {
+		// 项目场景的绝对路径还原为 ./scenes/...，保证 json 包可移植
+		const def = denormalizeScenePaths(resolveScene(name, cfg), paths.projectDir, paths.projectScenesRoot);
+		return {
+			schemaVersion: 1,
+			name,
+			...(def.description ? { description: def.description } : {}),
+			...(def.icon ? { icon: def.icon } : {}),
+			packages: def.packages ?? [],
+			skills: def.skills ?? [],
+			prompts: def.prompts ?? [],
+			...(def.mcpServers && Object.keys(def.mcpServers).length ? { mcpServers: def.mcpServers } : {}),
+			...(def.keywords?.length ? { keywords: def.keywords } : {}),
+		};
+	}
+
+	/** 目录/文件内容复制进目标目录（同名跳过，返回新增条目数） */
+	function copyInto(src: string, dst: string): number {
+		fs.mkdirSync(dst, { recursive: true });
+		let st: fs.Stats;
+		try {
+			st = fs.statSync(src);
+		} catch {
+			return 0;
+		}
+		if (st.isFile()) {
+			const target = path.join(dst, path.basename(src));
+			if (fs.existsSync(target)) return 0;
+			fs.copyFileSync(src, target);
+			return 1;
+		}
+		let n = 0;
+		for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+			const s = path.join(src, e.name);
+			const d = path.join(dst, e.name);
+			if (e.isDirectory()) {
+				if (fs.existsSync(d)) continue;
+				fs.cpSync(s, d, { recursive: true });
+				n++;
+			} else if (!fs.existsSync(d)) {
+				fs.copyFileSync(s, d);
+				n++;
+			}
+		}
+		return n;
+	}
+
+	function copyMarkdownInto(src: string, dst: string): number {
+		fs.mkdirSync(dst, { recursive: true });
+		let st: fs.Stats;
+		try {
+			st = fs.statSync(src);
+		} catch {
+			return 0;
+		}
+		if (st.isFile()) {
+			if (!src.endsWith(".md")) return 0;
+			const target = path.join(dst, path.basename(src));
+			if (fs.existsSync(target)) return 0;
+			fs.copyFileSync(src, target);
+			return 1;
+		}
+		let n = 0;
+		for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+			if (e.isFile() && e.name.endsWith(".md")) {
+				const d = path.join(dst, e.name);
+				if (!fs.existsSync(d)) {
+					fs.copyFileSync(path.join(src, e.name), d);
+					n++;
+				}
+			}
+		}
+		return n;
+	}
+
+	/**
+	 * v0.17 导出场景：
+	 * - json：单文件场景包
+	 * - dir：自包含目录（scene.json + skills/ + prompts/）
+	 * - claude：Claude Plugin 布局（.claude-plugin/plugin.json + skills/ + commands/ + .mcp.json）
+	 */
+	function exportScene(
+		name: string,
+		format: "json" | "dir" | "claude" = "json",
+		outPath?: string,
+		cfg?: ScenesFile,
+	): SceneExportReport {
+		const conf = cfg ?? loadScenes();
+		if (!conf.scenes?.[name]) throw new Error(`场景不存在：${name}`);
+		const pkg = sceneToPackage(name, conf);
+		const warnings: string[] = [];
+		const cwd = process.cwd();
+
+		if (format === "json") {
+			for (const p of [...(pkg.skills ?? []), ...(pkg.prompts ?? [])]) {
+				if (path.isAbsolute(p) || p.startsWith("~/")) warnings.push(`绝对/~ 路径不可移植：${p}`);
+			}
+			const out = outPath ?? path.join(cwd, `${name}.scene.json`);
+			writeJson(out, pkg);
+			return { name, format, outPath: out, files: 1, warnings };
+		}
+
+		const out = outPath ?? path.join(cwd, format === "claude" ? `${name}.claude` : `${name}.scene`);
+		fs.rmSync(out, { recursive: true, force: true });
+		fs.mkdirSync(out, { recursive: true });
+
+		if (format === "dir") {
+			let skills = 0;
+			let prompts = 0;
+			for (const s of pkg.skills ?? []) {
+				const abs = expandHome(s);
+				if (!fs.existsSync(abs)) {
+					warnings.push(`skill 路径不存在，已跳过：${s}`);
+					continue;
+				}
+				skills += copyInto(abs, path.join(out, "skills"));
+			}
+			for (const p of pkg.prompts ?? []) {
+				const abs = expandHome(p);
+				if (!fs.existsSync(abs)) {
+					warnings.push(`prompt 路径不存在，已跳过：${p}`);
+					continue;
+				}
+				prompts += copyMarkdownInto(abs, path.join(out, "prompts"));
+			}
+			pkg.skills = skills > 0 ? ["./skills"] : [];
+			pkg.prompts = prompts > 0 ? ["./prompts"] : [];
+			writeJson(path.join(out, "scene.json"), pkg);
+			return { name, format, outPath: out, files: skills + prompts + 1, warnings };
+		}
+
+		// claude
+		fs.mkdirSync(path.join(out, ".claude-plugin"), { recursive: true });
+		let skills = 0;
+		let commands = 0;
+		for (const s of pkg.skills ?? []) {
+			const abs = expandHome(s);
+			if (!fs.existsSync(abs)) {
+				warnings.push(`skill 路径不存在，已跳过：${s}`);
+				continue;
+			}
+			skills += copyInto(abs, path.join(out, "skills"));
+		}
+		for (const p of pkg.prompts ?? []) {
+			const abs = expandHome(p);
+			if (!fs.existsSync(abs)) {
+				warnings.push(`prompt 路径不存在，已跳过：${p}`);
+				continue;
+			}
+			commands += copyMarkdownInto(abs, path.join(out, "commands"));
+		}
+		writeJson(path.join(out, ".claude-plugin", "plugin.json"), {
+			name,
+			description: pkg.description ?? name,
+			version: "1.0.0",
+			author: { name: "pi-scenes" },
+		});
+		if (pkg.mcpServers && Object.keys(pkg.mcpServers).length > 0) {
+			writeJson(path.join(out, ".mcp.json"), { mcpServers: pkg.mcpServers });
+		}
+		return { name, format, outPath: out, files: skills + commands + 1, warnings };
+	}
+
+	function parseScenePackage(input: string | unknown): ScenePackage {
+		let v: any;
+		try {
+			v = typeof input === "string" ? JSON.parse(input) : input;
+		} catch {
+			throw new Error("场景包不是合法 JSON");
+		}
+		if (!v || typeof v !== "object" || typeof v.name !== "string") throw new Error("场景包缺少 name");
+		if (v.schemaVersion !== 1) throw new Error(`不支持的场景包版本：${v.schemaVersion}`);
+		return v as ScenePackage;
+	}
+
+	/** 把场景包安装进目标层（project 默认；global 可选） */
+	function installScenePackage(
+		pkg: ScenePackage,
+		sourceDir: string | undefined,
+		sourceLabel: string,
+		options?: { scope?: "project" | "global"; name?: string; icon?: string },
+	): SceneImportReport {
+		const scope = options?.scope ?? "project";
+		const name = sanitizeSceneName(options?.name ?? pkg.name);
+		const destRoot = scope === "project" ? paths.projectScenesRoot : paths.scenesRoot;
+		const dest = path.join(destRoot, name);
+		const warnings: string[] = [];
+		fs.mkdirSync(dest, { recursive: true });
+
+		let copiedSkills = 0;
+		let copiedPrompts = 0;
+		if (sourceDir) {
+			const srcSkills = path.join(sourceDir, "skills");
+			if (fs.existsSync(srcSkills)) {
+				fs.cpSync(srcSkills, path.join(dest, "skills"), { recursive: true });
+				copiedSkills = 1;
+			}
+			const srcPrompts = path.join(sourceDir, "prompts");
+			if (fs.existsSync(srcPrompts)) {
+				fs.cpSync(srcPrompts, path.join(dest, "prompts"), { recursive: true });
+				copiedPrompts = 1;
+			}
+		}
+
+		const skillsPath = scope === "project" ? `./scenes/${name}/skills` : `~/.pi/agent/scenes/${name}/skills`;
+		const promptsPath = scope === "project" ? `./scenes/${name}/prompts` : `~/.pi/agent/scenes/${name}/prompts`;
+		const rewrite = (p: string): string => {
+			if (!sourceDir) return p;
+			const abs = path.resolve(expandHome(p));
+			if (abs === sourceDir || abs.startsWith(sourceDir + path.sep)) {
+				const rel = path.relative(sourceDir, abs).split(path.sep).join("/");
+				return scope === "project" ? `./${rel}` : path.join(dest, rel);
+			}
+			return p;
+		};
+
+		const def: SceneDef = {
+			...(pkg.description ? { description: pkg.description } : {}),
+			...(options?.icon ?? pkg.icon ? { icon: options?.icon ?? pkg.icon } : {}),
+			...(pkg.packages?.length ? { packages: pkg.packages } : {}),
+			...(pkg.skills?.length ? { skills: pkg.skills.map(rewrite) } : {}),
+			...(pkg.prompts?.length ? { prompts: pkg.prompts.map(rewrite) } : {}),
+			...(pkg.mcpServers && Object.keys(pkg.mcpServers).length ? { mcpServers: pkg.mcpServers } : {}),
+			...(pkg.keywords?.length ? { keywords: pkg.keywords } : {}),
+		};
+		if (def.skills?.some((p) => p === "./skills" || p === "skills")) def.skills = [skillsPath];
+		if (def.prompts?.some((p) => p === "./prompts" || p === "prompts")) def.prompts = [promptsPath];
+		if (!def.skills?.length && fs.existsSync(path.join(dest, "skills"))) def.skills = [skillsPath];
+		if (!def.prompts?.length && fs.existsSync(path.join(dest, "prompts"))) def.prompts = [promptsPath];
+		if (!sourceDir && (pkg.skills ?? []).some((p) => p === "./skills" || p === "skills")) {
+			warnings.push("场景包引用了 ./skills，但导入源不是目录，技能文件未复制");
+		}
+
+		const cfg = scope === "project" ? loadRawProject() : loadRawGlobal();
+		cfg.scenes = { ...(cfg.scenes ?? {}), [name]: def };
+		if (scope === "project") {
+			cfg.$schema ??= "./scenes.schema.json";
+			saveProjectScenes(cfg);
+		} else {
+			saveScenes(cfg);
+		}
+
+		return {
+			sceneName: name,
+			sourcePath: sourceLabel,
+			kind: "scene-package",
+			scope,
+			scenes: [name],
+			skillsCount: copiedSkills || def.skills?.length || 0,
+			promptsCount: copiedPrompts || def.prompts?.length || 0,
+			mcpServersCount: Object.keys(def.mcpServers ?? {}).length,
+			warnings,
+		};
+	}
+
+	function importSceneSet(
+		raw: any,
+		baseDir: string,
+		sourceLabel: string,
+		options?: { scope?: "project" | "global"; name?: string; icon?: string },
+	): SceneImportReport {
+		const scope = options?.scope ?? "project";
+		const entries = Object.entries(raw?.scenes ?? {});
+		if (entries.length === 0) throw new Error("场景集里没有 scenes");
+		const scenes: string[] = [];
+		const warnings: string[] = [];
+		let skills = 0;
+		let prompts = 0;
+		let mcp = 0;
+		for (const [name, def] of entries) {
+			const pkg: ScenePackage = { schemaVersion: 1, name, ...(def as SceneDef) } as ScenePackage;
+			const r = installScenePackage(pkg, baseDir, sourceLabel, { ...options, scope, name });
+			scenes.push(r.sceneName);
+			warnings.push(...r.warnings);
+			skills += r.skillsCount;
+			prompts += r.promptsCount;
+			mcp += r.mcpServersCount;
+		}
+		return {
+			sceneName: scenes[0] ?? "",
+			sourcePath: sourceLabel,
+			kind: "scene-set",
+			scope,
+			scenes,
+			skillsCount: skills,
+			promptsCount: prompts,
+			mcpServersCount: mcp,
+			warnings,
+		};
+	}
+
+	/**
+	 * v0.17 导入：支持 Claude Plugin 目录、场景包目录、场景 JSON、场景集 JSON、HTTPS URL。
+	 * 默认写项目层（--global 覆盖）。
+	 */
+	async function importScene(
+		source: string,
+		options?: { scope?: "project" | "global"; name?: string; icon?: string },
+	): Promise<SceneImportReport> {
+		const scope = options?.scope ?? "project";
+		if (/^(https?|data):/i.test(source)) {
+			const res = await (globalThis as any).fetch(source);
+			if (!res?.ok) throw new Error(`下载失败：${res?.status ?? "?"} ${res?.statusText ?? ""}`.trim());
+			const pkg = parseScenePackage(await res.text());
+			return installScenePackage(pkg, undefined, source, { ...options, scope });
+		}
+
+		const abs = path.resolve(expandHome(source));
+		if (!fs.existsSync(abs)) throw new Error(`找不到导入源：${source}`);
+		const st = fs.statSync(abs);
+
+		if (st.isDirectory()) {
+			if (
+				fs.existsSync(path.join(abs, ".claude-plugin", "plugin.json")) ||
+				fs.existsSync(path.join(abs, "plugin.json"))
+			) {
+				const r = importClaudePlugin(abs, { sceneName: options?.name, icon: options?.icon, scope });
+				return {
+					sceneName: r.sceneName,
+					sourcePath: abs,
+					kind: "claude-plugin",
+					scope,
+					scenes: [r.sceneName],
+					skillsCount: r.skillsCount,
+					promptsCount: r.promptsCount,
+					mcpServersCount: r.mcpServersCount,
+					warnings: [],
+				};
+			}
+			if (fs.existsSync(path.join(abs, "scene.json"))) {
+				const pkg = parseScenePackage(fs.readFileSync(path.join(abs, "scene.json"), "utf8"));
+				return installScenePackage(pkg, abs, abs, { ...options, scope });
+			}
+			if (fs.existsSync(path.join(abs, "scenes.json"))) {
+				const raw = JSON.parse(fs.readFileSync(path.join(abs, "scenes.json"), "utf8"));
+				return importSceneSet(raw, abs, abs, { ...options, scope });
+			}
+			throw new Error(`目录里没有 scene.json / scenes.json / plugin.json：${abs}`);
+		}
+
+		if (abs.endsWith(".json")) {
+			const raw = JSON.parse(fs.readFileSync(abs, "utf8"));
+			if (raw && typeof raw === "object" && raw.scenes && !raw.name) {
+				return importSceneSet(raw, path.dirname(abs), abs, { ...options, scope });
+			}
+			return installScenePackage(parseScenePackage(raw), path.dirname(abs), abs, { ...options, scope });
+		}
+
+		throw new Error(`不支持的导入源：${source}`);
+	}
+
+	// ── v0.17 锁文件 ────────────────────────────────────────
+
+	function lockFileFor(scope?: "project" | "global"): string {
+		if (scope === "project") return paths.projectLockFile;
+		if (scope === "global") return paths.lockFile;
+		return fs.existsSync(paths.projectScenesFile) ? paths.projectLockFile : paths.lockFile;
+	}
+
+	/** 解析当前生效包集合的 npm 版本 / git commit */
+	function buildLock(cfg: ScenesFile): LockFile {
+		const entries = allPackages(cfg);
+		const packages: Record<string, LockEntry> = {};
+		for (const e of entries) {
+			const spec = specOf(e);
+			if (!spec || packages[spec]) continue;
+			const d = describePackage(e);
+			if (!d) continue;
+			if (d.kind === "npm") {
+				const pj = path.join(paths.npmDir, "node_modules", d.name, "package.json");
+				const version = readJson<{ version?: string }>(pj, {}).version;
+				packages[spec] = { kind: "npm", name: d.name, ...(version ? { version } : {}) };
+			} else if (d.kind === "git") {
+				const dir = path.join(paths.gitRoot, d.identity);
+				const r = spawnSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" });
+				const commit = r.status === 0 ? r.stdout.trim() : undefined;
+				packages[spec] = { kind: "git", name: d.name, ...(commit ? { commit } : {}) };
+			} else {
+				packages[spec] = { kind: "local", name: d.name };
+			}
+		}
+		return { lockVersion: 1, generatedAt: new Date().toISOString(), packages };
+	}
+
+	function readLock(): LockFile | null {
+		const candidates = [paths.projectLockFile, paths.lockFile];
+		for (const f of candidates) {
+			const l = readJson<LockFile | null>(f, null);
+			if (l && l.lockVersion === 1) return l;
+		}
+		return null;
+	}
+
+	function writeLock(cfg: ScenesFile, scope?: "project" | "global"): { path: string; lock: LockFile } {
+		const file = lockFileFor(scope);
+		const lock = buildLock(cfg);
+		writeJson(file, lock);
+		return { path: file, lock };
+	}
+
+	/** 锁文件漂移：期望版本/commit 与当前安装不一致（或包已缺失） */
+	function lockDrift(cfg: ScenesFile, lock?: LockFile | null): LockDrift[] {
+		const l = lock ?? readLock();
+		if (!l) return [];
+		const now = buildLock(cfg);
+		const out: LockDrift[] = [];
+		for (const [spec, entry] of Object.entries(l.packages)) {
+			const expected = entry.version ?? entry.commit ?? "";
+			const current = now.packages[spec];
+			if (!current) {
+				if (expected) out.push({ spec, expected, actual: "missing" });
+				continue;
+			}
+			const actual = current.version ?? current.commit ?? "";
+			if (expected && actual !== expected) out.push({ spec, expected, actual: actual || "missing" });
+		}
+		return out;
 	}
 
 	// ── v0.14 场景意图提示（/scene suggest）──────────────────
@@ -2136,8 +2905,12 @@ export function makeCore(baseDir: string, projectDir?: string) {
 
 	return {
 		paths,
+		loadRawGlobal,
+		loadRawProject,
 		loadScenes,
 		saveScenes,
+		saveProjectScenes,
+		persistScene,
 		loadState,
 		saveState,
 		loadUserState,
@@ -2166,9 +2939,18 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		endSession,
 		buildToolMap,
 		scaffold,
+		missingPresets,
+		mergePresets,
 		migratePresets,
 		syncVendoredAssets,
 		importClaudePlugin,
+		sceneToPackage,
+		exportScene,
+		importScene,
+		buildLock,
+		readLock,
+		writeLock,
+		lockDrift,
 		suggestEnabled,
 		suggestAllowed,
 		matchScene,
@@ -2387,13 +3169,16 @@ export default function (pi: ExtensionAPI) {
 		const subs: Array<[string, string]> = [
 			["off", "关闭场景（摘两层，仅保留通用层；资产锚点保留）"],
 			["status", "查看当前场景与生效资源（项目/全局两级）"],
-			["import", "导入 Claude Plugin / Cowork 插件为场景"],
+			["import", "导入场景包 / 场景集 / Claude Plugin（默认项目层）"],
+			["export", "导出场景：/scene export <name> [--format json|dir|claude]"],
 			["migrate", "把 ≤0.6 遗留的全局场景转为当前项目场景"],
-			["init", "生成模板 scenes.json 与 skill 骨架"],
+			["init", "生成模板：--minimal 只建 common+office，--project 写项目层"],
+			["presets", "列出并合入缺失的预置场景（不覆盖已有）"],
 			["stats", "用量仪表盘（会话/工具调用/反思）"],
 			["update-assets", "同步包内预置模板/skill（未修改的跟随新版，改过的保留）"],
 			["doctor", "体检配置与状态（双写法/缺失包/失效路径/明文密钥）"],
 			["diff", "切换预览：/scene diff <name> 显示增删资源"],
+			["lock", "写入 scenes.lock（npm 版本 / git commit）"],
 			["evolve", "生成并应用进化提案"],
 			["evolve auto", "开关：会话结束自动应用进化"],
 			["suggest", "场景意图提示开关（on/off）：无场景时非阻塞建议切换"],
@@ -2426,21 +3211,25 @@ export default function (pi: ExtensionAPI) {
 			const [wantGlobal, arg] = parseScopeFlag((args ?? "").trim());
 			const scope: "user" | "project" = wantGlobal ? "user" : "project";
 
-			if (arg === "init") {
-				const created = core.scaffold();
+			if (arg === "init" || arg.startsWith("init ")) {
+				const minimal = /(?:^|\s)--minimal(?:\s|$)/.test(arg);
+				const project = /(?:^|\s)--project(?:\s|$)/.test(arg);
+				const created = core.scaffold({ minimal, project });
+				const target = project ? core.paths.projectScenesFile : core.paths.scenesFile;
 				ctx.ui.notify(
 					created.length
-						? `已生成模板：\n${created.map((c) => `  · ${c}`).join("\n")}\n编辑 ${core.paths.scenesFile} 配置你的场景`
-						: "scenes.json 已存在，未覆盖",
+						? `已生成${project ? "项目" : "全局"}模板${minimal ? "（minimal：common + office）" : ""}：\n${created.map((c) => `  · ${c}`).join("\n")}\n编辑 ${target} 配置你的场景`
+						: `${target} 已存在，未覆盖（用 /scene presets 补新预置）`,
 					"info",
 				);
 				return;
 			}
 
-			if (!fs.existsSync(core.paths.scenesFile)) {
+			const hasAnyScenes = fs.existsSync(core.paths.scenesFile) || fs.existsSync(core.paths.projectScenesFile);
+			if (!hasAnyScenes) {
 				const ok = await ctx.ui.confirm(
 					"未找到 scenes.json",
-					`是否生成模板？\n${core.paths.scenesFile}`,
+					`是否生成模板？\n全局：${core.paths.scenesFile}\n项目：${core.paths.projectScenesFile}（/scene init --project）`,
 				);
 				if (ok) {
 					const created = core.scaffold();
@@ -2457,6 +3246,7 @@ export default function (pi: ExtensionAPI) {
 				const target = core.computeTarget(active, cfg);
 				const collisions = core.findSpecCollisions(cfg);
 				const lines = [
+					`项目场景文件：${fs.existsSync(core.paths.projectScenesFile) ? core.paths.projectScenesFile : "（无，仅全局层）"}`,
 					`项目场景（${core.paths.projectDir}）：${proj.active ? `${cfg.scenes?.[proj.active]?.icon?.trim() || "◆"} ${proj.active}` : "（无）"}`,
 					`全局场景（--global）：${user.active ? `${cfg.scenes?.[user.active]?.icon?.trim() || "◇"} ${user.active}` : "（无）"}`,
 					`生效场景：${active ? `${cfg.scenes?.[active]?.icon?.trim() || "◆"} ${active}` : "（无，仅通用层）"}`,
@@ -2479,29 +3269,58 @@ export default function (pi: ExtensionAPI) {
 			if (arg.startsWith("import ") || arg === "import") {
 				const rest = arg.replace(/^import\s*/, "").trim();
 				if (!rest) {
-					ctx.ui.notify("用法：/scene import <插件目录路径> [--as <场景名>]", "error");
+					ctx.ui.notify("用法：/scene import <文件|目录|URL> [--as <场景名>] [--global]", "error");
 					return;
 				}
-				let src = rest;
+				let src = rest.replace(/(?:^|\s)--project(?:\s|$)/g, " ").trim();
 				let asName: string | undefined;
-				const m = rest.match(/--as\s+([^\s]+)/);
+				const m = src.match(/--as\s+([^\s]+)/);
 				if (m) {
 					asName = m[1];
-					src = rest.replace(/--as\s+[^\s]+/, "").trim();
+					src = src.replace(/--as\s+[^\s]+/, "").trim();
 				}
 				try {
-					const r = core.importClaudePlugin(src, { sceneName: asName });
+					const r = await core.importScene(src, { scope: scope === "user" ? "global" : "project", name: asName });
 					const lines = [
-						`✅ 已成功导入 Claude 插件为场景「${r.sceneName}」！`,
-						`  · 描述：${r.description}`,
-						`  · 技能（${r.skillsCount}）：${r.skills.join("、") || "（无）"}`,
-						`  · Prompt 模板（${r.promptsCount}）：${r.prompts.join("、") || "（无）"}`,
-						`  · 挂载 MCP（${r.mcpServersCount}）：${r.mcpServers.join("、") || "（无）"}`,
-						`👉 输入 /scene ${r.sceneName} 即可秒级切换并加载！`,
-					];
+						`✅ 已导入场景「${r.sceneName}」→ ${r.scope === "project" ? "项目层" : "全局层"}（${r.kind}）`,
+						`  · 场景：${r.scenes.join("、")}`,
+						`  · 技能目录：${r.skillsCount} · 模板：${r.promptsCount} · MCP：${r.mcpServersCount}`,
+						r.warnings.length ? `  ⚠️ ${r.warnings.join("；")}` : "",
+						`👉 /scene ${r.sceneName} 切换`,
+					].filter(Boolean);
 					ctx.ui.notify(lines.join("\n"), "info");
 				} catch (err: any) {
-					ctx.ui.notify(`导入失败：${err.message || String(err)}`, "error");
+					ctx.ui.notify(`导入失败：${err?.message || String(err)}`, "error");
+				}
+				return;
+			}
+
+			if (arg.startsWith("export ") || arg === "export") {
+				const rest = arg.replace(/^export\s*/, "").trim();
+				if (!rest) {
+					ctx.ui.notify("用法：/scene export <场景名> [--format json|dir|claude] [--out <路径>]", "error");
+					return;
+				}
+				const parts = rest.split(/\s+/);
+				const name = parts[0];
+				let format = "json";
+				let out: string | undefined;
+				const fi = parts.indexOf("--format");
+				if (fi >= 0 && parts[fi + 1]) format = parts[fi + 1];
+				const oi = parts.indexOf("--out");
+				if (oi >= 0 && parts[oi + 1]) out = parts[oi + 1];
+				if (!["json", "dir", "claude"].includes(format)) {
+					ctx.ui.notify(`不支持的格式：${format}（json|dir|claude）`, "error");
+					return;
+				}
+				try {
+					const r = core.exportScene(name, format as "json" | "dir" | "claude", out);
+					ctx.ui.notify(
+						`已导出「${r.name}」→ ${r.outPath}（${r.format}，${r.files} 个文件）${r.warnings.length ? `\n⚠️ ${r.warnings.join("；")}` : ""}`,
+						"info",
+					);
+				} catch (err: any) {
+					ctx.ui.notify(`导出失败：${err?.message || String(err)}`, "error");
 				}
 				return;
 			}
@@ -2576,6 +3395,13 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 
+			if (arg === "lock") {
+				const cfg = core.loadScenes();
+				const r = core.writeLock(cfg);
+				ctx.ui.notify(`已写入锁文件：${r.path}\n${Object.keys(r.lock.packages).length} 个包`, "info");
+				return;
+			}
+
 			if (arg === "stats") {
 				showStats(ctx);
 				return;
@@ -2602,7 +3428,8 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "suggest" || arg.startsWith("suggest ")) {
 				const sub = arg.replace(/^suggest\s*/, "").trim();
 				if (sub === "on" || sub === "off") {
-					const cfgNow = core.loadScenes();
+					// 全局偏好只写全局层，避免把项目场景复制进全局
+					const cfgNow = core.loadRawGlobal();
 					backupScenes();
 					core.saveScenes({ ...cfgNow, suggest: { ...(cfgNow.suggest ?? {}), enabled: sub === "on" } });
 				}
@@ -2611,6 +3438,31 @@ export default function (pi: ExtensionAPI) {
 					`场景意图提示：${enabled ? "开" : "关"}\n无激活场景时，会话启动（项目历史）或首条消息（关键词命中）→ 非阻塞提示一次；连续忽略 3 次自动冷却，切换场景后重置`,
 					"info",
 				);
+				return;
+			}
+
+			if (arg === "presets") {
+				const cfg = core.loadScenes();
+				const missing = core.missingPresets(cfg);
+				if (missing.length === 0) {
+					ctx.ui.notify("预置场景已齐全，无需合并", "info");
+					return;
+				}
+				const ok = await ctx.ui.confirm(
+					"新增预置场景",
+					`以下预置场景不在你的配置里：\n${missing.map((n) => `  · ${n}`).join("\n")}\n\n加入吗？（只补缺失，绝不覆盖已有定义）`,
+				);
+				if (!ok) return;
+				const raw = core.loadRawGlobal();
+				const { cfg: next, added } = core.mergePresets(raw, missing);
+				if (added.length === 0) {
+					ctx.ui.notify("没有可加入的预置场景", "info");
+					return;
+				}
+				backupScenes();
+				core.saveScenes(next);
+				core.scaffold(); // 建目录 + 同步 vendored 资产；不覆盖 scenes.json
+				ctx.ui.notify(`已加入预置：${added.join("、")}（/reload 后生效）`, "info");
 				return;
 			}
 
@@ -2720,9 +3572,11 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	function backupScenes(): void {
-		try {
-			if (fs.existsSync(core.paths.scenesFile)) fs.copyFileSync(core.paths.scenesFile, `${core.paths.scenesFile}.scenes-bak`);
-		} catch { /* 备份失败不阻断主流程 */ }
+		for (const f of [core.paths.scenesFile, core.paths.projectScenesFile]) {
+			try {
+				if (fs.existsSync(f)) fs.copyFileSync(f, `${f}.scenes-bak`);
+			} catch { /* 备份失败不阻断主流程 */ }
+		}
 	}
 
 	function shortLabel(k: string): string {
@@ -2774,7 +3628,10 @@ export default function (pi: ExtensionAPI) {
 		}
 		const next = applyProposals(cfg, accepted);
 		backupScenes();
-		core.saveScenes(next);
+		for (const scene of new Set(accepted.map((p) => p.scene))) {
+			const def = next.scenes?.[scene];
+			if (def) core.persistScene(scene, def);
+		}
 		const active = core.effectiveActive();
 		try {
 			core.applyToSettings(core.computeTarget(active, next), active, undefined, core.effectiveScope());
@@ -2843,7 +3700,10 @@ export default function (pi: ExtensionAPI) {
 		if (!proposals.length) return;
 		const next = applyProposals(cfg, proposals);
 		backupScenes();
-		core.saveScenes(next);
+		for (const scene of new Set(proposals.map((p) => p.scene))) {
+			const def = next.scenes?.[scene];
+			if (def) core.persistScene(scene, def);
+		}
 		const active = core.effectiveActive();
 		try {
 			core.applyToSettings(core.computeTarget(active, next), active, undefined, core.effectiveScope());

@@ -186,7 +186,10 @@ def status_line() -> str:
 
 def load_annos() -> list:
     if ann_file.exists():
-        return json.loads(ann_file.read_text(encoding="utf-8"))
+        try:
+            return json.loads(ann_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
     return []
 
 def save_annos(items: list) -> None:
@@ -197,7 +200,7 @@ def save_annos(items: list) -> None:
 # ---------------- 书桌服务器 ----------------
 
 class Desk(BaseHTTPRequestHandler):
-    def log_message(self, *a):  # 安静模式
+    def log_message(self, format: str, *args: object) -> None:  # 安静模式
         pass
 
     def _send(self, code: int, body: bytes, ctype: str):
@@ -222,8 +225,11 @@ class Desk(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.path.startswith("/annotations"):
             return self._send(404, b"not found", "text/plain")
-        n = int(self.headers.get("Content-Length", 0))
-        item = json.loads(self.rfile.read(n) or b"{}")
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+            item = json.loads(self.rfile.read(n) or b"{}")
+        except (ValueError, json.JSONDecodeError):
+            return self._send(400, b"bad request", "text/plain")
         items = load_annos()
         if not item.get("id"):
             item["id"] = "a-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-") + f"{len(items)+1:03d}"
@@ -239,6 +245,9 @@ class Desk(BaseHTTPRequestHandler):
         save_annos(items)
         self._send(200, json.dumps(item, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
+_last_rebuild = 0.0
+
+
 def watch_and_rebuild(stop: threading.Event):
     while not stop.wait(0.7):
         try:
@@ -246,9 +255,10 @@ def watch_and_rebuild(stop: threading.Event):
                          [*chapters_dir.glob("*.html"), root / "assets" / "book.css",
                           *( [root / "annotate.js"] if (root / "annotate.js").exists() else [] )])
             if newest > dist_html.stat().st_mtime - 0.2:
-                if newest > getattr(watch_and_rebuild, "last", 0):
+                global _last_rebuild
+                if newest > _last_rebuild:
                     n = build()
-                    watch_and_rebuild.last = newest
+                    _last_rebuild = newest
                     print(f"↻ 检测到章节/样式变动，已重建（{n} fragments）")
         except FileNotFoundError:
             pass

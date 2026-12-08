@@ -241,7 +241,7 @@ test("参数 Tab 补全：场景名+子命令全量列出、前缀过滤、多�
 	// scenes.json 缺失：不抛异常，仍补全子命令
 	fs.rmSync(path.join(dir, "scenes.json"));
 	const onlySubs = gc("");
-	assert.ok(onlySubs.length > 0 && onlySubs.every((i) => ["off", "status", "import", "migrate", "init", "stats", "update-assets", "doctor", "diff", "evolve", "evolve auto", "suggest"].includes(i.value)));
+	assert.ok(onlySubs.length > 0 && onlySubs.every((i) => ["off", "status", "import", "export", "migrate", "init", "presets", "stats", "update-assets", "doctor", "diff", "lock", "evolve", "evolve auto", "suggest"].includes(i.value)));
 	assert.deepEqual(gc("ini").map((i) => i.value), ["init"]);
 });
 
@@ -316,4 +316,58 @@ test("/scene 切换失败：提示 commit 阶段并回滚", async () => {
 		`应提示失败阶段：${JSON.stringify(notes)}`,
 	);
 	assert.ok(!notes.some(([m]) => m === "RELOADED"), "失败不得 reload");
+});
+
+test("/scene suggest off 只写全局层，不复制项目场景", async () => {
+	fs.writeFileSync(path.join(dir, "scenes.json"), JSON.stringify({ scenes: { g: { description: "g" } } }));
+	fs.mkdirSync(path.join(dir, "proj"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "proj", "scenes.json"), JSON.stringify({ scenes: { p: { description: "p" } } }));
+
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: () => {}, confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+	await handler("suggest off", ctx);
+
+	const g = JSON.parse(fs.readFileSync(path.join(dir, "scenes.json"), "utf8"));
+	assert.ok(g.scenes.g);
+	assert.ok(!g.scenes.p, "项目场景不应被复制进全局");
+	assert.equal(g.suggest.enabled, false);
+});
+
+test("/scene import <dir> --project 解析 --project 并写项目层", async () => {
+	const pkgDir = path.join(dir, "import-demo");
+	fs.mkdirSync(path.join(pkgDir, "skills", "demo"), { recursive: true });
+	fs.writeFileSync(
+		path.join(pkgDir, "scene.json"),
+		JSON.stringify({ schemaVersion: 1, name: "demo", description: "demo", skills: ["./skills"] }),
+	);
+	fs.writeFileSync(path.join(pkgDir, "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: demo\n---\n# Demo\n");
+
+	const notes = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+	await handler(`import ${pkgDir} --project`, ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("已导入")), JSON.stringify(notes));
+	const p = JSON.parse(fs.readFileSync(path.join(dir, "proj", "scenes.json"), "utf8"));
+	assert.ok(p.scenes.demo);
+	assert.deepEqual(p.scenes.demo.skills, ["./scenes/demo/skills"]);
 });

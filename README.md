@@ -57,6 +57,12 @@ Then `/reload` and `/scene` is live.
 /scene status     # show project/global scenes + effective packages/skills
 /scene migrate    # convert a ≤0.6 legacy global scene into this project's scene
 /scene init       # scaffold scenes.json template + scene skill dirs
+/scene init --minimal   # common + one scene only
+/scene init --project   # write <cwd>/.pi/scenes.json (portable, committed)
+/scene presets    # list & merge missing presets without overwriting edits
+/scene export <name> --format json|dir|claude [--out <path>]
+/scene import <file|dir|url> [--as <name>] [--global]   # defaults to project layer
+/scene lock       # write scenes.lock (npm versions + git commits)
 /scene stats      # usage dashboard: sessions, tool calls, reflections
 /scene update-assets # sync preset templates/skills from the package (edits kept, rest updated)
 /scene doctor     # diagnose config & state (duplicates, missing packages, broken paths, plaintext MCP secrets)
@@ -134,6 +140,21 @@ Under the hood the two settings layers split cleanly:
 Anchors make re-switching instant: the git clone stays warm in `~/.pi/agent/git`, so switching scenes in another project never re-downloads 15MB. `/scene off` keeps anchors on purpose (they expose zero skills); `/scene <name> --global` replaces an anchor with a full whitelist entry for all-project activation. Layers are mutually exclusive — switching always reclaims both layers' previous managed entries first, then writes the new one.
 
 Upgrading from ≤0.6? The first session shows a one-time notice; `/scene migrate` converts the legacy global scene into this project's scene in one step.
+
+### Portable scenes (v0.17)
+
+Scenes can live in the repo, not just on your machine.
+
+- **Project overlay** — `<cwd>/.pi/scenes.json` is merged over `~/.pi/agent/scenes.json`. Project scalars win; `common` is additive; `packages`/`skills`/`prompts` in a project scene replace the global arrays; `mcpServers` merge per key; `extends` may point at a global scene. Relative skill and prompt paths resolve against `.pi`, so the file is portable across machines.
+- **Export** — `/scene export <name> --format json|dir|claude [--out <path>]`:
+  - `json` — one portable scene package;
+  - `dir` — `scene.json` + `skills/` + `prompts/` (self-contained);
+  - `claude` — `.claude-plugin/plugin.json` + `skills/` + `commands/` + `.mcp.json`.
+- **Import** — `/scene import <file|dir|url> [--as <name>] [--global]` detects a scene package, a scene set, or a Claude plugin. It defaults to the project layer, so imported scenes travel with the repo.
+- **Lockfile** — `/scene lock` writes `scenes.lock` with the resolved npm version and git commit for every package; `/scene doctor` reports drift. The lock is a record, not an enforcement pin.
+- **Presets** — `/scene presets` lists presets you are missing and merges them without touching your edits.
+- **Minimal init** — `/scene init --minimal` creates only `common` + `office`; `/scene init --project` writes `.pi/scenes.json`.
+- **Schema** — `scenes.schema.json` ships with the package, is copied next to the scene file, and is referenced by `"$schema"` for editor completion.
 
 ### Resource loading: shared vs copied (no symlinks, ever)
 
@@ -244,6 +265,7 @@ Guardrails: one hint per session max (both lines share the budget); silent while
 
 | Field | Description |
 |---|---|
+| `$schema` | editor schema reference (v0.17); scaffold copies `scenes.schema.json` next to the file |
 | `common.packages` / `common.skills` | common-layer resources, always loaded |
 | `scenes.<name>.packages` | accepts `"npm:<pkg>"`, `"git:github.com/u/r"`, local paths, and object form (resource filtering, same grammar as pi settings) |
 | `scenes.<name>.icon` | status-bar badge & picker prefix (emoji recommended; default `◆`) |
@@ -296,6 +318,15 @@ pi-scenes only curates and whitelists; the workflows below belong to their autho
 All upstream skills keep their own licenses and repositories; scene whitelists follow their upstreams automatically.
 
 ## Changelog
+
+### v0.17.0 (2026-12-08)
+
+- **Portable scenes** — scenes as code:
+  - **Project overlay** — `<cwd>/.pi/scenes.json` merges over the global file. Project scalars win, `common` is additive, project `packages`/`skills`/`prompts` replace, `mcpServers` merge per key, and relative skill/prompt paths resolve against `.pi`. Project writes stay in the project layer.
+  - **Export/import** — `/scene export <name> --format json|dir|claude` produces a scene package, a self-contained directory, or a Claude Plugin. `/scene import <file|dir|url>` detects scene packages, scene sets and Claude plugins; it defaults to the project layer. Export→import round-trips the scene definition.
+  - **Lockfile** — `/scene lock` writes `scenes.lock` with the resolved npm version and git commit per package; `/scene doctor` reports drift. The lock is a record, not an enforcement pin.
+  - **Presets** — `/scene presets` lists missing presets and merges them without overwriting user definitions. `/scene init --minimal` creates only `common` + `office`; `/scene init --project` writes the project file.
+  - **Schema** — `scenes.schema.json` ships with the package, is copied next to the scene file, and is referenced by `"$schema"` for editor completion.
 
 ### v0.16.0 (2026-12-08)
 
@@ -377,7 +408,7 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 71 cases: identity, transactional writes, doctor/diff, usage/evolution, conflict guards, command-layer smoke (no TUI needed)
+npm test          # node:test, 95 cases: overlay, export/import, lock, presets, identity, transactions, doctor/diff, usage/evolution, command-layer smoke
 npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
 npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
@@ -446,6 +477,12 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene status     # 查看项目/全局两级场景 + 生效 packages/skills
 /scene migrate    # 把 ≤0.6 遗留的全局场景转为当前项目场景
 /scene init       # 生成模板 scenes.json + 场景 skill 目录骨架
+/scene init --minimal   # 只建 common + office
+/scene init --project   # 写 <cwd>/.pi/scenes.json（可提交、可携带）
+/scene presets    # 列出并合入缺失预置（不覆盖已有）
+/scene export <名> --format json|dir|claude [--out <路径>]
+/scene import <文件|目录|URL> [--as <名>] [--global]   # 默认项目层
+/scene lock       # 写 scenes.lock（npm 版本 + git commit）
 /scene stats      # 用量仪表盘：会话数 / 工具调用 / 反思评分
 /scene update-assets # 同步包内预置模板/skill（未修改跟随新版，改过的保留）
 /scene doctor     # 体检配置与状态（双写法/缺失包/失效路径/明文密钥）
@@ -551,6 +588,21 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 
 从 ≤0.6 升级？首个会话会提示一次；`/scene migrate` 一步把遗留全局场景转为当前项目场景。
 
+### 可移植场景（v0.17）
+
+场景可以跟着仓库走，不再只属于某台机器。
+
+- **项目 overlay**——`<cwd>/.pi/scenes.json` 覆盖 `~/.pi/agent/scenes.json`：项目标量优先；`common` 加法合并；项目场景的 `packages`/`skills`/`prompts` 有则替换全局；`mcpServers` 按 key 合并；`extends` 可指向全局场景。相对 skill/prompt 路径按 `.pi` 解析，跨机器可移植。
+- **导出**——`/scene export <名> --format json|dir|claude [--out <路径>]`：
+  - `json`：单文件场景包；
+  - `dir`：`scene.json` + `skills/` + `prompts/`（自包含）；
+  - `claude`：`.claude-plugin/plugin.json` + `skills/` + `commands/` + `.mcp.json`。
+- **导入**——`/scene import <文件|目录|URL> [--as <名>] [--global]` 自动识别场景包、场景集、Claude Plugin；默认写项目层，导入的场景随仓库走。
+- **锁文件**——`/scene lock` 写 `scenes.lock`，记录每个包的 npm 版本与 git commit；`/scene doctor` 报告漂移。锁是记录，不是强制 pin。
+- **预置更新**——`/scene presets` 列出缺失预置并合入，绝不覆盖你的定义。
+- **minimal 初始化**——`/scene init --minimal` 只建 `common` + `office`；`/scene init --project` 写 `.pi/scenes.json`。
+- **Schema**——`scenes.schema.json` 随包提供，复制到场景文件旁，并通过 `"$schema"` 提供编辑器补全。
+
 ## 自进化（用量驱动）
 
 场景不是静态的。pi-scenes 观察你的实际使用并提议更新：
@@ -626,6 +678,7 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 
 | 字段 | 说明 |
 |---|---|
+| `$schema` | 编辑器 schema 引用（v0.17）；scaffold 会把 `scenes.schema.json` 复制到文件旁 |
 | `common.packages` / `common.skills` | 通用层资源，恒加载 |
 | `scenes.<name>.packages` | 支持 `"npm:<pkg>"`、`"git:github.com/u/r"`、本地路径字符串，及 object form（资源过滤，同 pi settings 规范） |
 | `scenes.<name>.icon` | 状态栏徽标与选择器前缀（建议 emoji；缺省 `◆`） |
@@ -678,6 +731,15 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 所有上游技能保留各自的许可与仓库；场景白名单自动跟随上游更新。
 
 ## 版本历史
+
+### v0.17.0（2026-12-08）
+
+- **可移植场景**——场景即代码：
+  - **项目 overlay**——`<cwd>/.pi/scenes.json` 覆盖全局文件：项目标量优先、`common` 加法合并、项目 `packages`/`skills`/`prompts` 有则替换、`mcpServers` 按 key 合并；相对 skill/prompt 路径按 `.pi` 解析。项目写入留在项目层。
+  - **导出/导入**——`/scene export <名> --format json|dir|claude` 产出单文件场景包、自包含目录或 Claude Plugin；`/scene import <文件|目录|URL>` 自动识别场景包、场景集与 Claude Plugin，默认写项目层。导出→导入往返保真。
+  - **锁文件**——`/scene lock` 写 `scenes.lock`，按包记录 npm 版本与 git commit；`/scene doctor` 报告漂移。锁是记录，不是强制 pin。
+  - **预置更新**——`/scene presets` 列出缺失预置并合入，绝不覆盖用户定义；`/scene init --minimal` 只建 `common` + `office`，`--project` 写项目文件。
+  - **Schema**——`scenes.schema.json` 随包提供、复制到场景文件旁，并通过 `"$schema"` 提供编辑器补全。
 
 ### v0.16.0（2026-12-08）
 
@@ -748,7 +810,7 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，71 用例：身份解析 + 事务写入 + doctor/diff + 用量/进化 + 异写法冲突防护 + command 层冒烟（无需 TUI）
+npm test          # node:test，95 用例：overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
 npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
 npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```

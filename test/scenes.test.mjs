@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { spawnSync } from "node:child_process";
 import { makeCore, computeProposals, applyProposals } from "../extensions/scenes.ts";
 
 function tmpBase() {
@@ -1233,4 +1234,362 @@ test("v0.16 T4：doctor 在激活场景继承环时不崩溃并报告", () => {
 	core.saveProjectState({ active: "a", managed: { packages: [], skills: [] }, version: 2 });
 	const findings = core.diagnose(core.loadScenes());
 	assert.ok(findings.some((f) => f.code === "invalid-extends"), JSON.stringify(findings));
+});
+
+// ── v0.17 T1：项目 overlay ─────────────────────────────────────────────
+test("v0.17 overlay：项目覆盖标量、数组替换、mcp 合并、全局字段保留", () => {
+	const { core } = tmpBase();
+	core.saveScenes({
+		common: { packages: [], skills: [] },
+		scenes: {
+			office: {
+				description: "global",
+				icon: "G",
+				packages: ["npm:g"],
+				skills: ["~/gs"],
+				prompts: ["~/gp"],
+				mcpServers: { a: { command: "a" } },
+			},
+			base: { description: "base", packages: ["npm:base"] },
+		},
+	});
+	fs.mkdirSync(path.dirname(core.paths.projectScenesFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectScenesFile,
+		JSON.stringify({
+			scenes: {
+				office: { description: "project", packages: ["npm:p"], mcpServers: { b: { command: "b" } } },
+				child: { extends: "base", description: "child" },
+			},
+		}),
+	);
+
+	const cfg = core.loadScenes();
+	assert.equal(cfg.scenes.office.description, "project", "项目标量覆盖");
+	assert.equal(cfg.scenes.office.icon, "G", "项目未设置的字段保留全局");
+	assert.deepEqual(cfg.scenes.office.packages, ["npm:p"], "packages 有则替换");
+	assert.deepEqual(cfg.scenes.office.skills, ["~/gs"], "skills 未设置则保留全局");
+	assert.deepEqual(cfg.scenes.office.prompts, ["~/gp"], "prompts 未设置则保留全局");
+	assert.deepEqual(Object.keys(cfg.scenes.office.mcpServers).sort(), ["a", "b"], "mcp 按 key 合并");
+	assert.equal(cfg.scenes.child.extends, "base", "项目场景可继承全局场景");
+});
+
+test("v0.17 overlay：common 加法合并（数组 union + 身份去重）", () => {
+	const { core } = tmpBase();
+	core.saveScenes({
+		common: { packages: ["npm:a"], skills: ["~/g1"], prompts: ["~/p1"] },
+		scenes: {},
+	});
+	fs.mkdirSync(path.dirname(core.paths.projectScenesFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectScenesFile,
+		JSON.stringify({ common: { packages: ["npm:b", "npm:a"], skills: ["~/g2"], prompts: ["~/p1"] } }),
+	);
+	const cfg = core.loadScenes();
+	assert.deepEqual(cfg.common.packages, ["npm:a", "npm:b"]);
+	assert.deepEqual(cfg.common.skills, ["~/g1", "~/g2"]);
+	assert.deepEqual(cfg.common.prompts, ["~/p1"]);
+});
+
+test("v0.17 overlay：项目场景相对路径解析到 <cwd>/.pi", () => {
+	const { core } = tmpBase();
+	fs.mkdirSync(path.dirname(core.paths.projectScenesFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectScenesFile,
+		JSON.stringify({
+			scenes: { office: { skills: ["./scenes/office/skills"], prompts: ["scenes/office/prompts"] } },
+		}),
+	);
+	const cfg = core.loadScenes();
+	assert.equal(cfg.scenes.office.skills[0], path.join(core.paths.projectDir, "scenes/office/skills"));
+	assert.equal(cfg.scenes.office.prompts[0], path.join(core.paths.projectDir, "scenes/office/prompts"));
+});
+
+test("v0.17 overlay：写回按场景所在层（project/both→项目，global→全局）", () => {
+	const { core } = tmpBase();
+	core.saveScenes({ scenes: { globalOnly: { description: "g" }, both: { description: "g" } } });
+	fs.mkdirSync(path.dirname(core.paths.projectScenesFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectScenesFile,
+		JSON.stringify({ scenes: { projectOnly: { description: "p" }, both: { description: "p" } } }),
+	);
+
+	core.persistScene("projectOnly", { description: "p2" });
+	core.persistScene("globalOnly", { description: "g2" });
+	core.persistScene("both", { description: "p3" });
+
+	const p = JSON.parse(fs.readFileSync(core.paths.projectScenesFile, "utf8"));
+	const g = JSON.parse(fs.readFileSync(core.paths.scenesFile, "utf8"));
+	assert.equal(p.scenes.projectOnly.description, "p2");
+	assert.equal(g.scenes.globalOnly.description, "g2");
+	assert.equal(p.scenes.both.description, "p3", "both 写项目层");
+	assert.equal(g.scenes.both.description, "g", "both 不改全局");
+});
+
+test("v0.17 overlay：项目场景目录映射为 settings 相对路径，并写回 ./scenes/...", () => {
+	const { core } = tmpBase();
+	const skillDir = path.join(core.paths.projectScenesRoot, "office", "skills");
+	fs.mkdirSync(skillDir, { recursive: true });
+	fs.mkdirSync(path.dirname(core.paths.projectScenesFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectScenesFile,
+		JSON.stringify({ scenes: { office: { skills: ["./scenes/office/skills"] } } }),
+	);
+
+	const target = core.computeTarget("office", core.loadScenes());
+	core.applyToSettings(target, "office", undefined, "project");
+	const settings = JSON.parse(fs.readFileSync(core.paths.projectSettingsFile, "utf8"));
+	assert.ok(settings.skills.includes("scenes/office/skills"), JSON.stringify(settings.skills));
+
+	core.persistScene("office", { skills: [skillDir] });
+	const p = JSON.parse(fs.readFileSync(core.paths.projectScenesFile, "utf8"));
+	assert.deepEqual(p.scenes.office.skills, ["./scenes/office/skills"], "写回项目层用相对路径");
+});
+
+// ── v0.17 T2：export / import ──────────────────────────────────────────
+function officeFixture(core) {
+	const skillDir = path.join(core.paths.scenesRoot, "office", "skills");
+	fs.mkdirSync(path.join(skillDir, "demo"), { recursive: true });
+	fs.writeFileSync(path.join(skillDir, "demo", "SKILL.md"), "---\nname: demo\ndescription: demo\n---\n# Demo\n");
+	const promptDir = path.join(core.paths.scenesRoot, "office", "prompts");
+	fs.mkdirSync(promptDir, { recursive: true });
+	fs.writeFileSync(path.join(promptDir, "hello.md"), "# Hello\n");
+	core.saveScenes({
+		scenes: {
+			office: {
+				description: "office",
+				icon: "O",
+				packages: ["npm:pi-docparser"],
+				skills: [skillDir],
+				prompts: [promptDir],
+				mcpServers: { db: { command: "db" } },
+				keywords: ["doc"],
+			},
+		},
+	});
+	return { skillDir, promptDir };
+}
+
+test("v0.17 export json：场景包字段完整", () => {
+	const { core } = tmpBase();
+	officeFixture(core);
+	const out = path.join(core.paths.baseDir, "office.scene.json");
+	const r = core.exportScene("office", "json", out);
+	assert.equal(r.files, 1);
+	const pkg = JSON.parse(fs.readFileSync(out, "utf8"));
+	assert.equal(pkg.schemaVersion, 1);
+	assert.equal(pkg.name, "office");
+	assert.deepEqual(pkg.packages, ["npm:pi-docparser"]);
+	assert.deepEqual(pkg.mcpServers, { db: { command: "db" } });
+	assert.deepEqual(pkg.keywords, ["doc"]);
+});
+
+test("v0.17 export dir：自包含 skills/prompts + 路径重写", () => {
+	const { core } = tmpBase();
+	officeFixture(core);
+	const out = path.join(core.paths.baseDir, "office.scene");
+	core.exportScene("office", "dir", out);
+	assert.ok(fs.existsSync(path.join(out, "scene.json")));
+	assert.ok(fs.existsSync(path.join(out, "skills", "demo", "SKILL.md")));
+	assert.ok(fs.existsSync(path.join(out, "prompts", "hello.md")));
+	const pkg = JSON.parse(fs.readFileSync(path.join(out, "scene.json"), "utf8"));
+	assert.deepEqual(pkg.skills, ["./skills"]);
+	assert.deepEqual(pkg.prompts, ["./prompts"]);
+});
+
+test("v0.17 export claude：plugin.json + skills + commands + .mcp.json", () => {
+	const { core } = tmpBase();
+	officeFixture(core);
+	const out = path.join(core.paths.baseDir, "office.claude");
+	core.exportScene("office", "claude", out);
+	assert.ok(fs.existsSync(path.join(out, ".claude-plugin", "plugin.json")));
+	assert.ok(fs.existsSync(path.join(out, "skills", "demo", "SKILL.md")));
+	assert.ok(fs.existsSync(path.join(out, "commands", "hello.md")));
+	assert.ok(fs.existsSync(path.join(out, ".mcp.json")));
+	const plugin = JSON.parse(fs.readFileSync(path.join(out, ".claude-plugin", "plugin.json"), "utf8"));
+	assert.equal(plugin.name, "office");
+});
+
+test("v0.17 import dir：默认项目层 + 相对路径 + 往返等价", async () => {
+	const { core } = tmpBase();
+	officeFixture(core);
+	const out = path.join(core.paths.baseDir, "office.scene");
+	core.exportScene("office", "dir", out);
+
+	const r = await core.importScene(out, { scope: "project" });
+	assert.equal(r.sceneName, "office");
+	assert.equal(r.scope, "project");
+	const proj = JSON.parse(fs.readFileSync(core.paths.projectScenesFile, "utf8"));
+	assert.deepEqual(proj.scenes.office.skills, ["./scenes/office/skills"]);
+	assert.deepEqual(proj.scenes.office.prompts, ["./scenes/office/prompts"]);
+	assert.ok(fs.existsSync(path.join(core.paths.projectScenesRoot, "office", "skills", "demo", "SKILL.md")));
+
+	const rt = core.sceneToPackage("office", core.loadScenes());
+	assert.deepEqual(rt.packages, ["npm:pi-docparser"]);
+	assert.deepEqual(rt.mcpServers, { db: { command: "db" } });
+	assert.deepEqual(rt.keywords, ["doc"]);
+});
+
+test("v0.17 import json：--global 写全局层", async () => {
+	const { core } = tmpBase();
+	officeFixture(core);
+	const out = path.join(core.paths.baseDir, "office.scene.json");
+	core.exportScene("office", "json", out);
+	const r = await core.importScene(out, { scope: "global", name: "office-global" });
+	assert.equal(r.scope, "global");
+	const g = JSON.parse(fs.readFileSync(core.paths.scenesFile, "utf8"));
+	assert.ok(g.scenes["office-global"]);
+});
+
+test("v0.17 import url：HTTPS/data URL 解析场景包", async () => {
+	const { core } = tmpBase();
+	const pkg = { schemaVersion: 1, name: "url-scene", packages: ["npm:x"] };
+	const url = `data:application/json,${encodeURIComponent(JSON.stringify(pkg))}`;
+	const r = await core.importScene(url, { scope: "project" });
+	assert.equal(r.sceneName, "url-scene");
+	const p = JSON.parse(fs.readFileSync(core.paths.projectScenesFile, "utf8"));
+	assert.ok(p.scenes["url-scene"]);
+});
+
+test("v0.17 import scene-set：一次导入多个场景", async () => {
+	const { core } = tmpBase();
+	const setFile = path.join(core.paths.baseDir, "set.json");
+	fs.writeFileSync(setFile, JSON.stringify({ scenes: { a: { description: "a" }, b: { description: "b" } } }));
+	const r = await core.importScene(setFile, { scope: "project" });
+	assert.deepEqual(r.scenes.sort(), ["a", "b"]);
+	const p = JSON.parse(fs.readFileSync(core.paths.projectScenesFile, "utf8"));
+	assert.ok(p.scenes.a && p.scenes.b);
+});
+
+// ── v0.17 T3：锁文件 ───────────────────────────────────────────────────
+test("v0.17 lock：记录 npm 版本与 git commit", () => {
+	const { core } = tmpBase();
+	const pkgDir = path.join(core.paths.npmDir, "node_modules", "pi-x");
+	fs.mkdirSync(pkgDir, { recursive: true });
+	fs.writeFileSync(path.join(pkgDir, "package.json"), JSON.stringify({ version: "1.2.3" }));
+
+	const gitDir = path.join(core.paths.gitRoot, "github.com", "u", "r");
+	fs.mkdirSync(gitDir, { recursive: true });
+	spawnSync("git", ["init"], { cwd: gitDir });
+	spawnSync("git", ["-C", gitDir, "config", "user.email", "t@example.com"]);
+	spawnSync("git", ["-C", gitDir, "config", "user.name", "t"]);
+	fs.writeFileSync(path.join(gitDir, "x.txt"), "x");
+	spawnSync("git", ["-C", gitDir, "add", "."]);
+	const commit = spawnSync("git", ["-C", gitDir, "commit", "-m", "init"], { encoding: "utf8" });
+	if (commit.status !== 0) return; // 环境无 git 身份：跳过 commit 断言
+	const sha = spawnSync("git", ["-C", gitDir, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+
+	core.saveScenes({ scenes: { s: { packages: ["npm:pi-x", "git:github.com/u/r"] } } });
+	const lock = core.buildLock(core.loadScenes());
+	assert.equal(lock.lockVersion, 1);
+	assert.equal(lock.packages["npm:pi-x"].version, "1.2.3");
+	assert.equal(lock.packages["git:github.com/u/r"].commit, sha);
+});
+
+test("v0.17 lock：漂移检测 + 缺锁不报错", () => {
+	const { core } = tmpBase();
+	const pkgDir = path.join(core.paths.npmDir, "node_modules", "pi-x");
+	fs.mkdirSync(pkgDir, { recursive: true });
+	fs.writeFileSync(path.join(pkgDir, "package.json"), JSON.stringify({ version: "1.2.3" }));
+	core.saveScenes({ scenes: { s: { packages: ["npm:pi-x"] } } });
+
+	assert.deepEqual(core.lockDrift(core.loadScenes(), null), [], "无锁文件不报错");
+	const lock = { lockVersion: 1, generatedAt: "x", packages: { "npm:pi-x": { kind: "npm", name: "pi-x", version: "1.0.0" } } };
+	const drifts = core.lockDrift(core.loadScenes(), lock);
+	assert.equal(drifts.length, 1);
+	assert.equal(drifts[0].expected, "1.0.0");
+	assert.equal(drifts[0].actual, "1.2.3");
+});
+
+test("v0.17 lock：项目 overlay 存在时写项目锁", () => {
+	const { core } = tmpBase();
+	core.saveScenes({ scenes: { s: { packages: [] } } });
+	fs.mkdirSync(path.dirname(core.paths.projectScenesFile), { recursive: true });
+	fs.writeFileSync(core.paths.projectScenesFile, JSON.stringify({ scenes: {} }));
+	const r = core.writeLock(core.loadScenes());
+	assert.equal(r.path, core.paths.projectLockFile);
+	assert.ok(fs.existsSync(core.paths.projectLockFile));
+});
+
+// ── v0.17 T4：minimal init / presets / schema ──────────────────────────
+test("v0.17 init --minimal：只建 common + office + schema", () => {
+	const { core } = tmpBase();
+	const created = core.scaffold({ minimal: true });
+	const cfg = core.loadScenes();
+	assert.deepEqual(Object.keys(cfg.scenes), ["office"]);
+	assert.equal(cfg.$schema, "./scenes.schema.json");
+	assert.ok(fs.existsSync(core.paths.schemaFile), "schema 应复制到全局目录");
+	assert.ok(created.some((p) => p.endsWith("scenes.json")));
+	assert.ok(!fs.existsSync(path.join(core.paths.scenesRoot, "pm")), "minimal 不建其他场景目录");
+});
+
+test("v0.17 init --project：写项目层 + 相对路径 + 项目 schema", () => {
+	const { core } = tmpBase();
+	core.scaffold({ project: true });
+	assert.ok(fs.existsSync(core.paths.projectScenesFile));
+	const raw = JSON.parse(fs.readFileSync(core.paths.projectScenesFile, "utf8"));
+	assert.equal(raw.$schema, "./scenes.schema.json");
+	assert.deepEqual(raw.scenes.office.skills, ["./scenes/office/skills"]);
+	assert.deepEqual(raw.scenes.office.prompts, ["./scenes/office/prompts"]);
+	assert.ok(fs.existsSync(core.paths.projectSchemaFile));
+	assert.ok(fs.existsSync(path.join(core.paths.projectScenesRoot, "office", "skills")));
+	assert.ok(core.loadScenes().scenes.office, "项目模板可被 loadScenes 读到");
+});
+
+test("v0.17 presets：只补缺失，不覆盖用户定义", () => {
+	const { core } = tmpBase();
+	core.saveScenes({ scenes: { office: { description: "mine", packages: [] } } });
+	const missing = core.missingPresets(core.loadScenes());
+	assert.ok(missing.includes("pm"));
+	assert.ok(!missing.includes("office"));
+	const { cfg, added } = core.mergePresets(core.loadRawGlobal(), missing);
+	assert.ok(added.includes("pm"));
+	assert.equal(cfg.scenes.office.description, "mine", "已有场景不被覆盖");
+	assert.ok(cfg.scenes.pm, "缺失预置被补入");
+});
+
+test("v0.17 schema：随包提供且可解析", () => {
+	const schemaPath = path.join(process.cwd(), "assets", "scenes.schema.json");
+	assert.ok(fs.existsSync(schemaPath));
+	const schema = JSON.parse(fs.readFileSync(schemaPath, "utf8"));
+	assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
+	assert.ok(schema.$defs.scene);
+});
+
+// ── v0.17 review fixes ─────────────────────────────────────────────────
+test("v0.17 overlay：项目 common 的相对路径也解析", () => {
+	const { core } = tmpBase();
+	fs.mkdirSync(path.dirname(core.paths.projectScenesFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectScenesFile,
+		JSON.stringify({ common: { skills: ["./scenes/shared/skills"] } }),
+	);
+	const cfg = core.loadScenes();
+	assert.equal(cfg.common.skills[0], path.join(core.paths.projectDir, "scenes/shared/skills"));
+});
+
+test("v0.17 export json：项目场景输出 ./scenes 相对路径并提示 ~ 路径", () => {
+	const { core } = tmpBase();
+	const skillDir = path.join(core.paths.projectScenesRoot, "office", "skills");
+	fs.mkdirSync(skillDir, { recursive: true });
+	fs.mkdirSync(path.dirname(core.paths.projectScenesFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectScenesFile,
+		JSON.stringify({ scenes: { office: { skills: ["./scenes/office/skills"], prompts: ["~/shared/prompts"] } } }),
+	);
+	const out = path.join(core.paths.baseDir, "office.json");
+	const r = core.exportScene("office", "json", out);
+	const pkg = JSON.parse(fs.readFileSync(out, "utf8"));
+	assert.deepEqual(pkg.skills, ["./scenes/office/skills"]);
+	assert.ok(r.warnings.some((w) => w.includes("~/shared/prompts")), JSON.stringify(r.warnings));
+});
+
+test("v0.17 import：--as 支持中文名", async () => {
+	const { core } = tmpBase();
+	const pkg = { schemaVersion: 1, name: "x", packages: [] };
+	const url = `data:application/json,${encodeURIComponent(JSON.stringify(pkg))}`;
+	const r = await core.importScene(url, { scope: "project", name: "中文场景" });
+	assert.equal(r.sceneName, "中文场景");
+	const p = JSON.parse(fs.readFileSync(core.paths.projectScenesFile, "utf8"));
+	assert.ok(p.scenes["中文场景"]);
 });
