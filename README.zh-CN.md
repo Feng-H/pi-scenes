@@ -76,35 +76,45 @@ pi install git:github.com/Feng-H/pi-scenes
 ## 快速开始
 
 ```
-/scene            # 弹出选择器：● 当前项目场景，◐ 当前全局场景，○ 可切
-/scene <Tab>      # Tab 补全：列出全部场景（icon + 描述）与子命令
-/scene c<Tab>     # 补齐为 /scene code-matt-pocock —— 无需记忆任何场景名
-/scene code-matt-pocock     # 切到 code-matt-pocock 场景（项目级：只写入 <cwd>/.pi）
-/scene code-matt-pocock --global  # 切为全局场景（所有目录生效，≤0.6 语义）
-/scene office     # 切到办公场景
-/scene off        # 仅保留通用层（摘两层；资产锚点保留）
-/scene status     # 查看项目/全局两级场景 + 生效 packages/skills
-/scene migrate    # 把 ≤0.6 遗留的全局场景转为当前项目场景
-/scene init       # 生成模板 scenes.json + 场景 skill 目录骨架
-/scene init --minimal   # 只建 common + office
-/scene init --project   # 写 <cwd>/.pi/scenes.json（可提交、可携带）
-/scene presets    # 列出并合入缺失预置（不覆盖已有）
-/scene export <名> --format json|dir|claude [--out <路径>]
-/scene import <文件|目录|URL> [--as <名>] [--global]   # 默认项目层
-/scene search [关键词]  # 社区预置（github.com/Feng-H/pi-scenes-presets）
-/scene add owner/repo  # 从仓库直接安装场景
-/scene lock       # 写 scenes.lock（npm 版本 + git commit）
-/scene measure [名]  # 预算对比（默认对比仅通用层）
-/scene history    # 最近切换历史
-/scene undo       # 撤销上一次切换
-/scene stats      # 用量仪表盘：会话/工具调用/反思（TUI 面板）
-/scene update-assets # 同步包内预置模板/skill（未修改跟随新版，改过的保留）
-/scene doctor     # 体检配置与状态（双写法/缺失包/失效路径/明文密钥）
-/scene diff <名>  # 切换预览：增删资源与共享扩展
-/scene evolve     # 生成并应用进化提案（逐条确认）
-/scene evolve auto # 开关：会话结束自动应用（opt-in）
-/scene suggest    # 场景意图提示开关（无场景激活时非阻塞建议切换）
+/scene                 # 选择器：● 当前项目场景，◐ 全局场景，○ 未激活
+/scene <Tab>           # 场景 + 下面的一级短列表（分组可继续补全）
+/scene code-matt-pocock        # 切换（项目级；--global 全项目）
+/scene off             # 仅通用层
+/scene status          # 当前场景、生效资源、预算
+/scene undo            # 回到上一个场景
+
+/scene info …          # doctor · diff <名> · measure [名] · stats · history
+/scene config …        # init · presets · migrate · suggest · evolve · update-assets · lock
+/scene registry …      # search [关键词] · add owner/repo
+/scene share …         # export <名> · import <文件|目录|URL>
 ```
+
+分组明细：
+
+```text
+/scene info doctor          # 体检：双写法/缺失包/失效路径/明文密钥
+/scene info diff <名>       # 切换预览：会增删什么
+/scene info measure [名]    # 预算对比（默认对比仅通用层）
+/scene info stats           # 用量仪表盘（TUI 面板）
+/scene info history         # 最近切换
+
+/scene config init --minimal  # 只建 common + office
+/scene config init --project  # 写 <cwd>/.pi/scenes.json（可提交）
+/scene config presets         # 合入缺失预置（不覆盖已有）
+/scene config migrate         # 迁移 ≤0.6 遗留全局场景
+/scene config suggest on|off  # 场景意图提示开关
+/scene config evolve [auto]   # 用量驱动的吸收/淘汰提案
+/scene config update-assets   # 同步预置模板/skill（改过的保留）
+/scene config lock            # 写 scenes.lock（npm 版本 + git commit）
+
+/scene registry search [关键词]  # 搜索社区预置（Feng-H/pi-scenes-presets）
+/scene registry add owner/repo   # 从仓库直接安装场景
+
+/scene share export <名> --format json|dir|claude [--out <路径>]
+/scene share import <文件|目录|URL> [--as <名>] [--global]
+```
+
+> **向后兼容**：旧的平铺命令（如 `/scene doctor`、`/scene export …`）仍作为隐藏别名可用，Tab 补全会把它们引导到新位置（`doc<Tab>` → `info doctor`）；场景名永远优先于组名。`/scene help` 打印这份总览。
 
 首次运行 `/scene` 会询问是否生成模板，生成后编辑场景定义。模板内置 **九个预设场景 + 通用层**（包均在 npm 核验存在，2026-09；v0.15 起编码拆为双场景 `code-matt-pocock` / `code-poteto`）：
 

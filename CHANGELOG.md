@@ -5,6 +5,17 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.19.2 (2026-12-08)
+
+- **Grouped `/scene` commands** — the 20 flat subcommands are organized into four namespaces so the first completion list stays short:
+  - Level 1 keeps the hot path: `<scene>`, `off`, `status`, `undo`, `help`.
+  - `info` → doctor · diff · measure · stats · history
+  - `config` → init · presets · migrate · suggest · evolve · update-assets · lock
+  - `registry` → search · add
+  - `share` → export · import
+  - Tab completion: groups complete inline (`info <Tab>` lists only that group; `doc<Tab>` completes to `info doctor`); old flat names keep working as hidden aliases; scene names win over group names.
+  - `/scene help` prints the grouped overview.
+
 ### v0.19.1 (2026-12-08)
 
 - **Ecosystem**:

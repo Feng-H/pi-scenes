@@ -195,55 +195,67 @@ test("徽标 icon 定制：scenes.json 配 icon → '💻 coding'，未配 → �
 	assert.equal(statuses.get("pi-scene"), "◆ plain", "未配 icon 的场景应回退 '◆ plain'");
 });
 
-test("参数 Tab 补全：场景名+子命令全量列出、前缀过滤、多词子命令", async () => {
+test("参数 Tab 补全：分组版（一级短列表、组内补全、旧名→新位置）", async () => {
 	fs.writeFileSync(
 		path.join(dir, "scenes.json"),
 		JSON.stringify({
 			common: { packages: ["npm:pi-scenes"], skills: [] },
 			scenes: {
-				coding: { description: "写代码", icon: "💻", packages: ["npm:pi-scenes"], skills: [] },
-				research: { description: "调研", packages: ["npm:pi-scenes"], skills: [] },
+				coding: { description: "写代码", packages: [], skills: [] },
+				office: { description: "办公", packages: [], skills: [] },
 			},
 		}),
 	);
-	const commands = {};
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: ["npm:pi-scenes"], skills: [] }));
+
+	let handler = null;
 	scenesExtension({
-		registerCommand: (name, def) => {
-			commands[name] = def;
+		registerCommand: (_n, def) => {
+			handler = def;
 		},
 		registerTool: () => {},
 		on: () => {},
 	});
-	assert.deepEqual(Object.keys(commands).sort(), ["scene"], "只注册 /scene（v0.5.0 起移除 /scenes 复数别名）");
-	const gc = commands.scene.getArgumentCompletions;
-	assert.equal(typeof gc, "function", "命令应携带 getArgumentCompletions");
 
-	// 空前缀：场景在前（label 带 icon、description 带描述），子命令在后
-	const all = gc("");
-	const coding = all.find((i) => i.value === "coding");
-	assert.ok(coding && coding.label.includes("💻") && String(coding.description).includes("写代码"));
-	for (const sub of ["off", "status", "migrate", "init", "stats", "update-assets", "evolve", "evolve auto", "suggest"]) {
-		assert.ok(all.some((i) => i.value === sub), `空前缀应包含子命令 ${sub}`);
+	// 一级：场景 + off/status/undo/help + 4 个分组（不含旧平铺名的一级形式）
+	const all = handler.getArgumentCompletions("");
+	const allVals = all.map((i) => i.value);
+	assert.ok(allVals.includes("coding") && allVals.includes("office"), JSON.stringify(allVals));
+	for (const v of ["off", "status", "undo", "help", "info", "config", "registry", "share"]) {
+		assert.ok(allVals.includes(v), `缺 ${v}: ${JSON.stringify(allVals)}`);
 	}
-	// 场景排在子命令前（先场景后子命令的固定顺序）
-	assert.ok(all.findIndex((i) => i.value === "coding") < all.findIndex((i) => i.value === "off"));
+	assert.ok(!allVals.includes("doctor"), "一级不应出现旧平铺名 doctor");
 
-	// 前缀过滤：/scene c<Tab> → coding（大小写不敏感）
-	assert.deepEqual(gc("c").map((i) => i.value), ["coding"]);
-	assert.deepEqual(gc("C").map((i) => i.value), ["coding"]);
-	// 多词子命令：/scene evolve a<Tab> → evolve auto
-	assert.deepEqual(gc("evolve a").map((i) => i.value), ["evolve auto"]);
-	// 无匹配 → null
-	assert.equal(gc("zzz"), null);
-	// 提示行动态拼入场景名 + Tab 引导
-	assert.ok(String(commands.scene.description).includes("coding") && String(commands.scene.description).includes("research"));
-	assert.ok(String(commands.scene.description).includes("Tab"));
-
-	// scenes.json 缺失：不抛异常，仍补全子命令
-	fs.rmSync(path.join(dir, "scenes.json"));
-	const onlySubs = gc("");
-	assert.ok(onlySubs.length > 0 && onlySubs.every((i) => ["off", "status", "import", "export", "search", "add", "migrate", "init", "presets", "stats", "update-assets", "doctor", "diff", "lock", "measure", "history", "undo", "evolve", "evolve auto", "suggest"].includes(i.value)));
-	assert.deepEqual(gc("ini").map((i) => i.value), ["init"]);
+	// 组内：info + 空子前缀 → 该组子命令
+	const info = handler.getArgumentCompletions("info");
+	assert.deepEqual(
+		info.map((i) => i.value).sort(),
+		["info diff", "info doctor", "info history", "info measure", "info stats"].sort(),
+	);
+	// 组内前缀过滤
+	const infoD = handler.getArgumentCompletions("info d");
+	assert.deepEqual(infoD.map((i) => i.value).sort(), ["info diff", "info doctor"]);
+	// 旧平铺名补全 → 新位置
+	const legacy = handler.getArgumentCompletions("doctor");
+	assert.ok(legacy.some((i) => i.value === "info doctor"), JSON.stringify(legacy));
+	// 场景名前缀仍然补全
+	const sc = handler.getArgumentCompletions("cod");
+	assert.ok(sc.some((i) => i.value === "coding"), JSON.stringify(sc));
+	// 分组名前缀
+	const cfgPrefix = handler.getArgumentCompletions("conf");
+	assert.ok(cfgPrefix.some((i) => i.value === "config"), JSON.stringify(cfgPrefix));
+	// help 路由：分组总览
+	const notes = [];
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+	await handler.handler("help", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("/scene info")), JSON.stringify(notes));
+	// 分组路由：info doctor 与直接 doctor 等价
+	notes.length = 0;
+	await handler.handler("info doctor", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("Scene doctor")), JSON.stringify(notes));
 });
 
 test("/scene doctor 与 /scene diff 可调用并渲染", async () => {
@@ -540,4 +552,35 @@ test("/scene stats 在 TUI 模式调用 custom 面板", async () => {
 	};
 	await handler("stats", ctx);
 	assert.ok(rendered.some((l) => String(l).includes("pi-scenes stats")), JSON.stringify(rendered));
+});
+
+test("/scene 分组：场景名优先于组名（info 既是场景也是组名时切换场景）", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({
+			common: { packages: [], skills: [] },
+			scenes: { info: { description: "not the group", packages: [], skills: [] } },
+		}),
+	);
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+	fs.mkdirSync(path.join(dir, "proj"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "proj", "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+	fs.rmSync(path.join(dir, "proj", "scenes-state.json"), { recursive: true, force: true });
+
+	const notes = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => notes.push(["RELOADED", "x"]),
+	};
+	await handler("info", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("Switched to")), JSON.stringify(notes));
+	assert.ok(notes.some(([m]) => m === "RELOADED"), "场景名优先：应触发切换而非列组");
 });
