@@ -30,7 +30,7 @@ docs/                    roadmap, agent config, preset guide
 
 ## Rules
 
-- **Scenes are package changes.** A scene change updates `extensions/scenes.ts`, tests, the bilingual README, and `docs/PRODUCT-ROADMAP.md` together, and bumps the version in the same change.
+- **Scenes are package changes.** A scene change updates `extensions/scenes.ts`, tests, `README.md` (EN) + `README.zh-CN.md` (ZH), `CHANGELOG.md`, and `ROADMAP.md` together, and bumps the version in the same change.
 - **Stay on 0.x.** Do not jump to 1.0. Milestones use 0.19, 0.20, and so on.
 - **Tests are the runtime authority.** `node --test test/*.test.mjs` must pass before a PR is ready.
 - **Never amend a pushed commit.** Add a new commit instead.

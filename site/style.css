@@ -115,3 +115,34 @@ footer {
   color: var(--dim);
   font-size: 0.9rem;
 }
+
+/* nav (v0.19 docs refresh) */
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: rgba(13, 17, 23, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.nav-inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 1.5rem;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.brand { font-weight: 700; color: var(--fg); font-size: 1.05rem; }
+.links { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; }
+.links a { color: var(--dim); font-size: 0.92rem; }
+.links a:hover { color: var(--fg); text-decoration: none; }
+.links a.nav-cta {
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 6px;
+  padding: 0.15em 0.7em;
+}
+.banner { display: block; width: 100%; max-width: 1000px; margin: 0 auto 2rem; border: 1px solid var(--border); border-radius: 12px; }

@@ -1,7 +1,7 @@
-# pi-scenes 产品化路线图
+# pi-scenes 产品策略（内部）
 
-> 目标：把 pi-scenes 从「作者自用的场景切换器」升级为「可推广、可协作、可长期信赖的 pi 资源管理层」。
-> 本文是产品决策文档，不是 changelog；每个版本给出可验收的交付物。
+> 本文是内部产品策略文档：定位、目标用户、指标、GTM 与风险。
+> **公开路线图在根目录 [ROADMAP.md](../../ROADMAP.md)**；变更历史在 [CHANGELOG.md](../../CHANGELOG.md)。
 
 ---
 
@@ -75,77 +75,9 @@
 
 ## 5. 路线图
 
-### v0.16 — Trustworthy（正确性与可信度）✅ 已完成
+**对外路线图已迁移至根目录 [ROADMAP.md](../../ROADMAP.md)**（含已交付里程碑与候选方向）。
 
-**主题：先让现有承诺 100% 成立。**
-
-- [x] **身份解析修复**
-  - git 包身份从 `basename` 改为 `host/owner/repo`（修 `anthropics/skills` vs `mattpocock/skills` 碰撞）。
-  - scoped npm 正确解析 `@scope/name@version`（版本不参与「是否同包」探测）。
-  - 补回归测试：跨仓库同名、scoped + pin、本地路径 + npm 混写。
-- [x] **事务性写入**：两层 settings + 两层 state 先写临时文件，任一失败整体回滚；失败 `notify` + 写 `~/.pi/agent/scenes-errors.log`。
-- [x] **跨层重复检测**：`doctor` 覆盖 user × project 两层，防止双加载启动冲突。
-- [x] **`/scene off` 保留 `lastScene`**（与文档一致，历史线提示仍可用）。
-- [x] **`/scene doctor`**：重复条目、失效路径、缺失包、无效继承、孤儿 state、MCP 明文密钥。
-- [x] **`/scene diff <name>`**：切换前展示 `+/-` 包、skill、prompt、MCP（token 估算留到 v0.18）。
-- [x] **反思不阻塞退出**：`evolve.reflection` 默认关；开启后 fire-and-forget。
-- [x] **运行时归因**：用 pi 工具注册表 source 路径归因，修复 pi-lens 归因为 0 的问题；静态扫描仅兜底。
-- [x] **CI**：GitHub Actions 跑 `node --test` + preset 健康检查（离线结构校验 + `--online` 包存在/glob 命中/导入解析）。
-
-**验收**：新增 18 个测试（总计 71）；`/scene doctor` 在真实环境零告警；切换失败可回滚且可见。
-
----
-
-### v0.17 — Portable（场景即代码）★ 产品分水岭 ✅ 已完成
-
-**主题：让场景能随项目走、能分享、能复现。**
-
-- [x] **项目级 overlay**：`<cwd>/.pi/scenes.json` 与全局合并（项目优先，相对路径按 `.pi` 解析）。
-- [x] **`/scene export <name> [--format json|dir|claude]`**：单文件 / 自包含目录 / Claude Plugin。
-- [x] **`/scene import <file|dir|url>`**：自动识别场景包、场景集、Claude Plugin；默认项目层。
-- [x] **`scenes.lock`**：记录解析后的 git commit + npm 版本；`/scene lock` + doctor 漂移检测。
-- [x] **预置更新通道**：`/scene presets` 列出缺失预置并安全合入。
-- [x] **`/scene init --minimal`**：只生成 common + office；`--project` 写项目层。
-- [x] **场景 schema**：`scenes.schema.json` 随包提供、复制到场景文件旁、`$schema` 引用。
-
-**验收**：两个不同仓库各自带 `.pi/scenes.json`，互不干扰；`export → import` 往返等价；lock 后上游漂移可检测。
-
----
-
-### v0.18 — Visible（让价值可感知）✅ 已完成
-
-**主题：把「省上下文」变成用户看得见的数字。**
-
-- [x] **上下文预算**：`/scene status` 显示 skills / prompts / tools 的估算 token、包版本与磁盘体积、是否共享/需下载。
-- [x] **切换回执**：`估算 tokens：5.1k → 3.4k（-1.7k）· tools -4`。
-- [x] **`/scene stats` 升级为 TUI 面板**：场景会话、资源调用 Top、反思命中率、冷却状态、最近切换；非 TUI 降级文本。
-- [x] **切换历史 + 一键回滚**：`/scene history`、`/scene undo`（每层保留最近 20 条）。
-- [x] **`/scene measure`**：当前场景 vs 目标场景/仅通用层的 token 估算对比。
-
-**验收**：用户能在 5 秒内回答「这个场景值不值得开」。
-
----
-
-### v0.19 — Team-ready（可推广）— 拆两档
-
-#### v0.19.0 ✅ 已完成
-
-- [x] **英文优先运行时**：所有 notify/confirm 英文；`PI_SCENES_LANG=zh` 切中文（含预置描述）。
-- [x] **安全**：MCP `${ENV}` 占位 + doctor 未解析告警；导入明文密钥警告；`init --project` 提示 `.gitignore`。
-- [x] **贡献体系**：CONTRIBUTING、bug/功能/预置 issue 模板、PR 模板、preset 提交规范（docs/PRESET-GUIDE.md）。
-- [x] **文档站**：静态 `site/` 部署到 GitHub Pages（Quickstart、命令、可移植场景、预算）。
-- [x] **npm 元数据**：keywords（v0.16 已补）+ `engines`、`funding`、`homepage`。
-
-#### v0.19.1 — 生态 / 实验 ✅ 已完成
-
-- [x] **场景市场（轻量）**：`/scene search` / `/scene add <github-repo>`（纯 HTTPS，无中心化服务）。
-- [x] **团队预设仓库**：[`Feng-H/pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets)（`index.json` + 双语 README）；两仓库均设 GitHub topics。
-- [x] **可选 per-project 扩展隔离**（experimental）：场景 `install: "project"` → 装进 `<cwd>/.pi/node_modules`；status 标 `[project]`、doctor 报缺失；默认仍全局共享。
-- [x] **Hero 演示套件**：`docs/demo/demo.sh` + `RECORDING.md`（vhs/asciinema 步骤）+ SVG 横幅；最终 GIF 需真机录制（记录在 RECORDING.md）。
-
-**验收**：新用户从 `npm i` 到切换第一个场景 < 60s；团队可复现同一套场景；英文用户零障碍。
-
----
+本文保留产品策略部分：定位、目标用户、指标、GTM 与风险。版本规划以 ROADMAP.md 为准。
 
 ## 6. 关键架构决策
 
@@ -252,11 +184,4 @@
 
 ## 10. 版本节奏建议
 
-| 版本 | 周期 | 核心 |
-|---|---|---|
-| v0.16 | 1–2 周 | 正确性 / 可信度 |
-| v0.17 | 3–4 周 | 可移植（分水岭） |
-| v0.18 | 2–3 周 | 可观测 |
-| v0.19 | 4–6 周 | 团队 / 国际化 / 社区 |
-
-每个版本发布前：`node --test` 全过 → `npm pack --dry-run` → 真机验证 → 用户终端 publish（AI 无 TTY 不代发）。
+以 [ROADMAP.md](../../ROADMAP.md) 为准：0.x 节奏，minor 可改行为，patch 只修 bug。每个版本发布前：`node --test test/*.test.mjs` 全过 → `npm pack --dry-run` → 真机验证 → 用户终端 publish（AI 无 TTY 不代发）。

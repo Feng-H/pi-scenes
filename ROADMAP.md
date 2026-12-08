@@ -1,0 +1,52 @@
+# Roadmap
+
+Public roadmap for pi-scenes. Shipped milestones first, then candidate directions.
+
+- **Current release:** v0.19.1 — see [CHANGELOG.md](CHANGELOG.md)
+- **Cadence:** 0.x semver — minor bumps may change behavior, patches do not
+- **Proposing work:** open a [feature request](https://github.com/Feng-H/pi-scenes/issues/new?template=feature_request.md); preset submissions use the [preset template](https://github.com/Feng-H/pi-scenes/issues/new?template=preset_submission.md)
+
+## Shipped
+
+### v0.16 — Trustworthy
+
+Correctness before surface: package identity by domain (git `host/owner/repo`, npm `scope/name`, local absolute path), transactional settings/state writes with rollback + error log, `/scene doctor`, `/scene diff`, runtime tool attribution, CI (Node 22/24) with an offline + online preset health check.
+
+### v0.17 — Portable
+
+Scenes as code: project-level `scenes.json` overlay (relative paths resolve against `.pi`), `/scene export` (json / dir / claude) and `/scene import` (file / dir / URL), `scenes.lock` with doctor drift detection, `/scene presets` safe merge, `/scene init --minimal|--project`, and a `scenes.schema.json` for editors.
+
+### v0.18 — Visible
+
+Approximate token budget per scene (skills / prompts / tools + package weight), `/scene measure`, switch receipts with token/tool deltas, `/scene history` + `/scene undo`, and `/scene stats` as a scrollable TUI panel.
+
+### v0.19.0 — Team-ready
+
+English-first runtime with `PI_SCENES_LANG=zh`, MCP `${ENV}` placeholders + plaintext-secret warnings, CONTRIBUTING + issue/PR templates + preset submission spec, static docs site on GitHub Pages, npm `engines`/`funding`/`homepage`.
+
+### v0.19.1 — Ecosystem
+
+`/scene search` over community registries, `/scene add owner/repo` (shallow clone → full import pipeline), experimental `install: "project"` per-scene local extension install, demo kit (`docs/demo/`), and the [`pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) registry repository.
+
+## Current focus
+
+- Adoption: docs site content, the hero GIF (see `docs/demo/RECORDING.md`), and community presets in the registry.
+
+## Candidates (not committed)
+
+Ranked by interest; nothing here is scheduled. Open or +1 an issue to influence order.
+
+| Candidate | Why | Risk |
+|---|---|---|
+| Exact token counting | Replace chars ÷ 4 with a real tokenizer; per-model pricing view | Low |
+| Interactive `/scene search` panel | Full-screen picker with previews instead of a text list | Low |
+| Registry CI validation | Lint community-registry PRs automatically (index schema, repo resolvable) | Low |
+| Registry popularity | Usage/download signals in `/scene search` ranking | Medium |
+| Graduate project install | Promote `install: "project"` from experimental; lockfile integration for local installs | Medium-High |
+| Broader platform testing | Windows / Termux CI jobs | Medium |
+
+## Not planned
+
+- 1.0 (staying on 0.x for the foreseeable future)
+- A hosted/centralized service, accounts, or telemetry
+- General package management (pi already has one)
