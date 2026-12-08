@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       - name: Unit tests
-        run: node --test test/
+        run: node --test test/*.test.mjs
         env:
           NODE_OPTIONS: --experimental-strip-types
       - name: Preset health (offline structure + online upstream)
