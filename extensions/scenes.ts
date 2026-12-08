@@ -82,7 +82,7 @@ import { createHash } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 // ── i18n（v0.19）：英文优先，PI_SCENES_LANG=zh 切中文；v0.19.3 起为运行时状态，
-// 可由 /scene config lang 切换并持久化到全局 scenes.json 的 "lang" 字段
+// v0.19.4 起 /scene config lang 可切换并持久化到全局 scenes.json 的 "lang" 字段
 // （优先级：scenes.json lang > PI_SCENES_LANG > en）
 const ENV_LANG = (process.env.PI_SCENES_LANG ?? "").trim().toLowerCase();
 let LANG_STATE: "en" | "zh" = ENV_LANG.startsWith("zh") ? "zh" : "en";
@@ -173,7 +173,8 @@ export interface SceneDef {
 	install?: "global" | "project";
 }
 
-/** v0.19.3 把 scenes.json 的 "lang" 持久化选择应用到运行时状态（scenes.json > env） */
+/** v0.19.4 把 scenes.json 的 "lang" 持久化选择应用到运行时状态（scenes.json > env） */
+export { applyLangFromConfig };
 function applyLangFromConfig(cfg: ScenesFile): void {
 	if (cfg?.lang === "zh" || cfg?.lang === "en") setLanguage(cfg.lang);
 }
@@ -200,7 +201,7 @@ export interface ScenesFile {
 	suggest?: { enabled?: boolean };
 	/** v0.19.1 额外的社区注册表（owner/repo），缺省只用官方 pi-scenes-presets */
 	registries?: string[];
-	/** v0.19.3 界面语言（en|zh）；持久化 /scene config lang 的选择，优先于环境变量 */
+	/** v0.19.4 界面语言（en|zh）；持久化 /scene config lang 的选择，优先于环境变量 */
 	lang?: "en" | "zh";
 }
 
@@ -3752,61 +3753,62 @@ const PRESET_KEYWORDS: Record<string, { strong: string[]; weak: string[] }> = {
 	},
 };
 
-/** v0.19.2 命令分组：一级只留热路径，其余按用途归组；旧平铺名仍是可用别名 */
-const GROUP_NAMES = ["info", "config", "registry", "share"];
-
-const COMMAND_GROUPS: Array<{
+/** v0.19.2 命令分组：一级只留热路径，其余按用途归组；旧平铺名仍是可用别名。
+ *  v0.19.4：改为函数——描述按当前语言即时计算（语言可在会话内切换）。 */
+function getCommandGroups(): Array<{
 	name: string;
 	label: string;
 	description: string;
 	commands: Array<{ name: string; args?: string; description: string }>;
-}> = [
-	{
-		name: "info",
-		label: t("ℹ️ info", "ℹ️ info"),
-		description: t("diagnose & inspect", "诊断与查看"),
-		commands: [
-			{ name: "doctor", description: t("diagnose config & state", "体检配置与状态") },
-			{ name: "diff", args: "<scene>", description: t("switch preview", "切换预览") },
-			{ name: "measure", args: "[scene]", description: t("budget comparison", "预算对比") },
-			{ name: "stats", description: t("usage dashboard", "用量仪表盘") },
-			{ name: "history", description: t("recent switches", "最近切换") },
-		],
-	},
-	{
-		name: "config",
-		label: t("⚙️ config", "⚙️ config"),
-		description: t("scaffold, presets & preferences", "初始化、预置与偏好"),
-		commands: [
-			{ name: "init", args: "[--minimal|--project]", description: t("scaffold scenes.json", "生成模板") },
-			{ name: "presets", description: t("merge missing presets", "合入缺失预置") },
-			{ name: "migrate", description: t("convert a legacy global scene", "迁移遗留全局场景") },
-			{ name: "suggest", args: "on|off", description: t("scene-suggestion hints", "场景意图提示开关") },
-			{ name: "evolve", args: "[auto]", description: t("evolution proposals", "进化提案") },
-			{ name: "update-assets", description: t("sync preset templates/skills", "同步预置模板/skill") },
-			{ name: "lock", description: t("write scenes.lock", "写 scenes.lock") },
-			{ name: "lang", args: "[en|zh]", description: t("switch UI language (persisted)", "切换界面语言（持久化）") },
-		],
-	},
-	{
-		name: "registry",
-		label: t("🌍 registry", "🌍 registry"),
-		description: t("community presets", "社区预置"),
-		commands: [
-			{ name: "search", args: "[query]", description: t("search community presets", "搜索社区预置") },
-			{ name: "add", args: "<owner/repo>", description: t("install a scene from a repo", "从仓库安装场景") },
-		],
-	},
-	{
-		name: "share",
-		label: t("📤 share", "📤 share"),
-		description: t("export & import scenes", "导出与导入"),
-		commands: [
-			{ name: "export", args: "<scene> [--format json|dir|claude]", description: t("export a scene", "导出场景") },
-			{ name: "import", args: "<file|dir|url>", description: t("import a scene package / Claude plugin", "导入场景包 / Claude 插件") },
-		],
-	},
-];
+}> {
+	return [
+		{
+			name: "info",
+			label: t("ℹ️ info", "ℹ️ info"),
+			description: t("diagnose & inspect", "诊断与查看"),
+			commands: [
+				{ name: "doctor", description: t("diagnose config & state", "体检配置与状态") },
+				{ name: "diff", args: "<scene>", description: t("switch preview", "切换预览") },
+				{ name: "measure", args: "[scene]", description: t("budget comparison", "预算对比") },
+				{ name: "stats", description: t("usage dashboard", "用量仪表盘") },
+				{ name: "history", description: t("recent switches", "最近切换") },
+			],
+		},
+		{
+			name: "config",
+			label: t("⚙️ config", "⚙️ config"),
+			description: t("scaffold, presets & preferences", "初始化、预置与偏好"),
+			commands: [
+				{ name: "init", args: "[--minimal|--project]", description: t("scaffold scenes.json", "生成模板") },
+				{ name: "presets", description: t("merge missing presets", "合入缺失预置") },
+				{ name: "migrate", description: t("convert a legacy global scene", "迁移遗留全局场景") },
+				{ name: "suggest", args: "on|off", description: t("scene-suggestion hints", "场景意图提示开关") },
+				{ name: "evolve", args: "[auto]", description: t("evolution proposals", "进化提案") },
+				{ name: "update-assets", description: t("sync preset templates/skills", "同步预置模板/skill") },
+				{ name: "lock", description: t("write scenes.lock", "写 scenes.lock") },
+				{ name: "lang", args: "[en|zh]", description: t("switch UI language (persisted)", "切换界面语言（持久化）") },
+			],
+		},
+		{
+			name: "registry",
+			label: t("🌍 registry", "🌍 registry"),
+			description: t("community presets", "社区预置"),
+			commands: [
+				{ name: "search", args: "[query]", description: t("search community presets", "搜索社区预置") },
+				{ name: "add", args: "<owner/repo>", description: t("install a scene from a repo", "从仓库安装场景") },
+			],
+		},
+		{
+			name: "share",
+			label: t("📤 share", "📤 share"),
+			description: t("export & import scenes", "导出与导入"),
+			commands: [
+				{ name: "export", args: "<scene> [--format json|dir|claude]", description: t("export a scene", "导出场景") },
+				{ name: "import", args: "<file|dir|url>", description: t("import a scene package / Claude plugin", "导入场景包 / Claude 插件") },
+			],
+		},
+	];
+}
 
 export default function (pi: ExtensionAPI) {
 	const baseDir = process.env.PI_SCENES_DIR || path.join(os.homedir(), ".pi", "agent");
@@ -4034,11 +4036,12 @@ export default function (pi: ExtensionAPI) {
 		});
 
 		// 组内补全：前缀形如 "info" / "info d"；场景精确同名时场景优先
-		const groupMatch = p.match(new RegExp(`^(${GROUP_NAMES.join("|")})(?:\\s+(.*))?$`));
+		const groups = getCommandGroups();
+		const groupMatch = p.match(new RegExp(`^(${groups.map((g) => g.name).join("|")})(?:\\s+(.*))?$`));
 		if (groupMatch) {
 			const exactScene = sceneItems.find((i) => i.value.toLowerCase() === groupMatch[1]);
 			if (exactScene && !groupMatch[2]) return [exactScene];
-			const g = COMMAND_GROUPS.find((x) => x.name === groupMatch[1])!;
+			const g = groups.find((x) => x.name === groupMatch[1])!;
 			const lit = (a: string) => a.replace(/[\[\]<>&|]/g, " ").split(/\s+/).filter((w) => /^[a-z]/.test(w));
 			const subWords = (groupMatch[2] ?? "").trim().split(/\s+/).filter(Boolean);
 			const items: Array<{ value: string; label: string; description?: string }> = [];
@@ -4081,7 +4084,7 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		// 分组（一级短列表）
-		for (const g of COMMAND_GROUPS) {
+		for (const g of groups) {
 			if (!p || g.name.startsWith(p)) {
 				items.push({
 					value: g.name,
@@ -4096,7 +4099,7 @@ export default function (pi: ExtensionAPI) {
 		if (p) {
 			const words = p.split(/\s+/);
 			const lit = (a: string) => a.replace(/[\[\]<>&|]/g, " ").split(/\s+/).filter((w) => /^[a-z]/.test(w));
-			for (const g of COMMAND_GROUPS) {
+			for (const g of groups) {
 				for (const c of g.commands) {
 					// 单词：doctor → info doctor；两词：evolve a → config evolve auto
 					if (c.name.startsWith(p)) {
@@ -4162,13 +4165,14 @@ export default function (pi: ExtensionAPI) {
 				const first = tokens[0];
 				let isGroup = false;
 				let isScene = false;
+				let groups = getCommandGroups();
 				try {
-					isGroup = Boolean(first) && !core.loadScenes().scenes?.[first] && COMMAND_GROUPS.some((g) => g.name === first);
+					isGroup = Boolean(first) && !core.loadScenes().scenes?.[first] && groups.some((g) => g.name === first);
 					isScene = Boolean(first && core.loadScenes().scenes?.[first]);
 				} catch { /* 配置不可读：按普通参数走 */ }
 				if (isGroup && !isScene) {
 					if (tokens.length === 1) {
-						const g = COMMAND_GROUPS.find((x) => x.name === first)!;
+						const g = groups.find((x) => x.name === first)!;
 						const lines = g.commands.map(
 							(c) => `  /scene ${g.name} ${c.name}${c.args ? ` ${c.args}` : ""} — ${c.description}`,
 						);
@@ -4180,7 +4184,7 @@ export default function (pi: ExtensionAPI) {
 			}
 
 			if (arg === "help") {
-				const lines = COMMAND_GROUPS.map((g) => {
+				const lines = getCommandGroups().map((g) => {
 					const cmds = g.commands.map((c) => c.name + (c.args ? ` ${c.args}` : "")).join(" · ");
 					return t(
 						`/scene ${g.name} — ${cmds}`,
@@ -4684,13 +4688,21 @@ export default function (pi: ExtensionAPI) {
 					return;
 				}
 				setLanguage(next);
-				const raw = core.loadRawGlobal();
-				backupScenes();
-				core.saveScenes({ ...raw, lang: next });
+				// #43 教训：全新安装（无 scenes.json）只切内存语言，不写文件——
+				// 否则会造出假配置，触发 migratePresets 注入 code-poteto
+				if (fs.existsSync(core.paths.scenesFile)) {
+					const raw = core.loadRawGlobal();
+					backupScenes();
+					core.saveScenes({ ...raw, lang: next });
+				}
 				ctx.ui.notify(
 					t(
-						`UI language switched to English (persisted in ${core.paths.scenesFile}; overrides PI_SCENES_LANG)`,
-						`界面语言已切换为中文（持久化到 ${core.paths.scenesFile}，优先于 PI_SCENES_LANG）`,
+						fs.existsSync(core.paths.scenesFile)
+							? `UI language switched to English (persisted in ${core.paths.scenesFile}; overrides PI_SCENES_LANG)`
+							: `UI language switched to English for this session (no scenes.json yet — run /scene init to persist)`,
+						fs.existsSync(core.paths.scenesFile)
+							? `界面语言已切换为中文（持久化到 ${core.paths.scenesFile}，优先于 PI_SCENES_LANG）`
+							: `界面语言本次会话已切换为中文（尚无 scenes.json——运行 /scene init 后再持久化）`,
 					),
 					"info",
 				);
