@@ -131,6 +131,10 @@ export interface ScenesFile {
 	evolve?: EvolveConfig;
 	/** v0.14 场景意图提示配置（缺省启用） */
 	suggest?: { enabled?: boolean };
+	/** v0.19.1 额外的社区注册表（owner/repo），缺省只用官方 pi-scenes-presets */
+	registries?: string[];
+	/** 🧪 v0.19.1 实验特性：场景包安装到项目本地 node_modules（磁盘换隔离） */
+	install?: "global" | "project";
 }
 
 export interface ResourceUsage {
@@ -264,6 +268,23 @@ export interface LockDrift {
 	actual: string;
 }
 
+/** v0.19.1 注册表条目 */
+export interface RegistryEntry {
+	name: string;
+	description?: string;
+	icon?: string;
+	source: string;
+	path?: string;
+	ref?: string;
+	keywords?: string[];
+	builtin?: boolean;
+}
+
+export interface SearchResult {
+	entry: RegistryEntry;
+	registry: string;
+}
+
 /** v0.18 运行时工具元数据（用于 token 估算） */
 export interface ToolMeta {
 	name: string;
@@ -284,6 +305,8 @@ export interface PackageWeight {
 	version?: string;
 	sizeBytes?: number;
 	shared: boolean;
+	/** 🧪 项目本地安装（<cwd>/.pi/node_modules） */
+	project?: boolean;
 }
 
 export interface SceneBudget {
@@ -488,6 +511,23 @@ function packageIdentity(entry: PackageEntry): string[] {
 /** 包名（跨来源可比）：npm scope/name、git 仓库名、本地目录名 */
 function packageNameOf(entry: PackageEntry): string | null {
 	return describePackage(entry)?.name ?? null;
+}
+
+/**
+ * 🧪 v0.19.1 实验特性：把场景包（非 common）的 npm 条目重映射到项目本地
+ * node_modules 绝对路径（install: "project" 场景专用）。common 与非 npm 条目原样保留。
+ */
+function remapProjectPackages(
+	packages: PackageEntry[],
+	commonPackages: PackageEntry[],
+	projectDir: string,
+): PackageEntry[] {
+	return packages.map((e) => {
+		if (commonPackages.some((c) => sameResource(c, e))) return e;
+		const d = describePackage(e);
+		if (!d || d.kind !== "npm") return e;
+		return path.join(projectDir, "node_modules", ...d.name.split("/"));
+	});
 }
 
 /**
@@ -1335,9 +1375,11 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					result.borrowedPackages.push(raw);
 					continue;
 				}
-				// 锚点归一化：裸串/旧形态 → 唯一锚点形态，并补入 anchors 账本（旧版未入账自愈）
+				// 锚点归一化：裸串/旧形态 → 唯一锚点形态，并补入 anchors 账本（旧版未入账自愈）。
+				// 本地路径条目（🧪 项目级安装）不建全局锚点——路径只在当前项目有意义。
+				const locKind = specLocation(specOf(raw)).kind;
 				const anchor: PackageEntry = { source: specOf(raw), autoload: false, skills: [] };
-				if (!anchors.some((a) => sameResource(a, anchor))) anchors.push(anchor);
+				if (locKind !== "local" && !anchors.some((a) => sameResource(a, anchor))) anchors.push(anchor);
 				userPkgs = userPkgs.filter((x) => x !== existing && !sameEntry(x, anchor));
 				userPkgs.push(anchor);
 			}
@@ -2186,12 +2228,26 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			target = computeTarget(null, cfg);
 		}
 		for (const m of findMissingPackages(target.packages, [...projPkgs, ...userPkgs])) {
-			out.push({
-				code: "missing-package",
-				severity: "warning",
-				message: t(`Scene package not installed: ${specOf(m)}`, `当前场景的包尚未安装：${specOf(m)}`),
-				fix: `pi install ${specOf(m)}`,
-			});
+			const md = describePackage(m);
+			const isProjectLocal = md?.kind === "local" && (md.identity === paths.projectDir || md.identity.startsWith(paths.projectDir + path.sep));
+			out.push(
+				isProjectLocal
+					? {
+							code: "project-package-missing",
+							severity: "warning",
+							message: t(
+								`Project-installed package missing (experimental): ${specOf(m)}`,
+								`项目本地安装的包缺失（实验特性）：${specOf(m)}`,
+							),
+							fix: t("Switch away and back to reinstall into .pi/node_modules", "切走再切回即可重装到 .pi/node_modules"),
+						}
+					: {
+							code: "missing-package",
+							severity: "warning",
+							message: t(`Scene package not installed: ${specOf(m)}`, `当前场景的包尚未安装：${specOf(m)}`),
+							fix: `pi install ${specOf(m)}`,
+						},
+			);
 		}
 
 		for (const d of lockDrift(cfg)) {
@@ -3041,6 +3097,137 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return out;
 	}
 
+	// ── v0.19.1 注册表 / search / add ────────────────────────
+
+	const DEFAULT_REGISTRY = "Feng-H/pi-scenes-presets";
+
+	type FetchImpl = (url: string) => Promise<{ ok: boolean; status?: number; text: () => Promise<string> }>;
+
+	function defaultFetch(): FetchImpl {
+		return ((globalThis as any).fetch ?? (async () => ({ ok: false, status: 0, text: async () => "" }))) as FetchImpl;
+	}
+
+	function splitRepoRef(registry: string): { repo: string; ref?: string } {
+		const i = registry.indexOf("#");
+		return i >= 0 ? { repo: registry.slice(0, i), ref: registry.slice(i + 1) } : { repo: registry };
+	}
+
+	async function fetchRawIndex(registry: string, fetchImpl: FetchImpl): Promise<RegistryEntry[]> {
+		const { repo, ref: fixed } = splitRepoRef(registry);
+		const refs = fixed ? [fixed] : ["main", "master"];
+		let lastStatus: number | undefined;
+		for (const ref of refs) {
+			const url = `https://raw.githubusercontent.com/${repo}/${ref}/index.json`;
+			const res = await fetchImpl(url);
+			if (res?.ok) {
+				const data = JSON.parse(await res.text());
+				if (data && Array.isArray(data.presets)) return data.presets as RegistryEntry[];
+				throw new Error(t(`invalid index.json in ${repo}`, `${repo} 的 index.json 格式无效`));
+			}
+			lastStatus = res?.status;
+		}
+		throw new Error(t(`registry unreachable: ${repo} (${lastStatus ?? "network error"})`, `注册表不可达：${repo}（${lastStatus ?? "网络错误"}）`));
+	}
+
+	function registryList(cfg: ScenesFile): string[] {
+		return cfg.registries?.length ? cfg.registries : [DEFAULT_REGISTRY];
+	}
+
+	async function searchRegistry(
+		cfg: ScenesFile,
+		query: string | null,
+		fetchImpl?: FetchImpl,
+	): Promise<{ results: SearchResult[]; errors: string[] }> {
+		const f = fetchImpl ?? defaultFetch();
+		const q = query?.trim().toLowerCase();
+		const results: SearchResult[] = [];
+		const errors: string[] = [];
+		for (const r of registryList(cfg)) {
+			try {
+				const presets = await fetchRawIndex(r, f);
+				for (const p of presets) {
+					if (!p?.name) continue;
+					if (!q) {
+						results.push({ entry: p, registry: r });
+						continue;
+					}
+					const hay = `${p.name} ${p.description ?? ""} ${(p.keywords ?? []).join(" ")}`.toLowerCase();
+					if (hay.includes(q)) results.push({ entry: p, registry: r });
+				}
+			} catch (err: any) {
+				errors.push(err?.message ?? String(err));
+			}
+		}
+		return { results, errors };
+	}
+
+	function splitRepoSpec(source: string): { repoUrl: string; ref?: string; subPath?: string } {
+		let s = source.trim();
+		let ref: string | undefined;
+		let subPath: string | undefined;
+		if (/^https?:\/\//i.test(s)) {
+			// https://github.com/o/r[/tree/<ref>[/<sub>]]
+			const m = s.match(/^https?:\/\/[^/]+\/([^/]+\/[^/#]+?)(?:\.git)?(?:\/tree\/([^/\s]+)((?:\/[^\s]*))?)(?:#.*)?$/i);
+			if (m) {
+				ref = m[2] || undefined;
+				subPath = m[3]?.replace(/^\/+/, "") || undefined;
+				return { repoUrl: `https://github.com/${m[1]}`, ref, subPath };
+			}
+			return { repoUrl: s.replace(/\.git$/i, "") };
+		}
+		const hash = s.indexOf("#");
+		if (hash >= 0) {
+			ref = s.slice(hash + 1) || undefined;
+			s = s.slice(0, hash);
+		}
+		return { repoUrl: `https://github.com/${s.replace(/\.git$/i, "")}`, ref, subPath };
+	}
+
+	async function addFromRepo(
+		source: string,
+		opts?: {
+			scope?: "project" | "global";
+			name?: string;
+			icon?: string;
+			fetchImpl?: FetchImpl;
+			cloneImpl?: (url: string, ref: string, dst: string) => boolean;
+		},
+	): Promise<SceneImportReport> {
+		const { repoUrl, ref: fixedRef, subPath } = splitRepoSpec(source);
+		const refs = fixedRef ? [fixedRef] : ["main", "master"];
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-scenes-add-"));
+		const clone = opts?.cloneImpl ?? ((url: string, ref: string, dst: string) => spawnSync("git", ["clone", "--depth", "1", "--branch", ref, url, dst], { encoding: "utf8" }).status === 0);
+		try {
+			let cloned: string | null = null;
+			const tried: string[] = [];
+			for (const ref of refs) {
+				const dst = path.join(tmp, ref);
+				if (clone(repoUrl, ref, dst)) {
+					cloned = dst;
+					break;
+				}
+				tried.push(ref);
+			}
+			if (!cloned) {
+				throw new Error(
+					t(
+						`could not clone ${repoUrl} (tried refs: ${refs.join(", ")})`,
+						`无法克隆 ${repoUrl}（尝试过分支：${refs.join(", ")}）`,
+					),
+				);
+			}
+			const root = subPath ? path.join(cloned, subPath) : cloned;
+			if (!fs.existsSync(root)) {
+				throw new Error(t(`subpath not found in repo: ${subPath}`, `仓库中不存在子路径：${subPath}`));
+			}
+			const r = await importScene(root, { scope: opts?.scope ?? "project", name: opts?.name, icon: opts?.icon });
+			if (subPath) r.sourcePath = `${repoUrl}#${fixedRef ?? "(default)"}:${subPath}`;
+			return r;
+		} finally {
+			fs.rmSync(tmp, { recursive: true, force: true });
+		}
+	}
+
 	// ── v0.18 预算估算 / 切换历史 ────────────────────────────
 
 	const TOOL_TOKEN_FALLBACK = 250;
@@ -3134,6 +3321,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		const shared = !commonPackages.some((c) => sameResource(c, e));
 		let version: string | undefined;
 		let sizeBytes: number | undefined;
+		let project: boolean | undefined;
 		if (d?.kind === "npm") {
 			const pj = path.join(paths.npmDir, "node_modules", d.name, "package.json");
 			version = readJson<{ version?: string }>(pj, {}).version;
@@ -3142,8 +3330,18 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			sizeBytes = dirSize(path.join(paths.gitRoot, d.identity));
 		} else if (d?.kind === "local") {
 			sizeBytes = dirSize(d.identity);
+			if (d.identity === paths.projectDir || d.identity.startsWith(paths.projectDir + path.sep)) {
+				project = true;
+			}
 		}
-		return { spec, installed, ...(version ? { version } : {}), ...(sizeBytes ? { sizeBytes } : {}), shared };
+		return {
+			spec,
+			installed,
+			...(version ? { version } : {}),
+			...(sizeBytes ? { sizeBytes } : {}),
+			shared,
+			...(project ? { project } : {}),
+		};
 	}
 
 	/**
@@ -3413,6 +3611,10 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		diffBudget,
 		formatTokens,
 		formatBudget,
+		searchRegistry,
+		addFromRepo,
+		registryList,
+		remapProjectPackages,
 		recordSwitch,
 		switchHistory,
 		lastSwitch,
@@ -3532,6 +3734,11 @@ export default function (pi: ExtensionAPI) {
 			: `${t("common layer only", "仅通用层")}${scopeLabel}`;
 
 		const target = core.computeTarget(name, cfg);
+		// 🧪 v0.19.1 实验特性：install: "project" → 场景包装进 <cwd>/.pi/node_modules
+		const installProject = name != null && cfg.scenes?.[name]?.install === "project";
+		if (installProject) {
+			target.packages = core.remapProjectPackages(target.packages, target.commonPackages, core.paths.projectDir);
+		}
 
 		// 同包多种写法：身份级去重已保证只加载首个，但提醒用户统一配置
 		const collisions = core.findSpecCollisions(cfg);
@@ -3592,7 +3799,10 @@ export default function (pi: ExtensionAPI) {
 			}
 			preInstallPackages = prePkgs;
 			for (const m of missing) {
-				const r = spawnSync("pi", ["install", specOf(m)], { stdio: "inherit" });
+				const r =
+					installProject && describePackage(m)?.kind === "npm"
+						? spawnSync("npm", ["install", "--prefix", core.paths.projectDir, specOf(m)], { stdio: "inherit" })
+						: spawnSync("pi", ["install", specOf(m)], { stdio: "inherit" });
 				if (r.status !== 0) {
 					ctx.ui.notify(t(`Install failed: ${specOf(m)} (exit ${r.status}); switch aborted`, `安装失败：${specOf(m)}（exit ${r.status}），已中止切换`), "error");
 					return;
@@ -3677,6 +3887,8 @@ export default function (pi: ExtensionAPI) {
 			["off", t("Turn scenes off (clears both layers, keeps the common layer and anchors)", "关闭场景（摘两层，仅保留通用层；资产锚点保留）")],
 			["status", t("Show the active scene and effective resources (project/global)", "查看当前场景与生效资源（项目/全局两级）")],
 			["import", t("Import a scene package / set / Claude Plugin (project layer by default)", "导入场景包 / 场景集 / Claude Plugin（默认项目层）")],
+			["search", t("Search community presets: /scene search [query]", "搜索社区预置：/scene search [关键词]")],
+			["add", t("Install a scene from a GitHub repo: /scene add owner/repo", "从 GitHub 仓库安装场景：/scene add owner/repo")],
 			["export", t("Export a scene: /scene export <name> [--format json|dir|claude]", "导出场景：/scene export <name> [--format json|dir|claude]")],
 			["migrate", t("Convert a ≤0.6 legacy global scene into this project's scene", "把 ≤0.6 遗留的全局场景转为当前项目场景")],
 			["init", t("Scaffold: --minimal for common+office, --project writes the project layer", "生成模板：--minimal 只建 common+office，--project 写项目层")],
@@ -3823,7 +4035,7 @@ export default function (pi: ExtensionAPI) {
 								`Packages: ${budget.packages
 									.map(
 										(p) =>
-											`${p.spec}${p.version ? `@${p.version}` : ""}${p.installed ? "" : t(" (not installed)", "（未安装）")}${p.sizeBytes ? ` ${(p.sizeBytes / 1048576).toFixed(1)}MB` : ""}${p.shared ? ` [${t("shared", "共享")}]` : ""}`,
+											`${p.spec}${p.version ? `@${p.version}` : ""}${p.installed ? "" : t(" (not installed)", "（未安装）")}${p.sizeBytes ? ` ${(p.sizeBytes / 1048576).toFixed(1)}MB` : ""}${p.shared ? ` [${t("shared", "共享")}]` : ""}${p.project ? ` [${t("project", "项目")}]` : ""}`,
 									)
 									.join(" · ")}`,
 								`包重量：${budget.packages
@@ -4012,6 +4224,75 @@ export default function (pi: ExtensionAPI) {
 						: "",
 				].filter(Boolean);
 				ctx.ui.notify(lines.join("\n"), "info");
+				return;
+			}
+
+			if (arg === "search" || arg.startsWith("search ")) {
+				const query = arg.replace(/^search\s*/, "").trim() || null;
+				const cfg = core.loadScenes();
+				ctx.ui.notify(t("Searching registries…", "正在搜索注册表…"), "info");
+				const { results, errors } = await core.searchRegistry(cfg, query, (globalThis as any).fetch?.bind(globalThis));
+				const lines: string[] = [];
+				for (const { entry, registry } of results.slice(0, 15)) {
+					const icon = entry.icon ? `${entry.icon} ` : "";
+					const builtIn = entry.builtin
+						? t(` (built-in → /scene ${entry.name})`, `（内置 → /scene ${entry.name}）`)
+						: t(` → /scene add ${entry.source}`, ` → /scene add ${entry.source}`);
+					lines.push(`${icon}${entry.name} — ${entry.description ?? ""}${builtIn}`);
+				}
+				if (results.length === 0 && errors.length === 0) {
+					lines.push(t("No matching presets", "没有匹配的预置场景"));
+				}
+				for (const e of errors) lines.push(`⚠️ ${e}`);
+				ctx.ui.notify(
+					t(`Registry search${query ? `: "${query}"` : ""} — ${results.length} result(s)`, `注册表搜索${query ? `：“${query}”` : ""} — ${results.length} 条结果`),
+					errors.length && results.length === 0 ? "error" : "info",
+				);
+				if (lines.length) ctx.ui.notify(lines.join("\n"), errors.length && results.length === 0 ? "error" : "info");
+				return;
+			}
+
+			if (arg === "add" || arg.startsWith("add ")) {
+				const rest = arg.replace(/^add\s*/, "").trim();
+				if (!rest) {
+					ctx.ui.notify(t("Usage: /scene add <owner/repo[#ref]> [--as <name>] [--global]", "用法：/scene add <owner/repo[#ref]> [--as <名称>] [--global]"), "error");
+					return;
+				}
+				let src = rest.replace(/(?:^|\s)--project(?:\s|$)/g, " ").trim();
+				let asName: string | undefined;
+				const m = src.match(/--as\s+([^\s]+)/);
+				if (m) {
+					asName = m[1];
+					src = src.replace(/--as\s+[^\s]+/, "").trim();
+				}
+				ctx.ui.notify(t(`Fetching ${src}…`, `正在获取 ${src}…`), "info");
+				try {
+					const r = await core.addFromRepo(src, {
+						scope: scope === "user" ? "global" : "project",
+						name: asName,
+					});
+					const lines = [
+						t(
+							`✅ Installed scene "${r.sceneName}" → ${r.scope === "project" ? "project" : "global"} layer`,
+							`✅ 已安装场景「${r.sceneName}」→ ${r.scope === "project" ? "项目层" : "全局层"}`,
+						),
+						t(`  · Scenes: ${r.scenes.join(", ")}`, `  · 场景：${r.scenes.join("、")}`),
+						t(
+							`  · Skill dirs: ${r.skillsCount} · Templates: ${r.promptsCount} · MCP: ${r.mcpServersCount}`,
+							`  · 技能目录：${r.skillsCount} · 模板：${r.promptsCount} · MCP：${r.mcpServersCount}`,
+						),
+						r.secretPaths.length
+							? t(
+									`  ⚠️ plaintext secrets detected: ${r.secretPaths.join(", ")} (move them to \${ENV} placeholders)`,
+									`  ⚠️ 检测到明文密钥：${r.secretPaths.join("、")}（建议改用 \${ENV} 占位）`,
+								)
+							: "",
+						t(`👉 /scene ${r.sceneName} to switch`, `👉 /scene ${r.sceneName} 切换`),
+					].filter(Boolean);
+					ctx.ui.notify(lines.join("\n"), "info");
+				} catch (err: any) {
+					ctx.ui.notify(t(`Install failed: ${err?.message || String(err)}`, `安装失败：${err?.message || String(err)}`), "error");
+				}
 				return;
 			}
 

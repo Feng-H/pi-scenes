@@ -5,43 +5,101 @@
   "description": "Scene definitions for pi-scenes. Global: ~/.pi/agent/scenes.json. Project overlay: <cwd>/.pi/scenes.json.",
   "type": "object",
   "properties": {
-    "$schema": { "type": "string" },
-    "common": { "$ref": "#/$defs/scene" },
+    "$schema": {
+      "type": "string"
+    },
+    "common": {
+      "$ref": "#/$defs/scene"
+    },
     "scenes": {
       "type": "object",
-      "additionalProperties": { "$ref": "#/$defs/scene" }
+      "additionalProperties": {
+        "$ref": "#/$defs/scene"
+      }
     },
     "evolve": {
       "type": "object",
       "properties": {
-        "patience": { "type": "integer", "minimum": 1 },
-        "absorbThreshold": { "type": "integer", "minimum": 1 },
-        "skillUnusedThreshold": { "type": "integer", "minimum": 1 },
-        "reflection": { "type": "boolean" }
+        "patience": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "absorbThreshold": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "skillUnusedThreshold": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reflection": {
+          "type": "boolean"
+        }
       },
       "additionalProperties": false
     },
     "suggest": {
       "type": "object",
-      "properties": { "enabled": { "type": "boolean" } },
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
       "additionalProperties": false
+    },
+    "registries": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[^/]+/[^/]+$"
+      }
     }
   },
   "additionalProperties": false,
   "$defs": {
     "packageEntry": {
       "oneOf": [
-        { "type": "string", "minLength": 1 },
+        {
+          "type": "string",
+          "minLength": 1
+        },
         {
           "type": "object",
-          "required": ["source"],
+          "required": [
+            "source"
+          ],
           "properties": {
-            "source": { "type": "string", "minLength": 1 },
-            "autoload": { "type": "boolean" },
-            "skills": { "type": "array", "items": { "type": "string" } },
-            "extensions": { "type": "array", "items": { "type": "string" } },
-            "prompts": { "type": "array", "items": { "type": "string" } },
-            "themes": { "type": "array", "items": { "type": "string" } }
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "autoload": {
+              "type": "boolean"
+            },
+            "skills": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "extensions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "prompts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "themes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           },
           "additionalProperties": true
         }
@@ -50,14 +108,50 @@
     "scene": {
       "type": "object",
       "properties": {
-        "description": { "type": "string" },
-        "icon": { "type": "string" },
-        "extends": { "type": "string" },
-        "packages": { "type": "array", "items": { "$ref": "#/$defs/packageEntry" } },
-        "skills": { "type": "array", "items": { "type": "string" } },
-        "prompts": { "type": "array", "items": { "type": "string" } },
-        "mcpServers": { "type": "object", "additionalProperties": true },
-        "keywords": { "type": "array", "items": { "type": "string" } }
+        "description": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "extends": {
+          "type": "string"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/packageEntry"
+          }
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "prompts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mcpServers": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "install": {
+          "enum": [
+            "global",
+            "project"
+          ],
+          "description": "Experimental: install this scene’s npm packages into <cwd>/.pi/node_modules"
+        }
       },
       "additionalProperties": false
     }

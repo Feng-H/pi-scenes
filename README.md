@@ -1,5 +1,9 @@
 # pi-scenes
 
+<p align="center">
+  <a href="https://feng-h.github.io/pi-scenes/"><img src="assets/banner.svg" alt="pi-scenes banner" width="100%" /></a>
+</p>
+
 [![npm version](https://img.shields.io/npm/v/pi-scenes.svg?color=blue)](https://www.npmjs.com/package/pi-scenes)
 [![npm downloads](https://img.shields.io/npm/dt/pi-scenes.svg?color=green)](https://www.npmjs.com/package/pi-scenes)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -62,6 +66,8 @@ Then `/reload` and `/scene` is live.
 /scene presets    # list & merge missing presets without overwriting edits
 /scene export <name> --format json|dir|claude [--out <path>]
 /scene import <file|dir|url> [--as <name>] [--global]   # defaults to project layer
+/scene search [query]  # community presets (github.com/Feng-H/pi-scenes-presets)
+/scene add owner/repo  # install a scene straight from a repo
 /scene lock       # write scenes.lock (npm versions + git commits)
 /scene measure [name]  # budget comparison (default: common layer)
 /scene history    # recent switches
@@ -332,6 +338,15 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 ## Changelog
 
+### v0.19.1 (2026-12-08)
+
+- **Ecosystem**:
+  - **`/scene search [query]`** — lists presets from the community registry ([`pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets)); extra registries via `scenes.json` `registries`.
+  - **`/scene add owner/repo`** — installs a scene straight from GitHub (`scene.json` → `scenes.json` → Claude plugin; `main`→`master` fallback; `#ref` and `tree/<ref>/<subdir>` URLs supported).
+  - **Experimental project extension install** — `install: "project"` per scene installs scene packages into `<cwd>/.pi/node_modules`; `[project]` markers in status, `project-package-missing` in doctor.
+  - **Demo kit** — `docs/demo/demo.sh`, `docs/demo/RECORDING.md` (vhs/asciinema), and an SVG banner wired into the site and README.
+  - **Registry repo** — [`pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) seeded with the nine built-ins; GitHub topics set on both repos.
+
 ### v0.19.0 (2026-12-08)
 
 - **Team-ready**:
@@ -437,6 +452,32 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 - Scaffold creates `prompts/` directory skeletons and vendors preset templates idempotently (never overwrites your edits); `/scene status` shows effective templates; switch notification counts template dirs
 - Backward compatible: existing scenes.json without `prompts` behaves exactly as v0.7
 
+## Community registry (v0.19.1)
+
+Scenes are discoverable and installable from GitHub — plain HTTPS, no accounts, no tokens.
+
+- **`/scene search [query]`** — lists presets from [`Feng-H/pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) (name, icon, description; matched across keywords). Built-in entries print their built-in name instead.
+- **`/scene add owner/repo`** — installs a scene straight from a repository. Resolution tries `scene.json` → `scenes.json` → Claude plugin on `main` (then `master`); `owner/repo#ref` pins the ref, and GitHub `tree/<ref>/<subdir>` URLs work too. Defaults to the project layer; `--global` and `--as` behave as in `/scene import`.
+- **Extra registries** — add `"registries": ["owner/registry-repo"]` to `scenes.json` to search additional indexes.
+
+Submit your own via a PR to the registry repo — see [`docs/PRESET-GUIDE.md`](docs/PRESET-GUIDE.md).
+
+## Experimental: project extension install (v0.19.1)
+
+By default, npm extensions are installed once globally and shared by every project. If two projects need different versions side by side, a scene can opt into **project-local install**:
+
+```jsonc
+"scenes": {
+  "pinned": { "install": "project", "packages": ["npm:some-tool"] }
+}
+```
+
+Missing scene packages then install into `<cwd>/.pi/node_modules` (`npm install --prefix`) and the settings entry points there. Costs: one copy per project. `/scene status` marks such packages `[project]`, and `doctor` reports `project-package-missing` when one disappears. This is **experimental** — the global store remains the recommended default.
+
+## Demo
+
+A scripted session lives in [`docs/demo/demo.sh`](docs/demo/demo.sh); [`docs/demo/RECORDING.md`](docs/demo/RECORDING.md) documents recording the hero GIF with vhs or asciinema.
+
 ## English first, 中文可选 (v0.19)
 
 Runtime feedback defaults to **English**. Set `PI_SCENES_LANG=zh` (or `zh-CN`) to switch every notification, confirm, picker, diagnostic and preset description to Chinese. Presets scaffold in the active language.
@@ -455,7 +496,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, and [docs/PRESET-GUIDE.
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 116 cases: i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, command-layer smoke
+npm test          # node:test, 124 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, command-layer smoke
 npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
 npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
@@ -529,6 +570,8 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene presets    # 列出并合入缺失预置（不覆盖已有）
 /scene export <名> --format json|dir|claude [--out <路径>]
 /scene import <文件|目录|URL> [--as <名>] [--global]   # 默认项目层
+/scene search [关键词]  # 社区预置（github.com/Feng-H/pi-scenes-presets）
+/scene add owner/repo  # 从仓库直接安装场景
 /scene lock       # 写 scenes.lock（npm 版本 + git commit）
 /scene measure [名]  # 预算对比（默认对比仅通用层）
 /scene history    # 最近切换历史
@@ -792,6 +835,15 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 ## 版本历史
 
+### v0.19.1（2026-12-08）
+
+- **生态**：
+  - **`/scene search [关键词]`**——搜索社区注册表（[`pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets)）；`scenes.json` 的 `registries` 可加更多索引。
+  - **`/scene add owner/repo`**——从 GitHub 直接安装场景（`scene.json` → `scenes.json` → Claude 插件；`main`→`master` 回退；支持 `#ref` 与 `tree/<ref>/<子目录>`）。
+  - **实验：项目级扩展安装**——场景声明 `install: "project"` 后，场景包装进 `<cwd>/.pi/node_modules`；status 标 `[project]`，doctor 报 `project-package-missing`。
+  - **演示套件**——`docs/demo/demo.sh`、`docs/demo/RECORDING.md`（vhs/asciinema）、SVG 横幅接入站点与 README。
+  - **注册表仓库**——[`pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) 已内置九个预置条目；两个仓库均已设置 GitHub topics。
+
 ### v0.19.0（2026-12-08）
 
 - **Team-ready**：
@@ -886,6 +938,32 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 - scaffold 生成 `prompts/` 目录骨架 + 预置模板 vendored 幂等复制（不覆盖你的修改）；`/scene status` 显示生效模板；切换通知带模板目录计数
 - 向后兼容：存量 scenes.json 无 `prompts` 字段时行为与 v0.7 完全一致
 
+## 社区注册表（v0.19.1）
+
+场景可以被发现和安装——纯 HTTPS，无账号、无 token。
+
+- **`/scene search [关键词]`**——列出 [`Feng-H/pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) 里的预置（名称/图标/描述，含关键词匹配）；内置条目会提示直接用内置名字。
+- **`/scene add owner/repo`**——从仓库直接安装场景。解析顺序 `scene.json` → `scenes.json` → Claude 插件，分支先 `main` 后 `master`；`owner/repo#ref` 可固定分支，GitHub 的 `tree/<ref>/<子目录>` URL 也支持。默认装到项目层；`--global` / `--as` 与 `/scene import` 一致。
+- **额外注册表**——在 `scenes.json` 加 `"registries": ["owner/registry-repo"]` 即可搜索更多索引。
+
+提交自己的预置：往注册表仓库提 PR——见 [`docs/PRESET-GUIDE.md`](docs/PRESET-GUIDE.md)。
+
+## 实验：项目级扩展安装（v0.19.1）
+
+默认 npm 扩展全局装一份、所有项目共享。若两个项目需要并排不同版本，场景可以声明**项目本地安装**：
+
+```jsonc
+"scenes": {
+  "pinned": { "install": "project", "packages": ["npm:some-tool"] }
+}
+```
+
+缺失的场景包会装进 `<cwd>/.pi/node_modules`（`npm install --prefix`），settings 条目指向项目本地路径。代价：每个项目一份拷贝。`/scene status` 会标 `[project]`，`doctor` 在缺失时报 `project-package-missing`。此特性为**实验性**——全局共享仍是推荐的默认行为。
+
+## 演示
+
+脚本化会话在 [`docs/demo/demo.sh`](docs/demo/demo.sh)；[`docs/demo/RECORDING.md`](docs/demo/RECORDING.md) 记录了用 vhs 或 asciinema 录制 Hero GIF 的完整步骤。
+
 ## 英文优先，中文可选（v0.19）
 
 运行时输出默认**英文**。设置 `PI_SCENES_LANG=zh`（或 `zh-CN`）即可把所有通知、确认、选择器、诊断与预置描述切回中文；scaffold 会按当前语言写入预置描述。
@@ -904,7 +982,7 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，116 用例：i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
+npm test          # node:test，124 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
 npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
 npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```
