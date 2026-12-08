@@ -1,7 +1,7 @@
 {
   "name": "pi-scenes",
-  "version": "0.17.0",
-  "description": "Portable scene switcher for pi: bundle extensions, skills, prompt templates and MCP servers into a common layer + per-scene layers. Project overlay (.pi/scenes.json), export/import (json/dir/claude), scenes.lock, /scene hot-switch with live reload, and zero settings residue.",
+  "version": "0.18.0",
+  "description": "Portable scene switcher for pi: bundle extensions, skills, prompt templates and MCP servers into a common layer + per-scene layers. Project overlay, export/import, scenes.lock, budget estimates, switch receipt/history/undo, and a stats TUI.",
   "keywords": [
     "pi-package",
     "pi",
@@ -41,6 +41,7 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "@earendil-works/pi-ai": "*"
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-tui": "*"
   }
 }

@@ -1593,3 +1593,99 @@ test("v0.17 import：--as 支持中文名", async () => {
 	const p = JSON.parse(fs.readFileSync(core.paths.projectScenesFile, "utf8"));
 	assert.ok(p.scenes["中文场景"]);
 });
+
+// ── v0.18 T1：预算估算 ─────────────────────────────────────────────────
+test("v0.18 budget：skills/prompts/mcp 估算 + 包重量", () => {
+	const { core } = tmpBase();
+	const skillDir = path.join(core.paths.scenesRoot, "office", "skills");
+	fs.mkdirSync(path.join(skillDir, "demo"), { recursive: true });
+	fs.writeFileSync(
+		path.join(skillDir, "demo", "SKILL.md"),
+		"---\nname: demo\ndescription: A demo skill with a reasonably long description.\n---\n# Demo\n",
+	);
+	const promptDir = path.join(core.paths.scenesRoot, "office", "prompts");
+	fs.mkdirSync(promptDir, { recursive: true });
+	fs.writeFileSync(path.join(promptDir, "hello.md"), "---\ndescription: Say hello to the user\n---\n# Hello\n");
+	const pkgDir = path.join(core.paths.npmDir, "node_modules", "pi-x");
+	fs.mkdirSync(pkgDir, { recursive: true });
+	fs.writeFileSync(path.join(pkgDir, "package.json"), JSON.stringify({ version: "1.2.3" }));
+	fs.writeFileSync(path.join(pkgDir, "index.js"), "x".repeat(400));
+
+	core.saveScenes({
+		scenes: { office: { packages: ["npm:pi-x"], skills: [skillDir], prompts: [promptDir], mcpServers: { db: {} } } },
+	});
+	const b = core.estimateBudget(core.loadScenes(), "office");
+	assert.equal(b.skills.length, 1);
+	assert.ok(b.skills[0].tokens > 0);
+	assert.equal(b.prompts.length, 1);
+	assert.ok(b.prompts[0].tokens > 0);
+	assert.equal(b.mcpServers.length, 1);
+	assert.equal(b.packages.length, 1);
+	assert.equal(b.packages[0].version, "1.2.3");
+	assert.ok((b.packages[0].sizeBytes ?? 0) > 0);
+	assert.ok(b.totalTokens >= b.skillTokens + b.promptTokens);
+	assert.equal(b.approximate, true, "无运行时工具 → 静态估算");
+});
+
+test("v0.18 budget：运行时工具元数据优先，approximate=false", () => {
+	const { core } = tmpBase();
+	const pkgDir = path.join(core.paths.npmDir, "node_modules", "pi-x");
+	fs.mkdirSync(path.join(pkgDir, "dist"), { recursive: true });
+	fs.writeFileSync(path.join(pkgDir, "package.json"), JSON.stringify({ version: "1.0.0" }));
+	const sourcePath = path.join(pkgDir, "dist", "index.js");
+	fs.writeFileSync(sourcePath, "");
+	core.saveScenes({ scenes: { s: { packages: ["npm:pi-x"] } } });
+	const b = core.estimateBudget(core.loadScenes(), "s", {
+		tools: [{ name: "tool_x", description: "does x", parameters: { type: "object" }, sourcePath }],
+	});
+	assert.equal(b.tools.length, 1);
+	assert.ok(b.tools[0].tokens > 0);
+	assert.equal(b.approximate, false);
+});
+
+test("v0.18 budget：diffBudget 计算 token 差值", () => {
+	const { core } = tmpBase();
+	const skillDir = path.join(core.paths.scenesRoot, "office", "skills");
+	fs.mkdirSync(path.join(skillDir, "demo"), { recursive: true });
+	fs.writeFileSync(path.join(skillDir, "demo", "SKILL.md"), "---\nname: demo\ndescription: x\n---\n");
+	core.saveScenes({ scenes: { office: { skills: [skillDir] }, writing: {} } });
+	const d = core.diffBudget("office", "writing", core.loadScenes());
+	assert.ok(d.tokenDelta < 0, "writing 更轻");
+	assert.equal(d.toolDelta, 0);
+	assert.ok(d.tokenPercent !== null);
+});
+
+// ── v0.18 T3：切换历史 ─────────────────────────────────────────────────
+test("v0.18 history：记录、排序、上限与 lastSwitch", () => {
+	const { core } = tmpBase();
+	core.recordSwitch(null, "office", "project");
+	core.recordSwitch("office", "writing", "project");
+	core.recordSwitch("writing", null, "user");
+	const h = core.switchHistory();
+	assert.equal(h.length, 3);
+	assert.equal(h[0].to, "office");
+	assert.equal(core.lastSwitch()?.to, null);
+	assert.equal(core.lastSwitch()?.scope, "user");
+	for (let i = 0; i < 25; i++) core.recordSwitch(i % 2 ? "a" : "b", i % 2 ? "b" : "a", "project");
+	assert.ok(core.loadProjectState().history.length <= 20, "历史按层封顶 20");
+});
+
+test("v0.18 statsSnapshot：场景/资源/反思/冷却/历史", () => {
+	const { core } = tmpBase();
+	core.saveUsage({
+		autoEvolve: true,
+		perScene: { office: { sessions: 3, lastActive: "2026-12-01" } },
+		perResource: { "npm:pi-x": { toolCalls: 7, reflections: { useful: 2, unused: 1 } } },
+		unmanagedSeen: {},
+	});
+	core.saveProjectState({ active: "office", managed: { packages: [], skills: [] }, version: 2, suggest: { ignoreStreak: 2 } });
+	core.recordSwitch(null, "office", "project");
+	const s = core.statsSnapshot();
+	assert.equal(s.active, "office");
+	assert.equal(s.autoEvolve, true);
+	assert.equal(s.cooldown, 2);
+	assert.equal(s.scenes[0][0], "office");
+	assert.equal(s.resources[0].toolCalls, 7);
+	assert.equal(s.reflection[0].useful, 2);
+	assert.equal(s.history.length, 1);
+});

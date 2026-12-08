@@ -241,7 +241,7 @@ test("参数 Tab 补全：场景名+子命令全量列出、前缀过滤、多�
 	// scenes.json 缺失：不抛异常，仍补全子命令
 	fs.rmSync(path.join(dir, "scenes.json"));
 	const onlySubs = gc("");
-	assert.ok(onlySubs.length > 0 && onlySubs.every((i) => ["off", "status", "import", "export", "migrate", "init", "presets", "stats", "update-assets", "doctor", "diff", "lock", "evolve", "evolve auto", "suggest"].includes(i.value)));
+	assert.ok(onlySubs.length > 0 && onlySubs.every((i) => ["off", "status", "import", "export", "migrate", "init", "presets", "stats", "update-assets", "doctor", "diff", "lock", "measure", "history", "undo", "evolve", "evolve auto", "suggest"].includes(i.value)));
 	assert.deepEqual(gc("ini").map((i) => i.value), ["init"]);
 });
 
@@ -370,4 +370,112 @@ test("/scene import <dir> --project 解析 --project 并写项目层", async () 
 	const p = JSON.parse(fs.readFileSync(path.join(dir, "proj", "scenes.json"), "utf8"));
 	assert.ok(p.scenes.demo);
 	assert.deepEqual(p.scenes.demo.skills, ["./scenes/demo/skills"]);
+});
+
+test("/scene status 显示预算估算", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({ common: { packages: [], skills: [] }, scenes: { office: { description: "o", packages: [], skills: [] } } }),
+	);
+	fs.mkdirSync(path.join(dir, "proj"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "proj", "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+
+	const notes = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+	await handler("status", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("估算 prompt tokens")), JSON.stringify(notes));
+});
+
+test("/scene measure 显示预算差值", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({ common: { packages: [], skills: [] }, scenes: { office: { description: "o", packages: [], skills: [] } } }),
+	);
+	const notes = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+	await handler("measure office", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("差值")), JSON.stringify(notes));
+});
+
+test("/scene history 与 /scene undo 使用切换历史", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({ common: { packages: [], skills: [] }, scenes: { office: { description: "o", packages: [], skills: [] } } }),
+	);
+	fs.mkdirSync(path.join(dir, "proj"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "proj", "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+	// 前一个用例可能把 state 路径占位成目录，先清掉
+	fs.rmSync(path.join(dir, "proj", "scenes-state.json"), { recursive: true, force: true });
+	fs.writeFileSync(
+		path.join(dir, "proj", "scenes-state.json"),
+		JSON.stringify({
+			active: "office",
+			managed: { packages: [], skills: [] },
+			version: 2,
+			history: [{ at: "2026-12-08T00:00:00.000Z", from: null, to: "office", scope: "project" }],
+		}),
+	);
+
+	const notes = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => notes.push(["RELOADED", "x"]),
+	};
+
+	await handler("history", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("office")), JSON.stringify(notes));
+
+	notes.length = 0;
+	await handler("undo", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("已切换")), JSON.stringify(notes));
+	assert.ok(notes.some(([m]) => m === "RELOADED"), "undo 应触发 reload");
+});
+
+test("/scene stats 在非 TUI 模式降级为文本通知", async () => {
+	const notes = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		mode: "print",
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+	await handler("stats", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("场景会话")), JSON.stringify(notes));
 });

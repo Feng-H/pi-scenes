@@ -53,7 +53,7 @@
 | 切换失败率 | < 1% | 错误已可见/可回滚（v0.16）；真实失败率待埋点 |
 | 项目残留 | 0（新目录只加载 common） | 已达成 |
 | 可移植性 | 场景可 commit / 分享 / 复现 | ✅ v0.17（overlay + export/import + lock） |
-| 上下文节省可见性 | 切换前后 token 估算可见 | **未达成** |
+| 上下文节省可见性 | 切换前后 token 估算可见 | ✅ v0.18（budget + receipt + measure） |
 | 上游可复现 | lock + CI 健康检查 | ✅ v0.17（scenes.lock + CI） |
 
 ---
@@ -64,9 +64,9 @@
 
 1. **场景不可移植**：`scenes.json` 在 `~/.pi/agent/`，是机器全局的。无法随仓库走、无法分享、无法复现。→ **v0.17 已解决** 项目 overlay + export/import + lock。
 2. **隔离承诺不完整**：skill 项目级隔离成立，但 npm 扩展是全局单例；多项目并行会互相摘除。用户容易误解为「全隔离」。
-3. **不可观测**：没有上下文成本、没有切换 diff、没有诊断、错误静默。→ **v0.16 已补** doctor/diff/错误日志；上下文成本留到 v0.18。
+3. **不可观测**：没有上下文成本、没有切换 diff、没有诊断、错误静默。→ **v0.16/v0.18 已补** doctor/diff/错误日志 + 预算估算/切换回执。
 4. **不可复现**：git 包跟上游 HEAD，白名单 glob 随上游漂移；没有 lock、没有 CI。→ **v0.16/v0.17 已补** CI + 在线 preset 健康检查 + `scenes.lock`。
-5. **不可逆**：只有单份 `.scenes-bak`，没有切换历史 / 一键回滚。→ **v0.16 已补** 事务回滚；历史/undo 留到 v0.18。
+5. **不可逆**：只有单份 `.scenes-bak`，没有切换历史 / 一键回滚。→ **v0.16/v0.18 已补** 事务回滚 + `/scene history` / `/scene undo`。
 6. **首次体验重**：9 个预置场景、多个大 git 克隆，无体积/耗时预估。→ **v0.17 已补** `init --minimal`；体积预估留到 v0.18。
 7. **国际化与包装不足**：运行时全中文、npm keywords 只有 `pi-package`、无 GIF、无 docs site。→ **v0.16 已补** keywords；i18n/GIF 留到 v0.19。
 8. **新预置触达不到老用户**：只有 `coding` 做了迁移；`productivity`/`learning` 等新预设不会出现在老配置里。→ **v0.17 已补** `/scene presets` 安全合并。
@@ -112,15 +112,15 @@
 
 ---
 
-### v0.18 — Visible（让价值可感知）
+### v0.18 — Visible（让价值可感知）✅ 已完成
 
 **主题：把「省上下文」变成用户看得见的数字。**
 
-- [ ] **上下文预算**：`/scene status` 显示每个场景的 skill 数、工具数、粗估 token、git 包体积、是否需下载。
-- [ ] **切换回执**：`已切换：+3 skills / -2 tools / 预计 -4.2k prompt tokens`。
-- [ ] **`/scene stats` 升级为 TUI 面板**：场景使用趋势、工具调用热力、反思命中率、冷却状态。
-- [ ] **切换历史 + 一键回滚**：`/scene history`、`/scene undo`（保留最近 N 次快照）。
-- [ ] **`/scene measure`**：对当前场景做一次「加载 vs 不加载」的 token 估算对比。
+- [x] **上下文预算**：`/scene status` 显示 skills / prompts / tools 的估算 token、包版本与磁盘体积、是否共享/需下载。
+- [x] **切换回执**：`估算 tokens：5.1k → 3.4k（-1.7k）· tools -4`。
+- [x] **`/scene stats` 升级为 TUI 面板**：场景会话、资源调用 Top、反思命中率、冷却状态、最近切换；非 TUI 降级文本。
+- [x] **切换历史 + 一键回滚**：`/scene history`、`/scene undo`（每层保留最近 20 条）。
+- [x] **`/scene measure`**：当前场景 vs 目标场景/仅通用层的 token 估算对比。
 
 **验收**：用户能在 5 秒内回答「这个场景值不值得开」。
 
