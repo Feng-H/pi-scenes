@@ -10,6 +10,8 @@ import os from "node:os";
 import { spawnSync } from "node:child_process";
 import { makeCore, computeProposals, applyProposals } from "../extensions/scenes.ts";
 
+const PI_SCENES_ZH = (process.env.PI_SCENES_LANG ?? "").trim().toLowerCase().startsWith("zh");
+
 function tmpBase() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-scenes-test-"));
 	// v0.7：项目层也指向临时目录（否则默认 <cwd>/.pi 会污染仓库）
@@ -89,13 +91,16 @@ function expand(p) {
 }
 
 test("resolveScene：extends 链 union + 环检测", () => {
+	// 错误文案随 PI_SCENES_LANG 变化（英文 cycle / 中文 环）——断言双语任一命中
+	const cycleRe = PI_SCENES_ZH ? /环/ : /cycle/;
+	const notFoundRe = PI_SCENES_ZH ? /不存在/ : /Scene not found/;
 	const { core } = tmpBase();
 	const m = core.resolveScene("coding-debug", CFG);
 	// 沿链合并：子场景自身在前，父场景在后（union 顺序无功能影响）
 	assert.deepEqual(m.packages, ["npm:pi-ask", "npm:pi-carryover", { source: "npm:pi-docparser", skills: ["doc"] }]);
 	const cyclic = { scenes: { a: { extends: "b" }, b: { extends: "a" } } };
-	assert.throws(() => core.resolveScene("a", cyclic), /cycle/);
-	assert.throws(() => core.resolveScene("nope", CFG), /Scene not found/);
+	assert.throws(() => core.resolveScene("a", cyclic), cycleRe);
+	assert.throws(() => core.resolveScene("nope", CFG), notFoundRe);
 });
 
 test("切换：注入 managed、保留用户条目、切走精确摘除", () => {
