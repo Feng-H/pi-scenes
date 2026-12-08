@@ -3967,16 +3967,26 @@ export default function (pi: ExtensionAPI) {
 			const exactScene = sceneItems.find((i) => i.value.toLowerCase() === groupMatch[1]);
 			if (exactScene && !groupMatch[2]) return [exactScene];
 			const g = COMMAND_GROUPS.find((x) => x.name === groupMatch[1])!;
-			const sub = (groupMatch[2] ?? "").trim();
-			const literal = (a: string) => a.replace(/[\[\]<>&|]/g, " ").split(/\s+/).filter((w) => /^[a-z]/.test(w));
-			const items = g.commands
-				.filter((c) => !sub || c.name.startsWith(sub) || literal(c.args ?? "").some((w) => w.startsWith(sub)))
-				.map((c) => {
-					// evolve a → 补全出字面量参数（config evolve auto）
-					const argWord = sub ? literal(c.args ?? "").find((w) => w.startsWith(sub)) : undefined;
-					const value = argWord && c.name === sub ? `${g.name} ${c.name} ${argWord}` : `${g.name} ${c.name}`;
-					return { value, label: value, description: c.description };
-				});
+			const lit = (a: string) => a.replace(/[\[\]<>&|]/g, " ").split(/\s+/).filter((w) => /^[a-z]/.test(w));
+			const subWords = (groupMatch[2] ?? "").trim().split(/\s+/).filter(Boolean);
+			const items: Array<{ value: string; label: string; description?: string }> = [];
+			for (const c of g.commands) {
+				if (subWords.length === 0) {
+					items.push({ value: `${g.name} ${c.name}`, label: `${g.name} ${c.name}`, description: c.description });
+				} else if (subWords.length === 1) {
+					// 单词：命令名前缀 或 参数字面量前缀（evolve a → auto）
+					if (c.name.startsWith(subWords[0])) {
+						items.push({ value: `${g.name} ${c.name}`, label: `${g.name} ${c.name}`, description: c.description });
+					} else if (c.name === subWords[0]) {
+						const argWord = lit(c.args ?? "").find((w) => w.startsWith(subWords[0]));
+						if (argWord) items.push({ value: `${g.name} ${c.name} ${argWord}`, label: `${g.name} ${c.name} ${argWord}`, description: c.description });
+					}
+				} else if (c.name === subWords[0]) {
+					// 两词：命令 + 参数字面量前缀
+					const argWord = lit(c.args ?? "").find((w) => w.startsWith(subWords[1]));
+					if (argWord) items.push({ value: `${g.name} ${c.name} ${argWord}`, label: `${g.name} ${c.name} ${argWord}`, description: c.description });
+				}
+			}
 			return items.length ? items : null;
 		}
 
@@ -4012,14 +4022,27 @@ export default function (pi: ExtensionAPI) {
 		// 旧平铺名 → 新位置（仅在有输入且命令名前缀命中时出现；旧名本身仍可直接使用）
 		const legacy: Array<{ value: string; label: string; description?: string }> = [];
 		if (p) {
+			const words = p.split(/\s+/);
+			const lit = (a: string) => a.replace(/[\[\]<>&|]/g, " ").split(/\s+/).filter((w) => /^[a-z]/.test(w));
 			for (const g of COMMAND_GROUPS) {
 				for (const c of g.commands) {
-					if (!c.name.startsWith(p)) continue;
-					legacy.push({
-						value: `${g.name} ${c.name}`,
-						label: `${c.name} ${t("(now", "（现为")} ${g.name} ${c.name})`,
-						description: c.description,
-					});
+					// 单词：doctor → info doctor；两词：evolve a → config evolve auto
+					if (c.name.startsWith(p)) {
+						legacy.push({
+							value: `${g.name} ${c.name}`,
+							label: `${c.name} ${t("(now", "（现为")} ${g.name} ${c.name})`,
+							description: c.description,
+						});
+					} else if (words.length >= 2 && c.name === words[0]) {
+						const argWord = lit(c.args ?? "").find((w) => w.startsWith(words[1]));
+						if (argWord) {
+							legacy.push({
+								value: `${g.name} ${c.name} ${argWord}`,
+								label: `${p} ${t("(now", "（现为")} ${g.name} ${c.name} ${argWord})`,
+								description: c.description,
+							});
+						}
+					}
 				}
 			}
 		}

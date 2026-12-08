@@ -1,20 +1,30 @@
 # Recording the hero demo
 
-Goal: a 10–15 second GIF showing `/scene` switching, the status-bar badge and the switch receipt. This is the one step that needs a human at a real terminal — everything else (script, sizes, export) is prepared in-repo.
+Goal: a 10–15 second GIF showing `/scene` switching, the status-bar badge and the switch receipt.
+
+> **Why the seeded setup below:** on a fresh `PI_SCENES_DIR`, the session_start preset
+> migration used to write a fake `scenes.json` (only `code-poteto`, no `common`), which
+> broke `/scene init --minimal` → `/scene office`. Until that fix ships
+> ([#43](https://github.com/Feng-H/pi-scenes/issues/43)), `demo.sh` / `hero.tape` seed a
+> legal `scenes.json` (common + office + code-poteto) and boot pi from a **fresh agent
+> dir loading the local repo code**, fully offline. The real `~/.pi/agent` is never touched.
 
 ## 0. Prepare
 
 ```bash
-PI_SCENES_DIR=$(mktemp -d) docs/demo/demo.sh   # prints the session script into a throwaway dir
+docs/demo/demo.sh   # prepares 4 throwaway dirs and prints the launch line + session script
 ```
 
-Open `pi` in that directory. The scenes.json only has `common` + `office` (minimal scaffold).
+Paste the printed launch line (it exports `PI_CODING_AGENT_DIR`, `PI_SCENES_DIR`,
+`PI_SCENES_PROJECT_DIR` and starts `pi` inside a throwaway demo git repo). The seeded
+`scenes.json` only has `common` + `office` (+ `code-poteto`, present only to keep the
+boot migration silent); the scaffold receipt you see on camera is real.
 
 ## 1. Record with vhs (recommended, produces the GIF directly)
 
 Install: `brew install vhs` (needs `ttyd` and `ffmpeg`, brew pulls them).
 
-Create `docs/demo/hero.tape`:
+`docs/demo/hero.tape` is the source of truth for re-recording:
 
 ```tape
 Output docs/demo/hero.gif
@@ -25,19 +35,27 @@ Set Height 620
 Set Theme "Catppuccin Mocha"
 Set Padding 18
 
+# Isolated boot (fresh agent dir + seeded scenes.json), hidden from the GIF
+Hide
+Type "A=$(mktemp -d); S=$(mktemp -d); P=$(mktemp -d); D=$(mktemp -d); cp ~/.pi/agent/auth.json ~/.pi/agent/models.json $A/ 2>/dev/null; node docs/demo/seed-demo.mjs $S $P $A $PWD && cd $D && git init -q . && echo '# demo project' > README.md && export PI_CODING_AGENT_DIR=$A PI_SCENES_DIR=$S PI_SCENES_PROJECT_DIR=$P && pi"
+Enter
+Sleep 3000ms
+Show
+Sleep 500ms
+
 Type "/scene init --minimal"
 Enter
 Sleep 800ms
 
-Type "/scene office"
+Type "/scene measure office"
 Enter
 Sleep 1200ms
 
-Type "/scene status"
+Type "/scene office"
 Enter
 Sleep 1600ms
 
-Type "/scene measure code-matt-pocock"
+Type "/scene status"
 Enter
 Sleep 1400ms
 
@@ -46,7 +64,7 @@ Enter
 Sleep 900ms
 ```
 
-Run:
+Run from the repo root:
 
 ```bash
 vhs docs/demo/hero.tape
@@ -58,10 +76,16 @@ vhs docs/demo/hero.tape
 gifsicle -O3 --lossy=80 --colors 128 -o docs/demo/hero.opt.gif docs/demo/hero.gif
 ```
 
+Note: `measure` targets `office` (not `code-matt-pocock`) because the minimal scaffold
+only defines `common` + `office`, and it runs **before** the switch so the budget delta
+is non-zero.
+
 ## 2. Record with asciinema (alternative)
 
+Run the demo.sh flow manually, then:
+
 ```bash
-asciinema rec docs/demo/hero.cast   # run the same session
+asciinema rec docs/demo/hero.cast
 agg docs/demo/hero.cast docs/demo/hero.gif --theme monokai --font-size 20
 ```
 
@@ -70,8 +94,8 @@ agg docs/demo/hero.cast docs/demo/hero.gif --theme monokai --font-size 20
 ## 3. Ship it
 
 1. Name the final file `docs/demo/hero.gif`.
-2. Reference it at the top of `README.md` (both language sections) and in `site/index.html`:
-   `<img src="https://feng-h.github.io/pi-scenes/hero.gif" …>` or commit it under `site/`.
+2. Reference it at the top of `README.md` (both language sections) and in `site/index.html`;
+   commit it under `site/` so Pages serves `https://feng-h.github.io/pi-scenes/hero.gif`.
 3. Delete nothing else in `docs/demo/` — the tape is the source of truth for re-recording.
 
 ## Checklist before publishing
