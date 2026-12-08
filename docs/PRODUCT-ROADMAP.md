@@ -62,7 +62,7 @@
 
 按「阻碍推广」排序：
 
-1. **场景不可移植**：`scenes.json` 在 `~/.pi/agent/`，是机器全局的。无法随仓库走、无法分享、无法复现。
+1. **场景不可移植**：`scenes.json` 在 `~/.pi/agent/`，是机器全局的。无法随仓库走、无法分享、无法复现。→ **v0.17 已解决** 项目 overlay + export/import + lock。
 2. **隔离承诺不完整**：skill 项目级隔离成立，但 npm 扩展是全局单例；多项目并行会互相摘除。用户容易误解为「全隔离」。
 3. **不可观测**：没有上下文成本、没有切换 diff、没有诊断、错误静默。→ **v0.16 已补** doctor/diff/错误日志；上下文成本留到 v0.18。
 4. **不可复现**：git 包跟上游 HEAD，白名单 glob 随上游漂移；没有 lock、没有 CI。→ **v0.16 已补** CI + 在线 preset 健康检查；lock 留到 v0.17。
@@ -96,21 +96,17 @@
 
 ---
 
-### v0.17 — Portable（场景即代码）★ 产品分水岭
+### v0.17 — Portable（场景即代码）★ 产品分水岭 ✅ 已完成
 
 **主题：让场景能随项目走、能分享、能复现。**
 
-- [ ] **项目级 overlay**：支持 `<cwd>/.pi/scenes.json`，与全局 `scenes.json` 合并（项目优先）。
-  - 团队把场景定义 commit 进仓库，新人 clone 即用。
-- [ ] **`/scene export <name> [--format json|dir|claude]`**
-  - `json`：单场景定义；
-  - `dir`：含 vendored skills/prompts 的自包含目录；
-  - `claude`：反向导出为 Claude Plugin（与 `import` 对称）。
-- [ ] **`/scene import <file|dir|url>`**：除 Claude Plugin 外，支持导入 pi-scenes 场景包。
-- [ ] **`scenes.lock`**：记录解析后的 git commit + npm 版本；`/scene lock` / `/scene sync`。
-- [ ] **预置更新通道**：检测包内新增/变更预设，提示「合并新预设」，而不是静默缺失。
-- [ ] **`/scene init --minimal`**：只生成 common + 1 个场景，降低首次负担。
-- [ ] **场景 schema**：`https://pi.dev/schemas/scenes.schema.json`，编辑器补全 + 校验。
+- [x] **项目级 overlay**：`<cwd>/.pi/scenes.json` 与全局合并（项目优先，相对路径按 `.pi` 解析）。
+- [x] **`/scene export <name> [--format json|dir|claude]`**：单文件 / 自包含目录 / Claude Plugin。
+- [x] **`/scene import <file|dir|url>`**：自动识别场景包、场景集、Claude Plugin；默认项目层。
+- [x] **`scenes.lock`**：记录解析后的 git commit + npm 版本；`/scene lock` + doctor 漂移检测。
+- [x] **预置更新通道**：`/scene presets` 列出缺失预置并安全合入。
+- [x] **`/scene init --minimal`**：只生成 common + office；`--project` 写项目层。
+- [x] **场景 schema**：`scenes.schema.json` 随包提供、复制到场景文件旁、`$schema` 引用。
 
 **验收**：两个不同仓库各自带 `.pi/scenes.json`，互不干扰；`export → import` 往返等价；lock 后上游漂移可检测。
 

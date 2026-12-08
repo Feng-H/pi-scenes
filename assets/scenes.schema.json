@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Feng-H/pi-scenes/scenes.schema.json",
+  "title": "pi-scenes configuration",
+  "description": "Scene definitions for pi-scenes. Global: ~/.pi/agent/scenes.json. Project overlay: <cwd>/.pi/scenes.json.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "common": { "$ref": "#/$defs/scene" },
+    "scenes": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/scene" }
+    },
+    "evolve": {
+      "type": "object",
+      "properties": {
+        "patience": { "type": "integer", "minimum": 1 },
+        "absorbThreshold": { "type": "integer", "minimum": 1 },
+        "skillUnusedThreshold": { "type": "integer", "minimum": 1 },
+        "reflection": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "suggest": {
+      "type": "object",
+      "properties": { "enabled": { "type": "boolean" } },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "packageEntry": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "required": ["source"],
+          "properties": {
+            "source": { "type": "string", "minLength": 1 },
+            "autoload": { "type": "boolean" },
+            "skills": { "type": "array", "items": { "type": "string" } },
+            "extensions": { "type": "array", "items": { "type": "string" } },
+            "prompts": { "type": "array", "items": { "type": "string" } },
+            "themes": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "scene": {
+      "type": "object",
+      "properties": {
+        "description": { "type": "string" },
+        "icon": { "type": "string" },
+        "extends": { "type": "string" },
+        "packages": { "type": "array", "items": { "$ref": "#/$defs/packageEntry" } },
+        "skills": { "type": "array", "items": { "type": "string" } },
+        "prompts": { "type": "array", "items": { "type": "string" } },
+        "mcpServers": { "type": "object", "additionalProperties": true },
+        "keywords": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    }
+  }
+}
