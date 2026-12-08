@@ -5,6 +5,12 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.19.4 (2026-12-09)
+
+- **UI language switch command + unified descriptions**:
+  - **`/scene config lang [en|zh]`** — switches every notification, picker, completion and diagnostic at runtime and persists the choice in `scenes.json` (`"lang"`). Precedence: `scenes.json lang` > `PI_SCENES_LANG` > English.
+  - **Built-in preset descriptions now render in the active language** — a translation table maps each preset scene's stored description (either language variant) to the active one, so the picker no longer mixes English group labels with Chinese scene descriptions. Custom (user-edited) descriptions are never rewritten.
+
 ### v0.19.3 (2026-12-09)
 
 - **Fix: fresh installs no longer get a fake `scenes.json`** — the session-start preset migration now no-ops when no user `scenes.json` exists. Previously a fresh directory (new machine, fresh `PI_SCENES_DIR`, first-ever install) got a migration artifact containing only `code-poteto` written behind its back, which pre-empted the first-run scaffold and broke the minimal path (`/scene init --minimal` → `/scene office` errored with `Scene not found: office (available: code-poteto)`) ([#43](https://github.com/Feng-H/pi-scenes/issues/43)). Upgrade migration for existing users (`coding` → `code-matt-pocock` rename + `code-poteto` injection) is unchanged.
