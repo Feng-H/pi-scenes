@@ -11,6 +11,13 @@ Goal: a 10–15 second GIF showing `/scene` switching, the status-bar badge and 
 
 ## 0. Prepare
 
+> **⚠️ v0.19.2 note:** the first recording captured issue #43 (a seeded scenes.json
+> without `office` → red "Scene not found" at 3.2s), so the GIF is held out of the
+> release. Re-record **after** the #43 fix merges; `docs/demo/seed-demo.mjs` builds
+> a session that exercises the migration path safely.
+
+## 0. Prepare
+
 ```bash
 docs/demo/demo.sh   # prepares 4 throwaway dirs and prints the launch line + session script
 ```
