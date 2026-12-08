@@ -3683,6 +3683,8 @@ const PRESET_KEYWORDS: Record<string, { strong: string[]; weak: string[] }> = {
 };
 
 /** v0.19.2 命令分组：一级只留热路径，其余按用途归组；旧平铺名仍是可用别名 */
+const GROUP_NAMES = ["info", "config", "registry", "share"];
+
 const COMMAND_GROUPS: Array<{
 	name: string;
 	label: string;
@@ -3959,14 +3961,22 @@ export default function (pi: ExtensionAPI) {
 			return { value: name, label: `${icon} ${name}`, description: desc };
 		});
 
-		// 组内补全：前缀形如 "info" / "info d"
-		const groupMatch = p.match(/^(info|config|registry|share)(?:\s+(.*))?$/);
+		// 组内补全：前缀形如 "info" / "info d"；场景精确同名时场景优先
+		const groupMatch = p.match(new RegExp(`^(${GROUP_NAMES.join("|")})(?:\\s+(.*))?$`));
 		if (groupMatch) {
+			const exactScene = sceneItems.find((i) => i.value.toLowerCase() === groupMatch[1]);
+			if (exactScene && !groupMatch[2]) return [exactScene];
 			const g = COMMAND_GROUPS.find((x) => x.name === groupMatch[1])!;
 			const sub = (groupMatch[2] ?? "").trim();
+			const literal = (a: string) => a.replace(/[\[\]<>&|]/g, " ").split(/\s+/).filter((w) => /^[a-z]/.test(w));
 			const items = g.commands
-				.filter((c) => !sub || c.name.startsWith(sub))
-				.map((c) => ({ value: `${g.name} ${c.name}`, label: `${g.name} ${c.name}`, description: c.description }));
+				.filter((c) => !sub || c.name.startsWith(sub) || literal(c.args ?? "").some((w) => w.startsWith(sub)))
+				.map((c) => {
+					// evolve a → 补全出字面量参数（config evolve auto）
+					const argWord = sub ? literal(c.args ?? "").find((w) => w.startsWith(sub)) : undefined;
+					const value = argWord && c.name === sub ? `${g.name} ${c.name} ${argWord}` : `${g.name} ${c.name}`;
+					return { value, label: value, description: c.description };
+				});
 			return items.length ? items : null;
 		}
 
@@ -4015,7 +4025,11 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		const seen = new Set<string>();
-		const dedup = [...items, ...legacy].filter((i) => (seen.has(i.value) ? false : (seen.add(i.value), true)));
+		const dedup = [...items, ...legacy].filter((i) => {
+			if (seen.has(i.value)) return false;
+			seen.add(i.value);
+			return true;
+		});
 		return dedup.length ? dedup : null;
 	}
 
@@ -4051,8 +4065,12 @@ export default function (pi: ExtensionAPI) {
 			{
 				const tokens = arg.split(/\s+/).filter(Boolean);
 				const first = tokens[0];
-				const isGroup = first && COMMAND_GROUPS.some((g) => g.name === first);
-				const isScene = Boolean(first && core.loadScenes().scenes?.[first]);
+				let isGroup = false;
+				let isScene = false;
+				try {
+					isGroup = Boolean(first) && !core.loadScenes().scenes?.[first] && COMMAND_GROUPS.some((g) => g.name === first);
+					isScene = Boolean(first && core.loadScenes().scenes?.[first]);
+				} catch { /* 配置不可读：按普通参数走 */ }
 				if (isGroup && !isScene) {
 					if (tokens.length === 1) {
 						const g = COMMAND_GROUPS.find((x) => x.name === first)!;

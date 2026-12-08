@@ -584,3 +584,43 @@ test("/scene 分组：场景名优先于组名（info 既是场景也是组名�
 	assert.ok(notes.some(([m]) => String(m).includes("Switched to")), JSON.stringify(notes));
 	assert.ok(notes.some(([m]) => m === "RELOADED"), "场景名优先：应触发切换而非列组");
 });
+
+test("分组补全：场景同名优先、evolve auto 字面量、分组单独列出", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({
+			common: { packages: [], skills: [] },
+			scenes: { info: { description: "同名场景", packages: [], skills: [] } },
+		}),
+	);
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+
+	// 场景精确同名 → 补全场景而非组子命令
+	const exact = handler.getArgumentCompletions("info");
+	assert.deepEqual(exact.map((i) => i.value), ["info"]);
+
+	// evolve auto 字面量补全（分组形式）
+	const auto = handler.getArgumentCompletions("config evolve a");
+	assert.ok(auto.some((i) => i.value === "config evolve auto"), JSON.stringify(auto));
+	// 旧形式两词也补全到新位置
+	const legacyAuto = handler.getArgumentCompletions("evolve a");
+	assert.ok(legacyAuto.some((i) => i.value === "config evolve auto"), JSON.stringify(legacyAuto));
+
+	// 分组单独列出该组命令
+	const notes = [];
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+	await handler.handler("registry", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("registry search") && String(m).includes("registry add")), JSON.stringify(notes));
+});

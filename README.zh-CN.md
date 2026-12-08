@@ -4,6 +4,10 @@
   <a href="https://feng-h.github.io/pi-scenes/"><img src="assets/banner.svg" alt="pi-scenes 横幅" width="100%" /></a>
 </p>
 
+<p align="center">
+  <img src="https://feng-h.github.io/pi-scenes/hero.gif" alt="pi-scenes 演示：/scene 切换、状态栏徽标、预算回执" width="100%" />
+</p>
+
 [![npm version](https://img.shields.io/npm/v/pi-scenes.svg?color=blue)](https://www.npmjs.com/package/pi-scenes)
 [![npm downloads](https://img.shields.io/npm/dt/pi-scenes.svg?color=green)](https://www.npmjs.com/package/pi-scenes)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -31,7 +35,7 @@ pi install npm:pi-scenes     # 安装
 | **可见** | token 预算估算、切换回执、历史 + undo、stats TUI |
 | **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene doctor` |
 | **多语言** | 默认英文；`PI_SCENES_LANG=zh` 切中文 |
-| **要求** | Node ≥ 22 · pi 1.8+ · 124 个测试 · MIT |
+| **要求** | Node ≥ 22 · pi 1.8+ · 125 个测试 · MIT |
 
 > **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene search`、`/scene add`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 

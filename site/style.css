@@ -146,3 +146,5 @@ footer {
   padding: 0.15em 0.7em;
 }
 .banner { display: block; width: 100%; max-width: 1000px; margin: 0 auto 2rem; border: 1px solid var(--border); border-radius: 12px; }
+
+.heroimg { display: block; width: 100%; max-width: 1000px; margin: 0 auto 2rem; border: 1px solid var(--border); border-radius: 12px; }
