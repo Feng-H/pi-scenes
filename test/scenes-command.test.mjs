@@ -479,3 +479,64 @@ test("/scene stats 在非 TUI 模式降级为文本通知", async () => {
 	await handler("stats", ctx);
 	assert.ok(notes.some(([m]) => String(m).includes("场景会话")), JSON.stringify(notes));
 });
+
+
+test("切换回执包含估算 tokens 与 tools", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({
+			common: { packages: ["npm:pi-scenes"], skills: [] },
+			scenes: { coding: { packages: ["npm:pi-scenes"], skills: [] } },
+		}),
+	);
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: ["npm:pi-scenes"], skills: [] }));
+	fs.mkdirSync(path.join(dir, "proj"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "proj", "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+	fs.rmSync(path.join(dir, "proj", "scenes-state.json"), { recursive: true, force: true });
+
+	const notes = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+	await handler("coding", ctx);
+	const receipt = notes.find(([m]) => String(m).includes("已切换"));
+	assert.ok(receipt && String(receipt[0]).includes("估算 tokens"), JSON.stringify(notes));
+	assert.ok(receipt && String(receipt[0]).includes("tools"), JSON.stringify(notes));
+});
+
+test("/scene stats 在 TUI 模式调用 custom 面板", async () => {
+	let rendered = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		mode: "tui",
+		ui: {
+			notify: () => {},
+			custom: async (factory) => {
+				const tui = { requestRender: () => {} };
+				const theme = { fg: (_c, s) => s };
+				const keybindings = { matches: () => false };
+				const comp = factory(tui, theme, keybindings, () => {});
+				rendered = comp.render(80);
+			},
+		},
+		reload: async () => {},
+	};
+	await handler("stats", ctx);
+	assert.ok(rendered.some((l) => String(l).includes("pi-scenes stats")), JSON.stringify(rendered));
+});

@@ -1658,14 +1658,15 @@ test("v0.18 budget：diffBudget 计算 token 差值", () => {
 // ── v0.18 T3：切换历史 ─────────────────────────────────────────────────
 test("v0.18 history：记录、排序、上限与 lastSwitch", () => {
 	const { core } = tmpBase();
-	core.recordSwitch(null, "office", "project");
-	core.recordSwitch("office", "writing", "project");
-	core.recordSwitch("writing", null, "user");
+	core.recordSwitch(null, "office", "project", "user");
+	core.recordSwitch("office", "writing", "project", "project");
+	core.recordSwitch("writing", null, "user", "project");
 	const h = core.switchHistory();
 	assert.equal(h.length, 3);
 	assert.equal(h[0].to, "office");
 	assert.equal(core.lastSwitch()?.to, null);
 	assert.equal(core.lastSwitch()?.scope, "user");
+	assert.equal(core.lastSwitch()?.fromScope, "project", "undo 应回到 from 所在层");
 	for (let i = 0; i < 25; i++) core.recordSwitch(i % 2 ? "a" : "b", i % 2 ? "b" : "a", "project");
 	assert.ok(core.loadProjectState().history.length <= 20, "历史按层封顶 20");
 });
@@ -1676,7 +1677,7 @@ test("v0.18 statsSnapshot：场景/资源/反思/冷却/历史", () => {
 		autoEvolve: true,
 		perScene: { office: { sessions: 3, lastActive: "2026-12-01" } },
 		perResource: { "npm:pi-x": { toolCalls: 7, reflections: { useful: 2, unused: 1 } } },
-		unmanagedSeen: {},
+		unmanagedSeen: { "npm:pi-y": { count: 2, lastSeen: "2026-12-01", scenes: ["office"] } },
 	});
 	core.saveProjectState({ active: "office", managed: { packages: [], skills: [] }, version: 2, suggest: { ignoreStreak: 2 } });
 	core.recordSwitch(null, "office", "project");
@@ -1687,5 +1688,6 @@ test("v0.18 statsSnapshot：场景/资源/反思/冷却/历史", () => {
 	assert.equal(s.scenes[0][0], "office");
 	assert.equal(s.resources[0].toolCalls, 7);
 	assert.equal(s.reflection[0].useful, 2);
+	assert.equal(s.unmanaged[0].count, 2);
 	assert.equal(s.history.length, 1);
 });

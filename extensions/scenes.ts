@@ -305,6 +305,13 @@ export interface SwitchRecord {
 	from: string | null;
 	to: string | null;
 	scope: "project" | "user";
+	/** 撤销时应回到的层（from 所在层）；旧记录缺省回退 scope */
+	fromScope?: "project" | "user";
+}
+
+export interface SceneSession {
+	sessions: number;
+	lastActive: string;
 }
 
 export interface SceneImportReport {
@@ -391,6 +398,10 @@ function removeFrom<T>(arr: T[] | undefined, targets: T[]): T[] {
 
 function specOf(e: PackageEntry): string {
 	return typeof e === "string" ? e : e.source;
+}
+
+function signOf(n: number): string {
+	return n >= 0 ? "+" : "-";
 }
 
 /** 资源 key → 短标签（canonical JSON 或路径末两段） */
@@ -2913,6 +2924,10 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 	}
 
+	function formatBudget(b: SceneBudget): string {
+		return `~${formatTokens(b.totalTokens)}（skills ${formatTokens(b.skillTokens)} · prompts ${formatTokens(b.promptTokens)} · tools ${formatTokens(b.toolTokens)}${b.approximate ? "，估算" : ""}）`;
+	}
+
 	function frontmatterOf(file: string): { name?: string; description?: string; hint?: string } {
 		try {
 			const head = fs.readFileSync(file, "utf8").slice(0, 2500);
@@ -3088,10 +3103,18 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		};
 	}
 
-	function recordSwitch(from: string | null, to: string | null, scope: "project" | "user"): void {
+	function recordSwitch(
+		from: string | null,
+		to: string | null,
+		scope: "project" | "user",
+		fromScope?: "project" | "user",
+	): void {
 		if (from === to) return;
 		const st = scope === "project" ? loadProjectState() : loadUserState();
-		const history = [...(st.history ?? []), { at: new Date().toISOString(), from, to, scope }].slice(-20);
+		const history = [
+			... (st.history ?? []),
+			{ at: new Date().toISOString(), from, to, scope, fromScope: fromScope ?? scope },
+		].slice(-20);
 		const next = { ...st, history };
 		if (scope === "project") saveProjectState(next);
 		else saveUserState(next);
@@ -3111,9 +3134,10 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		active: string | null;
 		autoEvolve: boolean;
 		cooldown: number;
-		scenes: Array<[string, { sessions: number; lastActive: string }]>;
+		scenes: Array<[string, SceneSession]>;
 		resources: Array<{ key: string; label: string; toolCalls: number; absentStreak?: number }>;
 		reflection: Array<{ key: string; label: string; useful: number; unused: number }>;
+		unmanaged: Array<{ label: string; count: number; scenes: string[] }>;
 		history: SwitchRecord[];
 	} {
 		const usage = loadUsage();
@@ -3126,6 +3150,9 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		const reflection = Object.entries(usage.perResource)
 			.filter(([, r]) => r.reflections)
 			.map(([key, r]) => ({ key, label: shortLabel(key), useful: r.reflections!.useful, unused: r.reflections!.unused }));
+		const unmanaged = Object.entries(usage.unmanagedSeen)
+			.filter(([, u]) => u.count > 0)
+			.map(([key, u]) => ({ label: shortLabel(key), count: u.count, scenes: u.scenes }));
 		return {
 			active: effectiveActive(),
 			autoEvolve: usage.autoEvolve ?? false,
@@ -3133,6 +3160,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			scenes,
 			resources,
 			reflection,
+			unmanaged,
 			history: switchHistory().slice(-10),
 		};
 	}
@@ -3254,6 +3282,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		estimateBudget,
 		diffBudget,
 		formatTokens,
+		formatBudget,
 		recordSwitch,
 		switchHistory,
 		lastSwitch,
@@ -3356,6 +3385,7 @@ export default function (pi: ExtensionAPI) {
 	async function doSwitch(ctx: any, name: string | null, scope: "user" | "project"): Promise<void> {
 		const cfg = core.loadScenes();
 		const from = core.effectiveActive();
+		const fromScope = core.effectiveScope();
 		if (name && !cfg.scenes?.[name]) {
 			ctx.ui.notify(`场景不存在：${name}（可用：${Object.keys(cfg.scenes ?? {}).join(", ") || "无"}）`, "error");
 			return;
@@ -3439,7 +3469,7 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 		try {
-			core.recordSwitch(from, name, scope); // v0.18 切换历史 / undo
+			core.recordSwitch(from, name, scope, fromScope); // v0.18 切换历史 / undo
 		} catch { /* 历史记录失败不阻断切换 */ }
 		if (scope === "project" && name) {
 			try {
@@ -3454,8 +3484,7 @@ export default function (pi: ExtensionAPI) {
 			const toBudget = core.estimateBudget(cfg, name, name === from ? { tools: runtimeToolsForBudget() } : undefined);
 			const tokenDelta = toBudget.totalTokens - fromBudget.totalTokens;
 			const toolDelta = toBudget.tools.length - fromBudget.tools.length;
-			const sign = (n: number) => (n >= 0 ? "+" : "-");
-			receipt = `\n  估算 tokens：~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)}（${sign(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}）· tools ${sign(toolDelta)}${Math.abs(toolDelta)}`;
+			receipt = `\n  估算 tokens：~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)}（${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}）· tools ${signOf(toolDelta)}${Math.abs(toolDelta)}`;
 		} catch { /* 估算失败不阻断切换 */ }
 		ctx.ui.notify(
 			`已切换到 ${label}\n  +${r.addedPackages.length} 包 +${r.addedSkills.length} skill · -${r.removedPackages.length} 包 -${r.removedSkills.length} skill · 模板目录 ${promptCount}/${target.prompts.length}${receipt}\n  正在热重载…`,
@@ -3567,7 +3596,7 @@ export default function (pi: ExtensionAPI) {
 			const user = core.loadUserState();
 			const active = core.effectiveActive();
 				const target = core.computeTarget(active, cfg);
-				const budget = core.estimateBudget(cfg, active);
+				const budget = core.estimateBudget(cfg, active, { tools: runtimeToolsForBudget() });
 				const collisions = core.findSpecCollisions(cfg);
 				const lines = [
 					`项目场景文件：${fs.existsSync(core.paths.projectScenesFile) ? core.paths.projectScenesFile : "（无，仅全局层）"}`,
@@ -3744,15 +3773,12 @@ export default function (pi: ExtensionAPI) {
 				}
 				const current = core.effectiveActive();
 				const d = core.diffBudget(current, target, cfg, { tools: runtimeToolsForBudget() });
-				const fmt = (b: typeof d.from) =>
-					`~${core.formatTokens(b.totalTokens)}（skills ${core.formatTokens(b.skillTokens)} · prompts ${core.formatTokens(b.promptTokens)} · tools ${core.formatTokens(b.toolTokens)}${b.approximate ? "，估算" : ""}）`;
 				const pct = d.tokenPercent === null ? "" : `（${d.tokenPercent >= 0 ? "+" : ""}${d.tokenPercent}%）`;
-				const sign = (n: number) => (n >= 0 ? "+" : "-");
 				ctx.ui.notify(
 					[
-						`当前：${current ?? "仅通用层"} ${fmt(d.from)}`,
-						`目标：${target ?? "仅通用层"} ${fmt(d.to)}`,
-						`差值：${sign(d.tokenDelta)}${core.formatTokens(Math.abs(d.tokenDelta))} tokens${pct} · tools ${sign(d.toolDelta)}${Math.abs(d.toolDelta)}`,
+						`当前：${current ?? "仅通用层"} ${core.formatBudget(d.from)}`,
+						`目标：${target ?? "仅通用层"} ${core.formatBudget(d.to)}`,
+						`差值：${signOf(d.tokenDelta)}${core.formatTokens(Math.abs(d.tokenDelta))} tokens${pct} · tools ${signOf(d.toolDelta)}${Math.abs(d.toolDelta)}`,
 						"（字符数 ÷ 4 估算；tools 优先用运行时注册表）",
 					].join("\n"),
 					"info",
@@ -3783,7 +3809,7 @@ export default function (pi: ExtensionAPI) {
 					ctx.ui.notify("没有可撤销的切换", "info");
 					return;
 				}
-				await doSwitch(ctx, last.from, last.scope);
+				await doSwitch(ctx, last.from, last.fromScope ?? last.scope);
 				return;
 			}
 
@@ -3930,26 +3956,24 @@ export default function (pi: ExtensionAPI) {
 	function getRuntimeToolMap(): Map<string, string> {
 		if (runtimeToolMap) return runtimeToolMap;
 		runtimeToolMap = new Map();
-		try {
-			const all = (pi as any).getAllTools?.() ?? [];
-			for (const t of all) {
-				const sourcePath = t?.sourceInfo?.path;
-				if (!sourcePath) continue;
-				const pkg = core.toolSourcePackage(sourcePath);
-				if (pkg) runtimeToolMap.set(t.name, pkg);
-			}
-		} catch { /* registry 不可用：退回静态扫描 */ }
+		for (const t of runtimeToolsForBudget()) {
+			if (!t.sourcePath) continue;
+			const pkg = core.toolSourcePackage(t.sourcePath);
+			if (pkg) runtimeToolMap.set(t.name, pkg);
+		}
 		return runtimeToolMap;
 	}
 	/** v0.18 预算估算用：把运行时工具元数据传给 core */
 	function runtimeToolsForBudget(): ToolMeta[] {
 		try {
-			return ((pi as any).getAllTools?.() ?? []).map((t: any) => ({
-				name: t?.name,
-				description: t?.description,
-				parameters: t?.parameters,
-				sourcePath: t?.sourceInfo?.path,
-			}));
+			return ((pi as any).getAllTools?.() ?? [])
+				.map((t: any) => ({
+					name: String(t?.name ?? ""),
+					description: t?.description,
+					parameters: t?.parameters,
+					sourcePath: t?.sourceInfo?.path,
+				}))
+				.filter((t: ToolMeta) => t.name.length > 0);
 		} catch {
 			return [];
 		}
@@ -4001,6 +4025,12 @@ export default function (pi: ExtensionAPI) {
 			const total = r.useful + r.unused;
 			const rate = total ? Math.round((r.useful / total) * 100) : 0;
 			lines.push(`  ${r.label.padEnd(28)} ✓${r.useful} / ✗${r.unused}（${rate}%）`);
+		}
+		lines.push("");
+		lines.push("未纳管观察：");
+		if (!s.unmanaged.length) lines.push("  —");
+		for (const u of s.unmanaged.slice(0, 8)) {
+			lines.push(`  ${u.label.padEnd(28)} ×${u.count}${u.scenes.length ? ` (${u.scenes.join("/")})` : ""}`);
 		}
 		lines.push("");
 		lines.push("最近切换：");
@@ -4067,7 +4097,7 @@ export default function (pi: ExtensionAPI) {
 
 	async function showStats(ctx: any): Promise<void> {
 		const lines = buildStatsLines();
-		if (ctx?.mode === "tui" && typeof ctx?.ui?.custom === "function") {
+		if (typeof ctx?.ui?.custom === "function") {
 			const ok = await showStatsTui(ctx, lines);
 			if (ok) return;
 		}
