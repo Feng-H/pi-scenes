@@ -26,6 +26,11 @@ boot migration silent); the scaffold receipt you see on camera is real.
 
 Install: `brew install vhs` (needs `ttyd` and `ffmpeg`, brew pulls them).
 
+> If brew 404s on the `HOMEBREW_BOTTLE_DOMAIN` mirror (e.g. aliyun lagging behind on
+> new formulas), the bottle tarball may already sit in
+> `~/Library/Caches/Homebrew/downloads/` — extract the binary straight into
+> `/opt/homebrew/bin` (that is how vhs 2.0.0 landed here).
+
 `docs/demo/hero.tape` is the source of truth for re-recording:
 
 ```tape
@@ -93,6 +98,22 @@ vhs docs/demo/hero.tape
 gifsicle -O3 --lossy=80 --colors 128 -o docs/demo/hero.opt.gif docs/demo/hero.gif
 ```
 
+Verify against the checklist without scrubbing by hand — extract frames and read them:
+
+```bash
+ffprobe -v error -show_entries format=duration -of default=nw=1 docs/demo/hero.gif
+mkdir -p /tmp/hero-frames && for t in 0.8 2.0 4.8 7.5 10.5 13.0; do
+  ffmpeg -v error -ss $t -i docs/demo/hero.gif -frames:v 1 /tmp/hero-frames/f$t.png -y
+done
+# then eyeball the PNGs: clean boot → scaffold receipt → measure receipt →
+# 📄 office badge → status panel → badge cleared after off; zero error lines
+```
+
+Gotcha: every command presses **Enter twice** (see the comment inside the tape).
+An exact scene name keeps pi's argument-completion popup open, so a single Enter
+is intercepted as "accept completion" and the next command concatenates into the
+same input line (`office/scene status`).
+
 Note: `measure` targets `office` (not `code-matt-pocock`) because the minimal scaffold
 only defines `common` + `office`, and it runs **before** the switch so the budget delta
 is non-zero.
@@ -114,6 +135,17 @@ agg docs/demo/hero.cast docs/demo/hero.gif --theme monokai --font-size 20
 2. Reference it at the top of `README.md` (both language sections) and in `site/index.html`;
    commit it under `site/` so Pages serves `https://feng-h.github.io/pi-scenes/hero.gif`.
 3. Delete nothing else in `docs/demo/` — the tape is the source of truth for re-recording.
+
+Pages deploy failing with *"No artifacts / Multiple artifacts named github-pages"*?
+`gh run rerun --failed` re-runs the whole deploy job, so `upload-pages-artifact`
+uploads a second `github-pages` artifact and the deploy becomes ambiguous. Delete
+the run's artifacts, then re-run the **whole** workflow:
+
+```bash
+gh api repos/Feng-H/pi-scenes/actions/runs/<run-id>/artifacts --jq '.artifacts[].id' \
+  | xargs -I{} gh api --method DELETE repos/Feng-H/pi-scenes/actions/artifacts/{}
+gh run rerun <run-id>
+```
 
 ## Checklist before publishing
 
