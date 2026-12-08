@@ -32,7 +32,7 @@ pi install npm:pi-scenes     # install
 | **Visible** | Token budget estimates, switch receipts, history + undo, stats TUI |
 | **Safe** | Only touches entries it injected; transactional writes; `/scene undo`; `/scene doctor` |
 | **i18n** | English default; `PI_SCENES_LANG=zh` for Chinese |
-| **Requires** | Node ≥ 22 · pi 1.8+ · 126 tests, MIT |
+| **Requires** | Node ≥ 22 · pi 1.8+ · 130 tests, MIT |
 
 > **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene search`, `/scene add`), `scenes.lock`, approximate token budget per scene (`/scene status`, `/scene measure`), switch history with undo, usage-driven self-evolution, and a `doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
 
@@ -83,7 +83,7 @@ Then `/reload` and `/scene` is live.
 /scene undo            # return to the previous scene
 
 /scene info …          # doctor · diff <name> · measure [name] · stats · history
-/scene config …        # init [--minimal|--project] · presets · migrate · suggest · evolve · update-assets · lock
+/scene config …        # init [--minimal|--project] · presets · migrate · suggest · evolve · update-assets · lock · lang
 /scene registry …      # search [query] · add owner/repo
 /scene share …         # export <name> · import <file|dir|url>
 ```
@@ -105,6 +105,7 @@ Group details:
 /scene config evolve [auto]   # usage-driven absorb/retire proposals (confirm-first)
 /scene config update-assets   # sync preset templates/skills (edits kept)
 /scene config lock            # write scenes.lock (npm versions + git commits)
+/scene config lang zh         # switch UI language (persisted; en to switch back)
 
 /scene registry search [query]  # community presets (Feng-H/pi-scenes-presets)
 /scene registry add owner/repo  # install a scene straight from a repo
@@ -329,6 +330,7 @@ Guardrails: one hint per session max (both lines share the budget); silent while
 | `evolve.reflection` | opt-in end-of-session LLM reflection (default `false`; fire-and-forget, never blocks quit) |
 | `scenes.<name>.keywords` | v0.14 intent-hint keywords (weight 2), stacked on the built-in preset tables |
 | `suggest.enabled` | master switch for scene suggestions (default on; `/scene suggest on\|off`) |
+| `lang` | UI language persisted by `/scene config lang` (`en` \| `zh`; overrides `PI_SCENES_LANG`) |
 
 ## Scene-scoped prompt templates (v0.8)
 
@@ -398,7 +400,14 @@ A scripted session lives in [`docs/demo/demo.sh`](docs/demo/demo.sh); [`docs/dem
 
 ## English first, 中文可选 (v0.19)
 
-Runtime feedback defaults to **English**. Set `PI_SCENES_LANG=zh` (or `zh-CN`) to switch every notification, confirm, picker, diagnostic and preset description to Chinese. Presets scaffold in the active language.
+Runtime feedback defaults to **English**. Two ways to switch to Chinese — every notification, confirm, picker, diagnostic and built-in preset description follows:
+
+```text
+/scene config lang zh      # runtime switch, persisted in scenes.json (recommended)
+PI_SCENES_LANG=zh          # environment variable
+```
+
+`/scene config lang en` switches back; `/scene config lang` shows the current language. The persisted choice overrides the environment variable. Built-in preset descriptions are translated at display time (older scaffolds written in Chinese render in English and vice-versa); custom descriptions are never rewritten. Presets scaffold in the active language.
 
 ## MCP security (v0.19)
 

@@ -32,7 +32,7 @@ pi install npm:pi-scenes     # 安装
 | **可见** | token 预算估算、切换回执、历史 + undo、stats TUI |
 | **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene doctor` |
 | **多语言** | 默认英文；`PI_SCENES_LANG=zh` 切中文 |
-| **要求** | Node ≥ 22 · pi 1.8+ · 126 个测试 · MIT |
+| **要求** | Node ≥ 22 · pi 1.8+ · 130 个测试 · MIT |
 
 > **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene search`、`/scene add`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 
@@ -85,7 +85,7 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene undo            # 回到上一个场景
 
 /scene info …          # doctor · diff <名> · measure [名] · stats · history
-/scene config …        # init · presets · migrate · suggest · evolve · update-assets · lock
+/scene config …        # init · presets · migrate · suggest · evolve · update-assets · lock · lang
 /scene registry …      # search [关键词] · add owner/repo
 /scene share …         # export <名> · import <文件|目录|URL>
 ```
@@ -107,6 +107,7 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene config evolve [auto]   # 用量驱动的吸收/淘汰提案
 /scene config update-assets   # 同步预置模板/skill（改过的保留）
 /scene config lock            # 写 scenes.lock（npm 版本 + git commit）
+/scene config lang zh         # 切换界面语言（持久化，en 切回）
 
 /scene registry search [关键词]  # 搜索社区预置（Feng-H/pi-scenes-presets）
 /scene registry add owner/repo   # 从仓库直接安装场景
@@ -324,6 +325,7 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 | `evolve.reflection` | 会话结束 LLM 反思开关（默认 `false`；开启后 fire-and-forget，绝不阻塞退出） |
 | `scenes.<name>.keywords` | v0.14 意图提示关键词（权重 2），叠加在预置内置词表之上 |
 | `suggest.enabled` | 场景意图提示总开关（缺省开；`/scene suggest on\|off`） |
+| `lang` | 界面语言，由 `/scene config lang` 持久化（`en` \| `zh`；优先于 `PI_SCENES_LANG`） |
 
 ## 场景化 prompt 模板（v0.8）
 
@@ -393,7 +395,14 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 ## 英文优先，中文可选（v0.19）
 
-运行时输出默认**英文**。设置 `PI_SCENES_LANG=zh`（或 `zh-CN`）即可把所有通知、确认、选择器、诊断与预置描述切回中文；scaffold 会按当前语言写入预置描述。
+运行时输出默认**英文**。两种方式切到中文——所有通知、确认、选择器、诊断与内置预置描述都会跟随：
+
+```text
+/scene config lang zh      # 运行时切换，持久化到 scenes.json（推荐）
+PI_SCENES_LANG=zh          # 环境变量
+```
+
+`/scene config lang en` 切回英文；`/scene config lang` 查看当前语言。持久化选择优先于环境变量。内置预置描述在展示层按当前语言翻译（旧脚手架写的中文描述在英文模式下渲染为英文，反之亦然）；用户自定义描述永不改写。预置脚手架按当前语言写入。
 
 ## MCP 安全（v0.19）
 

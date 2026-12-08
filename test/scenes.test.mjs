@@ -1939,3 +1939,32 @@ test("v0.19.1 project-install：budget 标记 [project] 与 doctor 报缺失", (
 	const findings = core.diagnose(core.loadScenes());
 	assert.ok(findings.some((f) => f.code === "project-package-missing"), JSON.stringify(findings));
 });
+
+// ── v0.19.4：语言命令 / 展示翻译 ─────────────────────────────────────
+test("v0.19.3 displaySceneDescription：内置描述按语言渲染，自定义原样", async () => {
+	const { displaySceneDescription, setLanguage, getLanguage } = await import("../extensions/scenes.ts");
+	const prev = getLanguage();
+	setLanguage("en");
+	const zhRaw = "办公：文档解析与生成、内部沟通";
+	const enRaw = "Office: document parsing & generation, internal comms";
+	assert.equal(displaySceneDescription("office", zhRaw), enRaw, "zh 描述在 en 模式渲染为英文");
+	setLanguage("zh");
+	assert.equal(displaySceneDescription("office", zhRaw), zhRaw);
+	assert.equal(displaySceneDescription("office", "我的自定义办公场景"), "我的自定义办公场景", "自定义文本不改写");
+	assert.equal(displaySceneDescription("unknown-scene", "任何文本"), "任何文本");
+	setLanguage(prev);
+});
+
+test("v0.19.4 lang：applyLangFromConfig 应用持久化选择（优先于 env）", async () => {
+	const { applyLangFromConfig, setLanguage, getLanguage } = await import("../extensions/scenes.ts");
+	const prev = getLanguage();
+	// 模拟 env=en（进程加载态）但 scenes.json 持久化了 zh
+	setLanguage("en");
+	applyLangFromConfig({ lang: "zh" });
+	assert.equal(getLanguage(), "zh", "持久化 lang 覆盖 env 默认");
+	applyLangFromConfig({ lang: "en" });
+	assert.equal(getLanguage(), "en");
+	applyLangFromConfig({});
+	assert.equal(getLanguage(), "en", "无 lang 字段保持当前");
+	setLanguage(prev);
+});

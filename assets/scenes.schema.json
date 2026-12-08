@@ -53,6 +53,13 @@
         "type": "string",
         "pattern": "^[^/]+/[^/]+$"
       }
+    },
+    "lang": {
+      "enum": [
+        "en",
+        "zh"
+      ],
+      "description": "UI language persisted by /scene config lang (overrides PI_SCENES_LANG)"
     }
   },
   "additionalProperties": false,
