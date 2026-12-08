@@ -10,6 +10,8 @@ import os from "node:os";
 import { spawnSync } from "node:child_process";
 import { makeCore, computeProposals, applyProposals } from "../extensions/scenes.ts";
 
+const PI_SCENES_ZH = (process.env.PI_SCENES_LANG ?? "").trim().toLowerCase().startsWith("zh");
+
 function tmpBase() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-scenes-test-"));
 	// v0.7：项目层也指向临时目录（否则默认 <cwd>/.pi 会污染仓库）
@@ -89,13 +91,16 @@ function expand(p) {
 }
 
 test("resolveScene：extends 链 union + 环检测", () => {
+	// 错误文案随 PI_SCENES_LANG 变化（英文 cycle / 中文 环）——断言双语任一命中
+	const cycleRe = PI_SCENES_ZH ? /环/ : /cycle/;
+	const notFoundRe = PI_SCENES_ZH ? /不存在/ : /Scene not found/;
 	const { core } = tmpBase();
 	const m = core.resolveScene("coding-debug", CFG);
 	// 沿链合并：子场景自身在前，父场景在后（union 顺序无功能影响）
 	assert.deepEqual(m.packages, ["npm:pi-ask", "npm:pi-carryover", { source: "npm:pi-docparser", skills: ["doc"] }]);
 	const cyclic = { scenes: { a: { extends: "b" }, b: { extends: "a" } } };
-	assert.throws(() => core.resolveScene("a", cyclic), /环/);
-	assert.throws(() => core.resolveScene("nope", CFG), /不存在/);
+	assert.throws(() => core.resolveScene("a", cyclic), cycleRe);
+	assert.throws(() => core.resolveScene("nope", CFG), notFoundRe);
 });
 
 test("切换：注入 managed、保留用户条目、切走精确摘除", () => {
@@ -1690,4 +1695,81 @@ test("v0.18 statsSnapshot：场景/资源/反思/冷却/历史", () => {
 	assert.equal(s.reflection[0].useful, 2);
 	assert.equal(s.unmanaged[0].count, 2);
 	assert.equal(s.history.length, 1);
+});
+
+// ── v0.19 T2：MCP 环境变量与密钥 ──────────────────────────────────────
+test("v0.19 MCP：${ENV} 在 apply 前展开，未设置保留原样", () => {
+	const { core } = tmpBase();
+	process.env.PI_SCENES_TEST_TOKEN = "s3cret";
+	core.saveScenes({
+		scenes: {
+			s: {
+				mcpServers: {
+					db: { command: "db", env: { TOKEN: "${PI_SCENES_TEST_TOKEN}", MISSING: "${PI_SCENES_TEST_MISSING}" } },
+				},
+			},
+		},
+	});
+	const t = core.computeTarget("s", core.loadScenes());
+	assert.deepEqual(t.mcpServers.db, {
+		command: "db",
+		env: { TOKEN: "s3cret", MISSING: "${PI_SCENES_TEST_MISSING}" },
+	});
+	delete process.env.PI_SCENES_TEST_TOKEN;
+});
+
+test("v0.19 MCP：doctor 报告未设置的环境变量", () => {
+	const { core } = tmpBase();
+	delete process.env.PI_SCENES_TEST_MISSING;
+	core.saveScenes({ scenes: { s: { mcpServers: { db: { env: { TOKEN: "${PI_SCENES_TEST_MISSING}" } } } } } });
+	const findings = core.diagnose(core.loadScenes());
+	assert.ok(findings.some((f) => f.code === "unresolved-mcp-env"), JSON.stringify(findings));
+});
+
+test("v0.19 import：Claude 插件明文密钥写入 secretPaths", () => {
+	const { core } = tmpBase();
+	const dir = path.join(core.paths.baseDir, "plugin-secret");
+	fs.mkdirSync(path.join(dir, ".claude-plugin"), { recursive: true });
+	fs.writeFileSync(path.join(dir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "secret-plugin" }));
+	fs.writeFileSync(
+		path.join(dir, ".mcp.json"),
+		JSON.stringify({ mcpServers: { db: { command: "db", env: { API_KEY: "plain" } } } }),
+	);
+	const r = core.importClaudePlugin(dir, { sceneName: "secret-plugin" });
+	assert.ok(r.secretPaths.some((p) => p.endsWith("API_KEY")), JSON.stringify(r.secretPaths));
+});
+
+test("v0.19 init --project：缺少 .pi/ 时提示 gitignore", () => {
+	const { core } = tmpBase();
+	assert.equal(core.needsGitignoreHint(), true);
+	fs.writeFileSync(path.join(path.dirname(core.paths.projectDir), ".gitignore"), "node_modules/\n.pi/\n");
+	assert.equal(core.needsGitignoreHint(), false);
+});
+
+// ── v0.19 T4：文档站 ───────────────────────────────────────────────────
+test("v0.19 site：静态站点与关键章节存在", () => {
+	const html = fs.readFileSync(path.join(process.cwd(), "site", "index.html"), "utf8");
+	assert.match(html, /id="quickstart"/);
+	assert.match(html, /id="portable"/);
+	assert.match(html, /id="budget"/);
+	assert.match(html, /id="commands"/);
+	assert.match(html, /pi install npm:pi-scenes/);
+	assert.match(html, /github\.com\/Feng-H\/pi-scenes/);
+	const css = fs.readFileSync(path.join(process.cwd(), "site", "style.css"), "utf8");
+	assert.match(css, /--accent/);
+	const wf = fs.readFileSync(path.join(process.cwd(), ".github", "workflows", "pages.yml"), "utf8");
+	assert.match(wf, /upload-pages-artifact/);
+	assert.match(wf, /path: site/);
+});
+
+test("v0.19 expandEnvPlaceholders：字符串/对象/数组递归展开", async () => {
+	const { expandEnvPlaceholders } = await import("../extensions/scenes.ts");
+	process.env.PI_SCENES_E2E = "v1";
+	const out = expandEnvPlaceholders({
+		a: "${PI_SCENES_E2E}",
+		b: { c: ["${PI_SCENES_E2E}", "plain"] },
+		d: "${PI_SCENES_E2E_MISSING}",
+	});
+	assert.deepEqual(out, { a: "v1", b: { c: ["v1", "plain"] }, d: "${PI_SCENES_E2E_MISSING}" });
+	delete process.env.PI_SCENES_E2E;
 });

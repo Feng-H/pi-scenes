@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![pi-package](https://img.shields.io/badge/pi-package-00b57a)](https://pi.dev/packages)
 
-**[English](#what-it-is) | [简体中文](#中文说明)**
+**[English](#what-it-is) | [简体中文](#中文说明)** · [Docs site](https://feng-h.github.io/pi-scenes/)
 
 > Scenario switcher for [pi](https://pi.dev): bundle extensions & skills into a **common layer + per-scene layers**, switch with one command, hot-reloaded.
 
@@ -332,6 +332,16 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 ## Changelog
 
+### v0.19.0 (2026-12-08)
+
+- **Team-ready**:
+  - **English-first runtime with i18n** — every notification, confirm, picker, diagnostic and preset description is English by default; `PI_SCENES_LANG=zh` restores Chinese.
+  - **MCP `${ENV}` safety** — placeholders expand at apply time, unknown ones are reported by doctor, and imports surface plaintext secrets.
+  - **`.gitignore` hint** — `/scene init --project` reminds you when `.pi/` is not ignored.
+  - **Contribution system** — CONTRIBUTING.md, bug/feature/preset issue templates, PR template, and a preset submission spec.
+  - **Docs site** — static landing page deployed to GitHub Pages (quickstart, commands, portable scenes, budget).
+  - **npm metadata** — `engines`, `funding`, `homepage`.
+
 ### v0.18.0 (2026-12-08)
 
 - **Visible budget** — make the context value measurable:
@@ -427,11 +437,25 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 - Scaffold creates `prompts/` directory skeletons and vendors preset templates idempotently (never overwrites your edits); `/scene status` shows effective templates; switch notification counts template dirs
 - Backward compatible: existing scenes.json without `prompts` behaves exactly as v0.7
 
+## English first, 中文可选 (v0.19)
+
+Runtime feedback defaults to **English**. Set `PI_SCENES_LANG=zh` (or `zh-CN`) to switch every notification, confirm, picker, diagnostic and preset description to Chinese. Presets scaffold in the active language.
+
+## MCP security (v0.19)
+
+- MCP server values support `${ENV}` placeholders; they expand from your environment when a scene applies its settings. Unknown placeholders stay literal and `/scene doctor` reports them (`unresolved-mcp-env`).
+- Importing a Claude plugin or scene package with plaintext secrets in `.mcp.json` prints the offending field paths so you can move them to `${ENV}`.
+- `/scene init --project` hints when `.pi/` is missing from the repo's `.gitignore` (it never edits the file).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, and [docs/PRESET-GUIDE.md](docs/PRESET-GUIDE.md) for the preset submission spec. Issue templates cover bugs, features and preset submissions; the PR template follows Summary / Evidence / Merge Danger.
+
 ## Development
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 106 cases: budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, command-layer smoke
+npm test          # node:test, 116 cases: i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, command-layer smoke
 npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
 npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
@@ -768,6 +792,16 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 ## 版本历史
 
+### v0.19.0（2026-12-08）
+
+- **Team-ready**：
+  - **英文优先运行时 + i18n**——所有通知、确认、选择器、诊断与预置描述默认英文；`PI_SCENES_LANG=zh` 切回中文。
+  - **MCP `${ENV}` 安全**——占位在应用时展开，未知占位由 doctor 报告，导入时透出明文密钥。
+  - **`.gitignore` 提示**——`/scene init --project` 提醒忽略 `.pi/`。
+  - **贡献体系**——CONTRIBUTING.md、bug/功能/预置 issue 模板、PR 模板、预置提交规范。
+  - **文档站**——静态着陆页部署到 GitHub Pages（Quickstart、命令、可移植场景、预算）。
+  - **npm 元数据**——`engines`、`funding`、`homepage`。
+
 ### v0.18.0（2026-12-08）
 
 - **可见预算**——把上下文价值变成可度量的数字：
@@ -852,11 +886,25 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 - scaffold 生成 `prompts/` 目录骨架 + 预置模板 vendored 幂等复制（不覆盖你的修改）；`/scene status` 显示生效模板；切换通知带模板目录计数
 - 向后兼容：存量 scenes.json 无 `prompts` 字段时行为与 v0.7 完全一致
 
+## 英文优先，中文可选（v0.19）
+
+运行时输出默认**英文**。设置 `PI_SCENES_LANG=zh`（或 `zh-CN`）即可把所有通知、确认、选择器、诊断与预置描述切回中文；scaffold 会按当前语言写入预置描述。
+
+## MCP 安全（v0.19）
+
+- MCP server 配置支持 `${ENV}` 占位，场景应用时从环境变量展开；未知占位保持原样并由 `/scene doctor` 报告（`unresolved-mcp-env`）。
+- 导入的 Claude 插件 / 场景包若在 `.mcp.json` 含明文密钥，会列出具体字段路径，提示改用 `${ENV}`。
+- `/scene init --project` 会在仓库 `.gitignore` 缺少 `.pi/` 时提示（从不代改文件）。
+
+## 参与贡献
+
+开发流程见 [CONTRIBUTING.md](CONTRIBUTING.md)；预置场景提交规范见 [docs/PRESET-GUIDE.md](docs/PRESET-GUIDE.md)。Issue 模板覆盖 bug / 功能 / 预置提交；PR 模板遵循 Summary / Evidence / Merge Danger。
+
 ## 开发
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，106 用例：预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
+npm test          # node:test，116 用例：i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
 npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
 npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```

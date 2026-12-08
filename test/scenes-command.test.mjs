@@ -15,6 +15,7 @@ import path from "node:path";
 import os from "node:os";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-scenes-cmd-"));
+delete process.env.PI_SCENES_LANG; // 本文件断言英文默认输出（i18n.test.mjs 单独覆盖 zh）
 process.env.PI_SCENES_DIR = dir;
 // v0.7：/scene 默认项目级 —— 项目层也必须指向临时目录，防污染真实 <cwd>/.pi
 process.env.PI_SCENES_PROJECT_DIR = path.join(dir, "proj");
@@ -61,7 +62,7 @@ test("/scene coding：缺失判定不抛 target.filter，取消路径干净退�
 	await handler("coding", ctx); // v0.2.1 在此抛 TypeError
 
 	assert.ok(
-		notes.some(([m]) => String(m).includes("已取消切换")),
+		notes.some(([m]) => String(m).includes("Switch cancelled")),
 		`应以「已取消切换（未做任何修改）」干净退出，实际 notify：${JSON.stringify(notes)}`,
 	);
 	assert.ok(!notes.some(([m]) => m === "RELOADED"), "取消路径不得触发 reload");
@@ -277,11 +278,11 @@ test("/scene doctor 与 /scene diff 可调用并渲染", async () => {
 	};
 
 	await handler("doctor", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("体检")), `doctor 应渲染体检结果：${JSON.stringify(notes)}`);
+	assert.ok(notes.some(([m]) => String(m).includes("Scene doctor")), `doctor 应渲染体检结果：${JSON.stringify(notes)}`);
 
 	notes.length = 0;
 	await handler("diff office", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("切换预览")), `diff 应渲染预览：${JSON.stringify(notes)}`);
+	assert.ok(notes.some(([m]) => String(m).includes("Switch preview")), `diff 应渲染预览：${JSON.stringify(notes)}`);
 });
 
 test("/scene 切换失败：提示 commit 阶段并回滚", async () => {
@@ -312,7 +313,7 @@ test("/scene 切换失败：提示 commit 阶段并回滚", async () => {
 	};
 	await handler("coding", ctx);
 	assert.ok(
-		notes.some(([m]) => String(m).includes("commit 阶段失败")),
+		notes.some(([m]) => String(m).includes("commit stage failed")),
 		`应提示失败阶段：${JSON.stringify(notes)}`,
 	);
 	assert.ok(!notes.some(([m]) => m === "RELOADED"), "失败不得 reload");
@@ -366,7 +367,7 @@ test("/scene import <dir> --project 解析 --project 并写项目层", async () 
 		reload: async () => {},
 	};
 	await handler(`import ${pkgDir} --project`, ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("已导入")), JSON.stringify(notes));
+	assert.ok(notes.some(([m]) => String(m).includes("Imported")), JSON.stringify(notes));
 	const p = JSON.parse(fs.readFileSync(path.join(dir, "proj", "scenes.json"), "utf8"));
 	assert.ok(p.scenes.demo);
 	assert.deepEqual(p.scenes.demo.skills, ["./scenes/demo/skills"]);
@@ -394,7 +395,7 @@ test("/scene status 显示预算估算", async () => {
 		reload: async () => {},
 	};
 	await handler("status", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("估算 prompt tokens")), JSON.stringify(notes));
+	assert.ok(notes.some(([m]) => String(m).includes("Estimated prompt tokens")), JSON.stringify(notes));
 });
 
 test("/scene measure 显示预算差值", async () => {
@@ -416,7 +417,7 @@ test("/scene measure 显示预算差值", async () => {
 		reload: async () => {},
 	};
 	await handler("measure office", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("差值")), JSON.stringify(notes));
+	assert.ok(notes.some(([m]) => String(m).includes("Delta")), JSON.stringify(notes));
 });
 
 test("/scene history 与 /scene undo 使用切换历史", async () => {
@@ -457,7 +458,7 @@ test("/scene history 与 /scene undo 使用切换历史", async () => {
 
 	notes.length = 0;
 	await handler("undo", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("已切换")), JSON.stringify(notes));
+	assert.ok(notes.some(([m]) => String(m).includes("Switched to")), JSON.stringify(notes));
 	assert.ok(notes.some(([m]) => m === "RELOADED"), "undo 应触发 reload");
 });
 
@@ -477,7 +478,7 @@ test("/scene stats 在非 TUI 模式降级为文本通知", async () => {
 		reload: async () => {},
 	};
 	await handler("stats", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("场景会话")), JSON.stringify(notes));
+	assert.ok(notes.some(([m]) => String(m).includes("Scene sessions")), JSON.stringify(notes));
 });
 
 
@@ -508,8 +509,8 @@ test("切换回执包含估算 tokens 与 tools", async () => {
 		reload: async () => {},
 	};
 	await handler("coding", ctx);
-	const receipt = notes.find(([m]) => String(m).includes("已切换"));
-	assert.ok(receipt && String(receipt[0]).includes("估算 tokens"), JSON.stringify(notes));
+	const receipt = notes.find(([m]) => String(m).includes("Switched to"));
+	assert.ok(receipt && String(receipt[0]).includes("est. tokens"), JSON.stringify(notes));
 	assert.ok(receipt && String(receipt[0]).includes("tools"), JSON.stringify(notes));
 });
 

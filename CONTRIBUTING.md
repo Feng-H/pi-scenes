@@ -1,0 +1,71 @@
+# Contributing to pi-scenes
+
+Thanks for helping. This repo is maintainer-led and follows a small, explicit loop: **issue → ticket → test-first change → two-axis review → PR → merge → tag**.
+
+## Development
+
+Requirements: Node 24+ (tests import TypeScript directly; Node 22 works with `NODE_OPTIONS=--experimental-strip-types`).
+
+```bash
+git clone https://github.com/Feng-H/pi-scenes
+cd pi-scenes
+
+node --test test/*.test.mjs     # unit + command-layer tests
+npm run health                  # offline preset health
+npm run health -- --online      # + npm/git reachability and git skill globs
+```
+
+Tests isolate through `PI_SCENES_DIR` and `PI_SCENES_PROJECT_DIR`; they never touch your real `~/.pi/agent`.
+
+### Repository layout
+
+```text
+extensions/scenes.ts     the extension (core + command layer)
+assets/                  vendored starter skills, prompt templates, scenes.schema.json
+scripts/preset-health.mjs
+test/                    node:test suites
+site/                    static landing page (GitHub Pages)
+docs/                    roadmap, agent config, preset guide
+```
+
+## Rules
+
+- **Scenes are package changes.** A scene change updates `extensions/scenes.ts`, tests, the bilingual README, and `docs/PRODUCT-ROADMAP.md` together, and bumps the version in the same change.
+- **Stay on 0.x.** Do not jump to 1.0. Milestones use 0.19, 0.20, and so on.
+- **Tests are the runtime authority.** `node --test test/*.test.mjs` must pass before a PR is ready.
+- **Never amend a pushed commit.** Add a new commit instead.
+- **AI never runs `npm publish`.** Publishing requires a real terminal and WebAuthn; the maintainer publishes from a tag.
+
+## Issues
+
+Use the templates in `.github/ISSUE_TEMPLATE/`:
+
+- **Bug report** — reproduction, expected/actual, version, environment.
+- **Feature request** — problem, proposed behavior, alternatives.
+- **Preset submission** — the scene definition and verification checklist.
+
+Maintainers triage with `bug` / `enhancement` plus one of `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.
+
+## Pull requests
+
+Use `.github/PULL_REQUEST_TEMPLATE.md`:
+
+- **Summary** — the smallest visual that makes the change clear.
+- **Evidence** — before/after test output or a failing→passing test.
+- **Merge Danger** — one-way or two-way door, and blast radius.
+
+Link the issue with `Closes #N`. Keep the diff focused; split unrelated changes.
+
+## Releasing
+
+1. Merge the PR; confirm CI is green on Node 22 and 24.
+2. Tag `vX.Y.Z` on the merge commit and push the tag.
+3. The maintainer publishes from a real terminal:
+
+```bash
+npm publish --access public --registry=https://registry.npmjs.com/
+```
+
+## Presets
+
+See [`docs/PRESET-GUIDE.md`](docs/PRESET-GUIDE.md) for the scene definition format, curation rules, and the submission checklist.
