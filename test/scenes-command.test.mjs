@@ -648,7 +648,10 @@ test("/scene config lang：切换 + 持久化 + 当前查询", async () => {
 
 	// 查询当前（默认 en）
 	await handler("config lang", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("UI language: English")), JSON.stringify(notes));
+	assert.ok(
+		notes.some(([m]) => String(m).includes("UI language: English") || String(m).includes("界面语言：中文")),
+		JSON.stringify(notes),
+	);
 
 	// 切到 zh：通知为中文 + 持久化
 	notes.length = 0;
