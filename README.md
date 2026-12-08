@@ -63,7 +63,10 @@ Then `/reload` and `/scene` is live.
 /scene export <name> --format json|dir|claude [--out <path>]
 /scene import <file|dir|url> [--as <name>] [--global]   # defaults to project layer
 /scene lock       # write scenes.lock (npm versions + git commits)
-/scene stats      # usage dashboard: sessions, tool calls, reflections
+/scene measure [name]  # budget comparison (default: common layer)
+/scene history    # recent switches
+/scene undo       # return to the previous scene
+/scene stats      # usage dashboard: sessions, tool calls, reflections (TUI panel)
 /scene update-assets # sync preset templates/skills from the package (edits kept, rest updated)
 /scene doctor     # diagnose config & state (duplicates, missing packages, broken paths, plaintext MCP secrets)
 /scene diff <name> # preview what a switch would add/remove (shared global extensions marked)
@@ -155,6 +158,16 @@ Scenes can live in the repo, not just on your machine.
 - **Presets** — `/scene presets` lists presets you are missing and merges them without touching your edits.
 - **Minimal init** — `/scene init --minimal` creates only `common` + `office`; `/scene init --project` writes `.pi/scenes.json`.
 - **Schema** — `scenes.schema.json` ships with the package, is copied next to the scene file, and is referenced by `"$schema"` for editor completion.
+
+### Visible budget (v0.18)
+
+The point of scenes is saved context; v0.18 makes it visible.
+
+- **Estimate** — `/scene status` shows `~X tokens` for the active scene, split into skills (SKILL.md name + description), prompts (command name + description) and tools (runtime registry JSON when active, static fallback otherwise). The formula is characters ÷ 4, rounded up, and is labelled approximate.
+- **Compare** — `/scene measure [name]` compares the current scene with a target scene, or with the common layer when no name is given. It reports absolute and percentage token delta plus tool delta.
+- **Receipt** — every switch reports `估算 tokens: 5.1k → 3.4k (-1.7k) · tools -4`, so you can tell whether the switch helped.
+- **History** — `/scene history` lists recent switches; `/scene undo` returns to the previous scene with the original scope (project/global).
+- **Stats panel** — `/scene stats` opens a scrollable TUI panel with scene sessions, top resources, reflection hit rate, suggestion cooldown and recent switches. Outside TUI mode it falls back to a text notification.
 
 ### Resource loading: shared vs copied (no symlinks, ever)
 
@@ -319,6 +332,16 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 ## Changelog
 
+### v0.18.0 (2026-12-08)
+
+- **Visible budget** — make the context value measurable:
+  - `/scene status` shows an approximate token budget for the active scene, split into skills, prompts and tools, plus package install state, version and on-disk size.
+  - `/scene measure [name]` compares the current scene with a target scene or the common layer, with absolute/percentage token delta and tool delta.
+  - Every switch reports the estimated token delta and tool delta.
+  - `/scene history` lists recent switches; `/scene undo` returns to the previous scene with the original project/global scope (last 20 per layer).
+  - `/scene stats` is now a scrollable TUI panel (sessions, top resources, reflection hit rate, cooldown, recent switches); non-TUI modes fall back to text.
+  - Estimates use characters ÷ 4 and are labelled approximate; tools prefer the runtime registry.
+
 ### v0.17.0 (2026-12-08)
 
 - **Portable scenes** — scenes as code:
@@ -408,7 +431,7 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 95 cases: overlay, export/import, lock, presets, identity, transactions, doctor/diff, usage/evolution, command-layer smoke
+npm test          # node:test, 106 cases: budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, command-layer smoke
 npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
 npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
@@ -483,7 +506,10 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene export <名> --format json|dir|claude [--out <路径>]
 /scene import <文件|目录|URL> [--as <名>] [--global]   # 默认项目层
 /scene lock       # 写 scenes.lock（npm 版本 + git commit）
-/scene stats      # 用量仪表盘：会话数 / 工具调用 / 反思评分
+/scene measure [名]  # 预算对比（默认对比仅通用层）
+/scene history    # 最近切换历史
+/scene undo       # 撤销上一次切换
+/scene stats      # 用量仪表盘：会话/工具调用/反思（TUI 面板）
 /scene update-assets # 同步包内预置模板/skill（未修改跟随新版，改过的保留）
 /scene doctor     # 体检配置与状态（双写法/缺失包/失效路径/明文密钥）
 /scene diff <名>  # 切换预览：增删资源与共享扩展
@@ -602,6 +628,16 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 - **预置更新**——`/scene presets` 列出缺失预置并合入，绝不覆盖你的定义。
 - **minimal 初始化**——`/scene init --minimal` 只建 `common` + `office`；`/scene init --project` 写 `.pi/scenes.json`。
 - **Schema**——`scenes.schema.json` 随包提供，复制到场景文件旁，并通过 `"$schema"` 提供编辑器补全。
+
+### 可见预算（v0.18）
+
+场景的价值是省上下文；v0.18 把它变成看得见的数字。
+
+- **估算**——`/scene status` 显示当前场景的 `~X tokens`，拆成 skills（SKILL.md 的 name + description）、prompts（命令名 + description）与 tools（激活时用运行时注册表 JSON，否则静态回退）。公式是字符数 ÷ 4 向上取整，明确标注为估算。
+- **对比**——`/scene measure [名]` 对比当前场景与目标场景；不带参数时对比仅通用层。报告绝对/百分比 token 差值与 tool 差值。
+- **切换回执**——每次切换显示 `估算 tokens：5.1k → 3.4k（-1.7k）· tools -4`，一眼看出切换是否更轻。
+- **历史**——`/scene history` 列出最近切换；`/scene undo` 按原作用域（项目/全局）回到上一个场景。
+- **统计面板**——`/scene stats` 打开可滚动 TUI 面板：场景会话、资源调用 Top、反思命中率、提示冷却与最近切换；非 TUI 模式自动降级为文本通知。
 
 ## 自进化（用量驱动）
 
@@ -732,6 +768,16 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 ## 版本历史
 
+### v0.18.0（2026-12-08）
+
+- **可见预算**——把上下文价值变成可度量的数字：
+  - `/scene status` 显示当前场景的估算 token 预算，拆成 skills / prompts / tools，并显示包安装状态、版本与磁盘体积。
+  - `/scene measure [名]` 对比当前场景与目标场景或仅通用层，报告绝对/百分比 token 差值与 tool 差值。
+  - 每次切换回执包含估算 token 差值与 tool 差值。
+  - `/scene history` 列出最近切换；`/scene undo` 按原项目/全局作用域回到上一个场景（每层保留最近 20 条）。
+  - `/scene stats` 升级为可滚动 TUI 面板（会话、资源 Top、反思命中率、冷却、最近切换）；非 TUI 模式降级为文本。
+  - 估算公式为字符数 ÷ 4 并标注为估算；tools 优先使用运行时注册表。
+
 ### v0.17.0（2026-12-08）
 
 - **可移植场景**——场景即代码：
@@ -810,7 +856,7 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，95 用例：overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
+npm test          # node:test，106 用例：预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
 npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
 npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```
