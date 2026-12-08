@@ -1773,3 +1773,158 @@ test("v0.19 expandEnvPlaceholders：字符串/对象/数组递归展开", async 
 	assert.deepEqual(out, { a: "v1", b: { c: ["v1", "plain"] }, d: "${PI_SCENES_E2E_MISSING}" });
 	delete process.env.PI_SCENES_E2E;
 });
+
+// ── v0.19.1 T1/T2：registry search + /scene add ───────────────────────
+function stubFetch(routes) {
+	return async (url) => {
+		const hit = routes[url];
+		if (!hit) return { ok: false, status: 404, text: async () => "" };
+		return { ok: true, status: 200, text: async () => (typeof hit === "string" ? hit : JSON.stringify(hit)) };
+	};
+}
+
+test("v0.19.1 search：注册表拉取 + 关键词过滤 + builtin 标记", async () => {
+	const { core } = tmpBase();
+	const index = {
+		schemaVersion: 1,
+		presets: [
+			{ name: "code-matt-pocock", description: "built-in coding", builtin: true, source: "Feng-H/pi-scenes", icon: "🍖" },
+			{ name: "sales", description: "sales workflow", source: "acme/presets", keywords: ["crm", "hubspot"] },
+		],
+	};
+	const f = stubFetch({ "https://raw.githubusercontent.com/Feng-H/pi-scenes-presets/main/index.json": index });
+
+	const all = await core.searchRegistry(core.loadScenes(), null, f);
+	assert.equal(all.results.length, 2);
+	assert.equal(all.errors.length, 0);
+
+	const hit = await core.searchRegistry(core.loadScenes(), "hubspot", f);
+	assert.equal(hit.results.length, 1);
+	assert.equal(hit.results[0].entry.name, "sales");
+
+	const builtin = await core.searchRegistry(core.loadScenes(), "code-matt", f);
+	assert.equal(builtin.results[0].entry.builtin, true);
+});
+
+test("v0.19.1 search：额外注册表与不可达错误", async () => {
+	const { core } = tmpBase();
+	core.saveScenes({ registries: ["acme/registry"] });
+	const f = stubFetch({ "https://raw.githubusercontent.com/acme/registry/main/index.json": { schemaVersion: 1, presets: [{ name: "x", source: "a/b" }] } });
+	const ok = await core.searchRegistry(core.loadScenes(), null, f);
+	assert.equal(ok.results.length, 1);
+	assert.equal(ok.results[0].registry, "acme/registry");
+	assert.ok(ok.results[0].entry.name === "x");
+
+	const f2 = stubFetch({});
+	const bad = await core.searchRegistry({ scenes: {} }, null, f2);
+	assert.equal(bad.results.length, 0);
+	assert.ok(bad.errors.length >= 1);
+});
+
+test("v0.19.1 add：cloneImpl 物化仓库 → 导入场景包 + skills 复制", async () => {
+	const { core } = tmpBase();
+	const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "preset-repo-"));
+	fs.writeFileSync(path.join(repoRoot, "scene.json"), JSON.stringify({ schemaVersion: 1, name: "sales", description: "sales", skills: ["./skills"] }));
+	fs.mkdirSync(path.join(repoRoot, "skills", "demo"), { recursive: true });
+	fs.writeFileSync(path.join(repoRoot, "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: demo\n---\n");
+
+	const tried = [];
+	const cloneImpl = (url, ref, dst) => {
+		tried.push(`${url}@${ref}`);
+		fs.cpSync(repoRoot, dst, { recursive: true });
+		return true;
+	};
+	const r = await core.addFromRepo("acme/sales", { scope: "project", cloneImpl });
+	assert.equal(r.sceneName, "sales");
+	assert.equal(r.scope, "project");
+	assert.deepEqual(tried, ["https://github.com/acme/sales@main"]);
+
+	const proj = JSON.parse(fs.readFileSync(core.paths.projectScenesFile, "utf8"));
+	assert.ok(proj.scenes.sales);
+	assert.ok(fs.existsSync(path.join(core.paths.projectScenesRoot, "sales", "skills", "demo", "SKILL.md")));
+});
+
+test("v0.19.1 add：main 失败回退 master，#ref 指定后不回退", async () => {
+	const { core } = tmpBase();
+	let calls = [];
+	const cloneImpl = (_url, ref, dst) => {
+		calls.push(ref);
+		if (ref === "master") {
+			fs.mkdirSync(dst, { recursive: true });
+			fs.writeFileSync(path.join(dst, "scenes.json"), JSON.stringify({ scenes: { duo: { description: "duo" } } }));
+			return true;
+		}
+		return false;
+	};
+	const r = await core.addFromRepo("acme/duo", { scope: "project", cloneImpl });
+	assert.deepEqual(r.scenes, ["duo"]);
+	assert.deepEqual(calls, ["main", "master"]);
+
+	calls = [];
+	const cloneDev = (_u, ref, dst) => {
+		calls.push(ref);
+		fs.mkdirSync(dst, { recursive: true });
+		fs.writeFileSync(path.join(dst, "scenes.json"), JSON.stringify({ scenes: { duo: { description: "duo" } } }));
+		return true;
+	};
+	await core.addFromRepo("acme/duo#dev", { scope: "project", cloneImpl: cloneDev });
+	assert.deepEqual(calls, ["dev"], "#ref 指定后不回退 main");
+});
+
+test("v0.19.1 add：URL tree 形式解析 ref 与子路径", async () => {
+	const { core } = tmpBase();
+	let seen = null;
+	const cloneImpl = (url, ref, dst) => {
+		seen = { url, ref };
+		fs.mkdirSync(path.join(dst, "scenes", "sub"), { recursive: true });
+		fs.writeFileSync(
+			path.join(dst, "scenes", "sub", "scene.json"),
+			JSON.stringify({ schemaVersion: 1, name: "subbed" }),
+		);
+		return true;
+	};
+	const r = await core.addFromRepo("https://github.com/acme/mono/tree/main/scenes/sub", { scope: "project", cloneImpl });
+	assert.equal(seen.ref, "main");
+	assert.equal(r.sceneName, "subbed");
+});
+
+// ── v0.19.1 T3：实验性项目级安装 ──────────────────────────────────────
+test("v0.19.1 project-install：remap 只动场景 npm 包，common 与本地/git 不动", () => {
+	const { core } = tmpBase();
+	const packages = ["npm:pi-lens", "npm:@scope/pkg", "git:github.com/u/r", "/abs/local"];
+	const common = ["npm:pi-lens"];
+	const { packages: out, specs } = core.remapProjectPackages(packages, common, core.paths.projectDir);
+	assert.equal(out[0], "npm:pi-lens", "common 包不重映射");
+	assert.equal(out[1], path.join(core.paths.projectDir, "node_modules", "@scope", "pkg"), "scoped npm → 项目 node_modules");
+	assert.equal(out[2], "git:github.com/u/r", "git 不重映射");
+	assert.equal(out[3], "/abs/local", "本地路径不重映射");
+	assert.equal(specs.get(path.join(core.paths.projectDir, "node_modules", "@scope", "pkg")), "npm:@scope/pkg", "安装命令用原始 npm spec + --prefix");
+	assert.equal(specs.size, 1, "common 不进安装映射");
+});
+
+test("v0.19.1 project-install：本地路径场景包不建全局锚点", () => {
+	const { core } = tmpBase();
+	core.saveScenes({ scenes: { s: { packages: [path.join(core.paths.projectDir, "node_modules", "pi-x")] } } });
+	const target = core.computeTarget("s", core.loadScenes());
+	core.applyToSettings(target, "s", undefined, "project");
+	const u = core.loadUserState();
+	assert.equal(u.anchors.filter((a) => String(typeof a === "string" ? a : a.source).includes("node_modules")).length, 0, "本地路径不建锚点");
+	const p = JSON.parse(fs.readFileSync(core.paths.projectSettingsFile, "utf8"));
+	assert.ok(p.packages.some((x) => String(typeof x === "string" ? x : x.source).includes(path.join(core.paths.projectDir, "node_modules", "pi-x"))));
+});
+
+test("v0.19.1 project-install：budget 标记 [project] 与 doctor 报缺失", () => {
+	const { core } = tmpBase();
+	const local = path.join(core.paths.projectDir, "node_modules", "pi-x");
+	fs.mkdirSync(local, { recursive: true });
+	core.saveScenes({ scenes: { s: { packages: [local] } } });
+	const b = core.estimateBudget(core.loadScenes(), "s");
+	assert.equal(b.packages[0].project, true);
+	assert.equal(b.packages[0].installed, true);
+
+	fs.rmSync(local, { recursive: true, force: true });
+	// doctor 只体检激活场景：直接置 active（不写 settings，包才会被判缺失）
+	core.saveProjectState({ active: "s", managed: { packages: [], skills: [] }, version: 2 });
+	const findings = core.diagnose(core.loadScenes());
+	assert.ok(findings.some((f) => f.code === "project-package-missing"), JSON.stringify(findings));
+});

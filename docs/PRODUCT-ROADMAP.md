@@ -136,12 +136,12 @@
 - [x] **文档站**：静态 `site/` 部署到 GitHub Pages（Quickstart、命令、可移植场景、预算）。
 - [x] **npm 元数据**：keywords（v0.16 已补）+ `engines`、`funding`、`homepage`。
 
-#### v0.19.1 — 生态 / 实验（待做）
+#### v0.19.1 — 生态 / 实验 ✅ 已完成
 
-- [ ] **可选 per-project 扩展隔离**（experimental）：项目级 `node_modules`，代价是磁盘重复；默认关闭。
-- [ ] **团队预设仓库**：`pi-scenes-presets` 模板仓库 + GitHub topic `pi-scenes`。
-- [ ] **场景市场（轻量）**：`/scene search` / `/scene add <github-repo>`，不做中心化服务。
-- [ ] **Hero GIF**：`/scene` 选择器 → 切换 → 徽标 → 模板可用，10 秒内讲完价值（需真机录制）。
+- [x] **场景市场（轻量）**：`/scene search` / `/scene add <github-repo>`（纯 HTTPS，无中心化服务）。
+- [x] **团队预设仓库**：[`Feng-H/pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets)（`index.json` + 双语 README）；两仓库均设 GitHub topics。
+- [x] **可选 per-project 扩展隔离**（experimental）：场景 `install: "project"` → 装进 `<cwd>/.pi/node_modules`；status 标 `[project]`、doctor 报缺失；默认仍全局共享。
+- [x] **Hero 演示套件**：`docs/demo/demo.sh` + `RECORDING.md`（vhs/asciinema 步骤）+ SVG 横幅；最终 GIF 需真机录制（记录在 RECORDING.md）。
 
 **验收**：新用户从 `npm i` 到切换第一个场景 < 60s；团队可复现同一套场景；英文用户零障碍。
 

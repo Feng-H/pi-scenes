@@ -1,7 +1,7 @@
 {
   "name": "pi-scenes",
-  "version": "0.19.0",
-  "description": "Portable scene switcher for pi: bundle extensions, skills, prompt templates and MCP servers into a common layer + per-scene layers. Project overlay, export/import, lockfile, budget estimates, history/undo — English first, 中文可选.",
+  "version": "0.19.1",
+  "description": "Portable scene switcher for pi: scenes as code with a community registry (/scene search, /scene add), project overlay, export/import, lockfile, budget estimates, history/undo and a stats TUI.",
   "keywords": [
     "pi-package",
     "pi",
