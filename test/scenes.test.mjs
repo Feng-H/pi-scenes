@@ -1555,3 +1555,41 @@ test("v0.17 schema：随包提供且可解析", () => {
 	assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
 	assert.ok(schema.$defs.scene);
 });
+
+// ── v0.17 review fixes ─────────────────────────────────────────────────
+test("v0.17 overlay：项目 common 的相对路径也解析", () => {
+	const { core } = tmpBase();
+	fs.mkdirSync(path.dirname(core.paths.projectScenesFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectScenesFile,
+		JSON.stringify({ common: { skills: ["./scenes/shared/skills"] } }),
+	);
+	const cfg = core.loadScenes();
+	assert.equal(cfg.common.skills[0], path.join(core.paths.projectDir, "scenes/shared/skills"));
+});
+
+test("v0.17 export json：项目场景输出 ./scenes 相对路径并提示 ~ 路径", () => {
+	const { core } = tmpBase();
+	const skillDir = path.join(core.paths.projectScenesRoot, "office", "skills");
+	fs.mkdirSync(skillDir, { recursive: true });
+	fs.mkdirSync(path.dirname(core.paths.projectScenesFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectScenesFile,
+		JSON.stringify({ scenes: { office: { skills: ["./scenes/office/skills"], prompts: ["~/shared/prompts"] } } }),
+	);
+	const out = path.join(core.paths.baseDir, "office.json");
+	const r = core.exportScene("office", "json", out);
+	const pkg = JSON.parse(fs.readFileSync(out, "utf8"));
+	assert.deepEqual(pkg.skills, ["./scenes/office/skills"]);
+	assert.ok(r.warnings.some((w) => w.includes("~/shared/prompts")), JSON.stringify(r.warnings));
+});
+
+test("v0.17 import：--as 支持中文名", async () => {
+	const { core } = tmpBase();
+	const pkg = { schemaVersion: 1, name: "x", packages: [] };
+	const url = `data:application/json,${encodeURIComponent(JSON.stringify(pkg))}`;
+	const r = await core.importScene(url, { scope: "project", name: "中文场景" });
+	assert.equal(r.sceneName, "中文场景");
+	const p = JSON.parse(fs.readFileSync(core.paths.projectScenesFile, "utf8"));
+	assert.ok(p.scenes["中文场景"]);
+});

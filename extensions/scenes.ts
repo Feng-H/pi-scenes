@@ -465,12 +465,7 @@ function mapPackagePaths(entries: PackageEntry[], fn: (p: string) => string): Pa
  * - evolve / suggest 按字段覆盖
  */
 export function mergeScenes(global: ScenesFile, project: ScenesFile, projectDir: string): ScenesFile {
-	const hasProject =
-		project &&
-		(project.common !== undefined ||
-			(project.scenes && Object.keys(project.scenes).length > 0) ||
-			project.evolve !== undefined ||
-			project.suggest !== undefined);
+	const hasProject = Boolean(project) && Object.keys(project).some((k) => k !== "$schema");
 	if (!hasProject) return global;
 
 	const out: ScenesFile = { ...global };
@@ -478,7 +473,7 @@ export function mergeScenes(global: ScenesFile, project: ScenesFile, projectDir:
 
 	if (project.common) {
 		const g = global.common ?? {};
-		const p = project.common;
+		const p = normalizeScenePaths(project.common, projectDir);
 		out.common = {
 			...g,
 			...p,
@@ -514,6 +509,14 @@ export function mergeScenes(global: ScenesFile, project: ScenesFile, projectDir:
 	if (project.evolve) out.evolve = { ...(global.evolve ?? {}), ...project.evolve };
 	if (project.suggest) out.suggest = { ...(global.suggest ?? {}), ...project.suggest };
 	return out;
+}
+
+/** 生效配置里的全部包（common ∪ 所有场景，按身份去重） */
+function allPackages(cfg: ScenesFile): PackageEntry[] {
+	return dedupeByIdentity([
+		...(cfg.common?.packages ?? []),
+		...Object.values(cfg.scenes ?? {}).flatMap((d) => d.packages ?? []),
+	]);
 }
 
 function skillNameOf(file: string): string {
@@ -945,11 +948,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			if (parts[0]) return parts[0];
 		}
 		const conf = cfg ?? loadScenes();
-		const entries: PackageEntry[] = [
-			...(conf.common?.packages ?? []),
-			...Object.values(conf.scenes ?? {}).flatMap((d) => d.packages ?? []),
-		];
-		const roots = entries
+		const roots = allPackages(conf)
 			.map((e) => {
 				const loc = specLocation(typeof e === "string" ? e : e.source);
 				if (loc.kind === "git" && loc.gitDir) {
@@ -2410,12 +2409,18 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	// ── v0.17 场景导出 / 导入 ────────────────────────────────
 
 	function sanitizeSceneName(name: string): string {
-		return (name || "imported-scene").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-") || "imported-scene";
+		const cleaned = (name || "imported-scene")
+			.trim()
+			.toLowerCase()
+			.replace(/[^\p{L}\p{N}_-]+/gu, "-")
+			.replace(/^-+|-+$/g, "");
+		return cleaned || "imported-scene";
 	}
 
 	/** 生效场景（extends 已展开）→ 可移植场景包 */
 	function sceneToPackage(name: string, cfg: ScenesFile): ScenePackage {
-		const def = resolveScene(name, cfg);
+		// 项目场景的绝对路径还原为 ./scenes/...，保证 json 包可移植
+		const def = denormalizeScenePaths(resolveScene(name, cfg), paths.projectDir, paths.projectScenesRoot);
 		return {
 			schemaVersion: 1,
 			name,
@@ -2507,6 +2512,9 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		const cwd = process.cwd();
 
 		if (format === "json") {
+			for (const p of [...(pkg.skills ?? []), ...(pkg.prompts ?? [])]) {
+				if (path.isAbsolute(p) || p.startsWith("~/")) warnings.push(`绝对/~ 路径不可移植：${p}`);
+			}
 			const out = outPath ?? path.join(cwd, `${name}.scene.json`);
 			writeJson(out, pkg);
 			return { name, format, outPath: out, files: 1, warnings };
@@ -2573,10 +2581,10 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return { name, format, outPath: out, files: skills + commands + 1, warnings };
 	}
 
-	function parseScenePackage(text: string): ScenePackage {
+	function parseScenePackage(input: string | unknown): ScenePackage {
 		let v: any;
 		try {
-			v = JSON.parse(text);
+			v = typeof input === "string" ? JSON.parse(input) : input;
 		} catch {
 			throw new Error("场景包不是合法 JSON");
 		}
@@ -2755,7 +2763,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			if (raw && typeof raw === "object" && raw.scenes && !raw.name) {
 				return importSceneSet(raw, path.dirname(abs), abs, { ...options, scope });
 			}
-			return installScenePackage(parseScenePackage(JSON.stringify(raw)), path.dirname(abs), abs, { ...options, scope });
+			return installScenePackage(parseScenePackage(raw), path.dirname(abs), abs, { ...options, scope });
 		}
 
 		throw new Error(`不支持的导入源：${source}`);
@@ -2771,10 +2779,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 
 	/** 解析当前生效包集合的 npm 版本 / git commit */
 	function buildLock(cfg: ScenesFile): LockFile {
-		const entries = dedupeByIdentity([
-			...(cfg.common?.packages ?? []),
-			...Object.values(cfg.scenes ?? {}).flatMap((d) => d.packages ?? []),
-		]);
+		const entries = allPackages(cfg);
 		const packages: Record<string, LockEntry> = {};
 		for (const e of entries) {
 			const spec = specOf(e);
@@ -2905,7 +2910,6 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		loadScenes,
 		saveScenes,
 		saveProjectScenes,
-		sceneLayer,
 		persistScene,
 		loadState,
 		saveState,
@@ -2947,7 +2951,6 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		readLock,
 		writeLock,
 		lockDrift,
-		lockFileFor,
 		suggestEnabled,
 		suggestAllowed,
 		matchScene,
@@ -3269,12 +3272,12 @@ export default function (pi: ExtensionAPI) {
 					ctx.ui.notify("用法：/scene import <文件|目录|URL> [--as <场景名>] [--global]", "error");
 					return;
 				}
-				let src = rest;
+				let src = rest.replace(/(?:^|\s)--project(?:\s|$)/g, " ").trim();
 				let asName: string | undefined;
-				const m = rest.match(/--as\s+([^\s]+)/);
+				const m = src.match(/--as\s+([^\s]+)/);
 				if (m) {
 					asName = m[1];
-					src = rest.replace(/--as\s+[^\s]+/, "").trim();
+					src = src.replace(/--as\s+[^\s]+/, "").trim();
 				}
 				try {
 					const r = await core.importScene(src, { scope: scope === "user" ? "global" : "project", name: asName });
@@ -3425,7 +3428,8 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "suggest" || arg.startsWith("suggest ")) {
 				const sub = arg.replace(/^suggest\s*/, "").trim();
 				if (sub === "on" || sub === "off") {
-					const cfgNow = core.loadScenes();
+					// 全局偏好只写全局层，避免把项目场景复制进全局
+					const cfgNow = core.loadRawGlobal();
 					backupScenes();
 					core.saveScenes({ ...cfgNow, suggest: { ...(cfgNow.suggest ?? {}), enabled: sub === "on" } });
 				}

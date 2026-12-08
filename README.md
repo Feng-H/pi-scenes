@@ -408,7 +408,7 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 90 cases: overlay, export/import, lock, presets, identity, transactions, doctor/diff, usage/evolution, command-layer smoke
+npm test          # node:test, 95 cases: overlay, export/import, lock, presets, identity, transactions, doctor/diff, usage/evolution, command-layer smoke
 npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
 npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
@@ -810,7 +810,7 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，90 用例：overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
+npm test          # node:test，95 用例：overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
 npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
 npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```
