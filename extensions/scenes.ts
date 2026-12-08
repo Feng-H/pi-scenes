@@ -81,11 +81,71 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-// ── i18n（v0.19）：英文优先，PI_SCENES_LANG=zh 切中文 ─────────
-const LANG = (process.env.PI_SCENES_LANG ?? "").trim().toLowerCase();
-const ZH = LANG.startsWith("zh");
+// ── i18n（v0.19）：英文优先，PI_SCENES_LANG=zh 切中文；v0.19.3 起为运行时状态，
+// 可由 /scene config lang 切换并持久化到全局 scenes.json 的 "lang" 字段
+// （优先级：scenes.json lang > PI_SCENES_LANG > en）
+const ENV_LANG = (process.env.PI_SCENES_LANG ?? "").trim().toLowerCase();
+let LANG_STATE: "en" | "zh" = ENV_LANG.startsWith("zh") ? "zh" : "en";
+export function setLanguage(lang: "en" | "zh"): void {
+	LANG_STATE = lang;
+}
+export function getLanguage(): "en" | "zh" {
+	return LANG_STATE;
+}
 function t(en: string, zh: string): string {
-	return ZH ? zh : en;
+	return LANG_STATE === "zh" ? zh : en;
+}
+
+/** 内置预置场景描述双语对照：用户文件里的描述若与任一变体一致，
+ *  展示时按当前语言渲染（用户自定义文本永不改写） */
+const PRESET_DESCRIPTION_I18N: Record<string, { en: string; zh: string }> = {
+	common: {
+		en: "Common layer: infrastructure that is always loaded",
+		zh: "通用层：任何场景都恒加载的基础设施",
+	},
+	"code-matt-pocock": {
+		en: "Coding: live code feedback (pi-lens), subagent delegation + Matt Pocock's workflow (grill→spec→tickets→implement→review→pr)",
+		zh: "写代码：实时代码反馈（pi-lens）、子代理委派 + Matt Pocock 工程流（grill→spec→tickets→implement→review→pr）",
+	},
+	"code-poteto": {
+		en: "Coding: pstack rigor engineering (poteto-mode's 22 playbooks + 22 principles, by Lauren Tan)",
+		zh: "写代码：pstack 严谨工程流（poteto-mode 22 playbook 路由 + 22 条 principle 原则，Lauren Tan 出品）",
+	},
+	office: {
+		en: "Office: document parsing & generation, internal comms",
+		zh: "办公：文档解析与生成、内部沟通",
+	},
+	pm: {
+		en: "Product: competitive research, goal planning, requirement tracking",
+		zh: "产品经理：竞品调研、目标规划与需求跟踪",
+	},
+	research: {
+		en: "Research: multi-source search, parallel deep dives, academic literature",
+		zh: "咨询调研：多源检索、并行多角度深挖、学术文献",
+	},
+	writing: {
+		en: "Writing: research, fact-checking, style polish",
+		zh: "写作：素材检索、事实核查、文体打磨",
+	},
+	data: {
+		en: "Data: table extraction, MCP to databases/BI",
+		zh: "数据分析：表格抽取、MCP 接数据库/BI",
+	},
+	learning: {
+		en: "Learning: internalization, Feynman checks, flashcard review",
+		zh: "学习：知识内化、费曼检验、闪卡复习",
+	},
+	productivity: {
+		en: "Productivity: task management and important context capture (based on the Anthropic spec)",
+		zh: "个人生产力：任务管理、日历与重要上下文沉淀（基于 Anthropic 规范）",
+	},
+};
+
+/** 展示层：内置预置场景的描述按当前语言渲染；自定义描述原样返回 */
+export function displaySceneDescription(name: string, raw: string): string {
+	const variant = PRESET_DESCRIPTION_I18N[name];
+	if (!variant) return raw;
+	return raw === variant.en || raw === variant.zh ? t(variant.en, variant.zh) : raw;
 }
 
 // ── 类型 ────────────────────────────────────────────────────
@@ -113,6 +173,11 @@ export interface SceneDef {
 	install?: "global" | "project";
 }
 
+/** v0.19.3 把 scenes.json 的 "lang" 持久化选择应用到运行时状态（scenes.json > env） */
+function applyLangFromConfig(cfg: ScenesFile): void {
+	if (cfg?.lang === "zh" || cfg?.lang === "en") setLanguage(cfg.lang);
+}
+
 export interface EvolveConfig {
 	/** 连续多少个会话零调用后提议淘汰（默认 20） */
 	patience?: number;
@@ -135,6 +200,8 @@ export interface ScenesFile {
 	suggest?: { enabled?: boolean };
 	/** v0.19.1 额外的社区注册表（owner/repo），缺省只用官方 pi-scenes-presets */
 	registries?: string[];
+	/** v0.19.3 界面语言（en|zh）；持久化 /scene config lang 的选择，优先于环境变量 */
+	lang?: "en" | "zh";
 }
 
 export interface ResourceUsage {
@@ -3718,6 +3785,7 @@ const COMMAND_GROUPS: Array<{
 			{ name: "evolve", args: "[auto]", description: t("evolution proposals", "进化提案") },
 			{ name: "update-assets", description: t("sync preset templates/skills", "同步预置模板/skill") },
 			{ name: "lock", description: t("write scenes.lock", "写 scenes.lock") },
+			{ name: "lang", args: "[en|zh]", description: t("switch UI language (persisted)", "切换界面语言（持久化）") },
 		],
 	},
 	{
@@ -3954,10 +4022,11 @@ export default function (pi: ExtensionAPI) {
 
 		const sceneItems = Object.entries(cfg.scenes ?? {}).map(([name, def]) => {
 			const icon = def?.icon?.trim() || "◆";
-			const desc = def?.description
+			const shown = def?.description ? displaySceneDescription(name, def.description) : undefined;
+			const desc = shown
 				? active === name
-					? `${t("current", "当前")} · ${def.description}`
-					: def.description
+					? `${t("current", "当前")} · ${shown}`
+					: shown
 				: active === name
 					? t("current scene", "当前场景")
 					: undefined;
@@ -4595,6 +4664,39 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 
+			if (arg === "lang" || arg.startsWith("lang ")) {
+				const sub = arg.replace(/^lang\s*/, "").trim().toLowerCase();
+				const current = getLanguage();
+				if (!sub) {
+					ctx.ui.notify(
+						t(
+							`UI language: ${current === "zh" ? "Chinese" : "English"}\nUsage: /scene config lang en|zh (persisted in scenes.json; overrides PI_SCENES_LANG)`,
+							`界面语言：${current === "zh" ? "中文" : "English"}\n用法：/scene config lang en|zh（持久化到 scenes.json，优先于 PI_SCENES_LANG）`,
+						),
+						"info",
+					);
+					return;
+				}
+				const next: "en" | "zh" | null =
+					sub === "en" || sub === "en-US" || sub === "english" ? "en" : sub === "zh" || sub === "zh-CN" || sub === "中文" ? "zh" : null;
+				if (!next) {
+					ctx.ui.notify(t(`Unsupported language: ${sub} (use en | zh)`, `不支持的语言：${sub}（可用 en | zh）`), "error");
+					return;
+				}
+				setLanguage(next);
+				const raw = core.loadRawGlobal();
+				backupScenes();
+				core.saveScenes({ ...raw, lang: next });
+				ctx.ui.notify(
+					t(
+						`UI language switched to English (persisted in ${core.paths.scenesFile}; overrides PI_SCENES_LANG)`,
+						`界面语言已切换为中文（持久化到 ${core.paths.scenesFile}，优先于 PI_SCENES_LANG）`,
+					),
+					"info",
+				);
+				return;
+			}
+
 			if (arg === "suggest" || arg.startsWith("suggest ")) {
 				const sub = arg.replace(/^suggest\s*/, "").trim();
 				if (sub === "on" || sub === "off") {
@@ -4684,7 +4786,7 @@ export default function (pi: ExtensionAPI) {
 			// 选择器条目同步显示场景 icon（label→name 映射解析，免字符串切片）
 			const labelToName = new Map<string, string>();
 			const items: string[] = names.map((n) => {
-				const d = cfg.scenes![n]?.description ?? "";
+				const d = cfg.scenes![n]?.description ? displaySceneDescription(n, cfg.scenes![n]!.description!) : "";
 				const icon = cfg.scenes![n]?.icon?.trim() || "◆";
 				const cur = projActive === n ? "●" : userActive === n ? "◐" : "○";
 				const layer = projActive === n ? " [项目]" : userActive === n ? " [全局]" : "";
@@ -5108,6 +5210,9 @@ export default function (pi: ExtensionAPI) {
 		suggestSession.used = false;
 		suggestSession.scene = null;
 		runtimeToolMap = null; // 新会话/重载后工具注册表可能变化
+		try {
+			applyLangFromConfig(core.loadRawGlobal()); // v0.19.3 持久化语言（scenes.json > env）
+		} catch { /* 语言应用失败不阻断启动 */ }
 		try {
 			const all = readAllSettingsPackages();
 			core.beginSession(ctx.sessionManager?.getSessionFile?.() ?? null, [...all.project, ...all.user]);

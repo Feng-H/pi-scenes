@@ -624,3 +624,46 @@ test("分组补全：场景同名优先、evolve auto 字面量、分组单独�
 	await handler.handler("registry", ctx);
 	assert.ok(notes.some(([m]) => String(m).includes("registry search") && String(m).includes("registry add")), JSON.stringify(notes));
 });
+
+test("/scene config lang：切换 + 持久化 + 当前查询", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({ common: { packages: [], skills: [] }, scenes: { office: { description: "办公：文档解析与生成、内部沟通", packages: [], skills: [] } } }),
+	);
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+
+	const notes = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+
+	// 查询当前（默认 en）
+	await handler("config lang", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("UI language: English")), JSON.stringify(notes));
+
+	// 切到 zh：通知为中文 + 持久化
+	notes.length = 0;
+	await handler("config lang zh", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("界面语言已切换为中文")), JSON.stringify(notes));
+	const raw = JSON.parse(fs.readFileSync(path.join(dir, "scenes.json"), "utf8"));
+	assert.equal(raw.lang, "zh");
+
+	// 切换后 config lang 查询为中文输出
+	notes.length = 0;
+	await handler("config lang", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("界面语言：中文")), JSON.stringify(notes));
+
+	// 非法参数
+	notes.length = 0;
+	await handler("config lang fr", ctx);
+	assert.ok(notes.some(([, l]) => l === "error"), JSON.stringify(notes));
+});

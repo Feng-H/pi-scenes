@@ -1939,3 +1939,18 @@ test("v0.19.1 project-install：budget 标记 [project] 与 doctor 报缺失", (
 	const findings = core.diagnose(core.loadScenes());
 	assert.ok(findings.some((f) => f.code === "project-package-missing"), JSON.stringify(findings));
 });
+
+// ── v0.19.3：语言命令 / 展示翻译 ─────────────────────────────────────
+test("v0.19.3 displaySceneDescription：内置描述按语言渲染，自定义原样", async () => {
+	const { displaySceneDescription, setLanguage, getLanguage } = await import("../extensions/scenes.ts");
+	const prev = getLanguage();
+	setLanguage("en");
+	const zhRaw = "办公：文档解析与生成、内部沟通";
+	const enRaw = "Office: document parsing & generation, internal comms";
+	assert.equal(displaySceneDescription("office", zhRaw), enRaw, "zh 描述在 en 模式渲染为英文");
+	setLanguage("zh");
+	assert.equal(displaySceneDescription("office", zhRaw), zhRaw);
+	assert.equal(displaySceneDescription("office", "我的自定义办公场景"), "我的自定义办公场景", "自定义文本不改写");
+	assert.equal(displaySceneDescription("unknown-scene", "任何文本"), "任何文本");
+	setLanguage(prev);
+});
