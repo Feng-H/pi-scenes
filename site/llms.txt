@@ -1,0 +1,46 @@
+> pi-scenes: a scene switcher for the pi coding agent — bundle extensions, skills, prompt templates and MCP servers into named scenes with a common always-on layer. Project-scoped, hot-reloaded, portable.
+
+# pi-scenes
+
+- Docs: https://feng-h.github.io/pi-scenes/
+- GitHub: https://github.com/Feng-H/pi-scenes
+- npm: https://www.npmjs.com/package/pi-scenes
+- Install: `pi install npm:pi-scenes`
+- Core command: `/scene` (picker), `/scene <name>` (switch), `/scene off`
+
+## What it does
+
+pi loads every installed extension and every skill globally, which bloats the prompt. pi-scenes adds a scene dimension:
+
+```
+active resources = common layer ∪ current scene
+```
+
+A scene bundles extensions, skills, prompt templates and MCP servers. Switching rewrites pi settings and hot-reloads; project-scoped by default so each repo gets its own set.
+
+## Key capabilities
+
+- Scene switching with hot reload and a status-bar badge
+- Project-level `scenes.json` overlay committed per repo (scenes as code)
+- `/scene export` / `/scene import` — portable scene packages; imports and exports Claude Code / Cowork plugins
+- `/scene search` / `/scene add` — community preset registry over plain HTTPS (github.com/Feng-H/pi-scenes-presets)
+- `scenes.lock` — npm versions + git commits with drift detection via `/scene doctor`
+- `/scene status` / `/scene measure` — approximate prompt-token budget per scene
+- `/scene history` / `/scene undo` — switch history and rollback
+- `/scene stats` — scrollable TUI usage dashboard
+- Self-evolution — usage-driven absorb/retire proposals (confirm-first; LLM reflection opt-in)
+- Safety — transactional settings writes, managed/borrowed entry semantics, `/scene doctor`
+- i18n — English default, `PI_SCENES_LANG=zh` for Chinese
+
+## Configuration
+
+- Global scenes: `~/.pi/agent/scenes.json`
+- Project overlay: `<cwd>/.pi/scenes.json` (merged over global)
+- Editor schema: `scenes.schema.json` ships with the package
+
+## Links
+
+- Changelog: https://github.com/Feng-H/pi-scenes/blob/master/CHANGELOG.md
+- Roadmap: https://github.com/Feng-H/pi-scenes/blob/master/ROADMAP.md
+- Preset registry: https://github.com/Feng-H/pi-scenes-presets
+- Preset submission guide: https://github.com/Feng-H/pi-scenes/blob/master/docs/PRESET-GUIDE.md

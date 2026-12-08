@@ -4,37 +4,54 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>pi-scenes — switch your entire AI workspace in one command</title>
-<meta name="description" content="Portable scenes for pi: bundle extensions, skills, prompt templates and MCP servers into a common layer + per-scene layers. Project overlay, export/import, lockfile, budget estimates." />
+<meta name="description" content="Portable scenes for pi: bundle extensions, skills, prompt templates and MCP servers into a common layer + per-scene layers. Project overlay, export/import, lockfile, community registry, budget estimates, history/undo." />
 <link rel="stylesheet" href="./style.css" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍖</text></svg>" />
 </head>
 <body>
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="./">🍖 pi-scenes</a>
+    <div class="links">
+      <a href="#quickstart">Quickstart</a>
+      <a href="#features">Features</a>
+      <a href="#commands">Commands</a>
+      <a href="#ecosystem">Registry</a>
+      <a href="https://github.com/Feng-H/pi-scenes/blob/master/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/Feng-H/pi-scenes/blob/master/ROADMAP.md">Roadmap</a>
+      <a href="https://github.com/Feng-H/pi-scenes">GitHub</a>
+      <a class="nav-cta" href="https://www.npmjs.com/package/pi-scenes">npm</a>
+    </div>
+  </div>
+</nav>
+
 <header class="hero">
-  <img class="banner" src="banner.svg" alt="pi-scenes banner" width="1200" height="300" />
-  <p class="eyebrow">pi extension · npm:pi-scenes</p>
+  <p class="eyebrow">pi extension · npm:pi-scenes · MIT</p>
   <h1>Scenes for pi — switch your entire AI workspace in one command.</h1>
   <p class="lede">
     Bundle extensions, skills, prompt templates and MCP servers into portable scenes.
-    Project-scoped, zero residue, hot-reloaded.
+    Project-scoped, zero residue, hot-reloaded. English first, 中文可选.
   </p>
   <div class="cta">
-    <a class="btn primary" href="https://www.npmjs.com/package/pi-scenes">npm:pi-scenes</a>
+    <a class="btn primary" href="#quickstart">Get started ↓</a>
+    <a class="btn" href="https://www.npmjs.com/package/pi-scenes">npm:pi-scenes</a>
     <a class="btn" href="https://github.com/Feng-H/pi-scenes">GitHub</a>
-    <a class="btn ghost" href="#quickstart">Get started ↓</a>
   </div>
+
+  <img class="banner" src="banner.svg" alt="pi-scenes banner" width="1200" height="300" />
 
   <div class="term" aria-hidden="true">
     <div class="term-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="term-title">pi</span></div>
     <div class="term-body">
       <div><span class="p">›</span> /scene code-matt-pocock</div>
-      <div class="ok">Switched to "code-matt-pocock" — Matt Pocock's workflow (project, this directory only)</div>
+      <div class="ok">Switched to "code-matt-pocock" (project, this directory only)</div>
       <div class="dim">+2 pkgs +20 skills · templates 1/1 · est. tokens: 6.1k → 9.4k (+3.3k) · tools +6</div>
       <div class="dim">hot-reloading…</div>
       <div>&nbsp;</div>
       <div><span class="p">›</span> /scene office</div>
-      <div class="ok">Switched to "office" — document parsing &amp; generation, internal comms</div>
+      <div class="ok">Switched to "office"</div>
       <div class="dim">-20 skills +docx/pptx/xlsx/pdf · est. tokens: 9.4k → 4.2k (-5.2k) · tools -4</div>
-      <div class="status"><span class="badge">📄 office</span> <span class="dim">status bar always answers “which scene am I in”</span></div>
+      <div class="status"><span class="badge">📄 office</span> <span class="dim">the status bar always answers "which scene am I in"</span></div>
     </div>
   </div>
 </header>
@@ -48,7 +65,7 @@
       <li><code>/scene</code> → pick a scene (Tab completes everything)</li>
       <li><code>/scene status</code> → see what loaded and what it costs</li>
     </ol>
-    <p class="dim">First run offers to scaffold <code>scenes.json</code> with nine curated presets + a common layer. Minimal start: <code>/scene init --minimal</code>.</p>
+    <p class="dim">First run offers to scaffold <code>scenes.json</code> with nine curated presets + a common layer. Minimal start: <code>/scene init --minimal</code>. Committed per-repo scenes: <code>/scene init --project</code>.</p>
   </section>
 
   <section id="why">
@@ -62,31 +79,71 @@
     </ul>
   </section>
 
-  <section id="portable">
-    <h2>Scenes as code</h2>
+  <section id="features">
+    <h2>Features</h2>
     <div class="grid">
       <div class="card">
-        <h3>Project overlay</h3>
-        <p>Commit <code>.pi/scenes.json</code> and the repo carries its AI workspace. Project definitions merge over global ones; relative paths resolve against <code>.pi</code>.</p>
+        <h3>🎛 Scene switching</h3>
+        <p>One command switches tools + skills + prompt templates + MCP servers. Status-bar badge always shows the active scene. <code>/scene off</code>, <code>/scene undo</code>, <code>/scene history</code>.</p>
       </div>
       <div class="card">
-        <h3>Export / import</h3>
-        <p><code>/scene export &lt;name&gt; --format json|dir|claude</code> and <code>/scene import &lt;file|dir|url&gt;</code> round-trip with Claude plugins.</p>
+        <h3>📦 Scenes as code</h3>
+        <p>Commit <code>.pi/scenes.json</code> — the repo carries its AI workspace. Overlay merges over global config; relative paths resolve against <code>.pi</code>. <code>scenes.schema.json</code> for editors.</p>
       </div>
       <div class="card">
-        <h3>Lockfile</h3>
-        <p><code>/scene lock</code> records npm versions and git commits; <code>/scene doctor</code> reports drift upstream.</p>
+        <h3>🔁 Export / import</h3>
+        <p><code>/scene export</code> to json / dir / <strong>Claude Plugin</strong>; <code>/scene import</code> detects scene packages, scene sets and Claude plugins. Round-trip safe.</p>
       </div>
       <div class="card">
-        <h3>Presets channel</h3>
-        <p><code>/scene presets</code> lists presets you are missing and merges them without touching your edits.</p>
+        <h3>🌍 Community registry</h3>
+        <p><code>/scene search</code> + <code>/scene add owner/repo</code> over plain HTTPS. Registry: <a href="https://github.com/Feng-H/pi-scenes-presets">pi-scenes-presets</a>. Extra registries via <code>registries</code>.</p>
+      </div>
+      <div class="card">
+        <h3>💰 Visible budget</h3>
+        <p><code>/scene status</code> estimates prompt tokens (skills / prompts / tools + package weight); <code>/scene measure</code> compares scenes; every switch prints the delta.</p>
+      </div>
+      <div class="card">
+        <h3>🩺 Doctor &amp; lock</h3>
+        <p><code>/scene doctor</code> finds duplicates, missing packages, broken paths, plaintext MCP secrets. <code>scenes.lock</code> records versions/commits; doctor reports drift.</p>
+      </div>
+      <div class="card">
+        <h3>🧬 Self-evolution</h3>
+        <p>Usage-driven absorb/retire proposals from runtime tool attribution. Confirm-first by default; LLM reflection opt-in and never blocks quit.</p>
+      </div>
+      <div class="card">
+        <h3>🧪 Experimental</h3>
+        <p><code>install: "project"</code> installs a scene's npm packages into <code>&lt;cwd&gt;/.pi/node_modules</code> — one copy per project, opt-in per scene.</p>
       </div>
     </div>
   </section>
 
+  <section id="portable">
+    <h2>Scenes as code</h2>
+    <p>The project overlay merges <code>&lt;cwd&gt;/&lt;pi&gt;/scenes.json</code> over the global file; <code>/scene export|import</code> round-trips with Claude plugins; <code>scenes.lock</code> records npm versions and git commits with drift detection. <a href="https://github.com/Feng-H/pi-scenes#portable-scenes-v017">Full details in the README →</a></p>
+  </section>
+
   <section id="budget">
-    <h2>See the cost</h2>
-    <p><code>/scene status</code> estimates the prompt budget (skills, prompts, tools) of the active scene; <code>/scene measure [name]</code> compares two scenes or the common layer; every switch prints the delta. Estimates are labelled as estimates — characters ÷ 4, with tool metadata from pi's runtime registry when available.</p>
+    <h2>Budget &amp; observability</h2>
+    <p>Estimates are labelled approximate (characters ÷ 4; tool metadata from pi's runtime registry when active). <code>/scene measure [name]</code> compares scenes or the common layer; <code>/scene stats</code> opens a scrollable TUI panel with sessions, top resources, reflection hit rate, cooldown and recent switches. <a href="https://github.com/Feng-H/pi-scenes#visible-budget-v018">Details →</a></p>
+  </section>
+
+  <section id="presets">
+    <h2>Curated presets</h2>
+    <p>Nine preset scenes ship with the package — pick from the <code>/scene</code> picker, or start minimal and add what you need.</p>
+    <table>
+      <thead><tr><th>Scene</th><th>Icon</th><th>Focus</th><th>Workflow template</th></tr></thead>
+      <tbody>
+        <tr><td><code>code-matt-pocock</code></td><td>🍖</td><td>Coding — grill→spec→tickets workflow</td><td><code>/pre-commit</code></td></tr>
+        <tr><td><code>code-poteto</code></td><td>🥔</td><td>Coding — pstack rigor engineering</td><td>—</td></tr>
+        <tr><td><code>office</code></td><td>📄</td><td>Documents &amp; internal comms</td><td><code>/doc-from-notes</code></td></tr>
+        <tr><td><code>pm</code></td><td>🎯</td><td>Research, goals, requirements</td><td><code>/prd-skeleton</code></td></tr>
+        <tr><td><code>research</code></td><td>🔍</td><td>Multi-source deep dives, papers</td><td><code>/deep-dive</code></td></tr>
+        <tr><td><code>writing</code></td><td>📝</td><td>Fact-checking, style polish</td><td><code>/fact-check</code></td></tr>
+        <tr><td><code>data</code></td><td>📊</td><td>Tables, MCP to databases/BI</td><td><code>/data-audit</code></td></tr>
+        <tr><td><code>learning</code></td><td>📚</td><td>Feynman, flashcards, eli5</td><td><code>/feynman</code> · <code>/socratic</code> · <code>/flashcards</code></td></tr>
+        <tr><td><code>productivity</code></td><td>⚡</td><td>Task management, context capture</td><td><code>/task-review</code></td></tr>
+      </tbody>
+    </table>
   </section>
 
   <section id="commands">
@@ -103,6 +160,7 @@
         <tr><td><code>/scene diff &lt;name&gt;</code></td><td>Switch preview</td></tr>
         <tr><td><code>/scene history</code> · <code>/scene undo</code></td><td>Recent switches · one-command rollback</td></tr>
         <tr><td><code>/scene export</code> · <code>/scene import</code></td><td>Portable scene packages, Claude Plugin interop</td></tr>
+        <tr><td><code>/scene search</code> · <code>/scene add</code></td><td>Community registry discovery &amp; one-command install</td></tr>
         <tr><td><code>/scene lock</code></td><td>Write <code>scenes.lock</code></td></tr>
         <tr><td><code>/scene init</code></td><td>Scaffold (<code>--minimal</code>, <code>--project</code>)</td></tr>
         <tr><td><code>/scene presets</code></td><td>Merge missing presets safely</td></tr>
@@ -112,9 +170,14 @@
     </table>
   </section>
 
+  <section id="ecosystem">
+    <h2>Registry &amp; community</h2>
+    <p><code>/scene search</code> reads <a href="https://github.com/Feng-H/pi-scenes-presets">pi-scenes-presets</a> over plain HTTPS. Publish your scene repository, then open a PR adding one entry to <code>index.json</code> — see the <a href="https://github.com/Feng-H/pi-scenes/blob/master/docs/PRESET-GUIDE.md">preset guide</a>. Contributions to the core follow <a href="https://github.com/Feng-H/pi-scenes/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
+  </section>
+
   <section id="i18n">
     <h2>English first, 中文随时</h2>
-    <p>Runtime feedback is English by default. Set <code>PI_SCENES_LANG=zh</code> to switch every notification, picker and diagnostic to Chinese.</p>
+    <p>Runtime feedback is English by default. Set <code>PI_SCENES_LANG=zh</code> to switch every notification, picker and diagnostic to Chinese — preset descriptions scaffold in the active language too.</p>
   </section>
 </main>
 
@@ -122,6 +185,9 @@
   <p>
     <a href="https://github.com/Feng-H/pi-scenes">GitHub</a> ·
     <a href="https://www.npmjs.com/package/pi-scenes">npm</a> ·
+    <a href="https://github.com/Feng-H/pi-scenes-presets">Registry</a> ·
+    <a href="https://github.com/Feng-H/pi-scenes/blob/master/CHANGELOG.md">Changelog</a> ·
+    <a href="https://github.com/Feng-H/pi-scenes/blob/master/ROADMAP.md">Roadmap</a> ·
     <a href="https://github.com/Feng-H/pi-scenes/blob/master/CONTRIBUTING.md">Contributing</a> ·
     MIT License
   </p>
