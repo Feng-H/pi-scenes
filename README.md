@@ -4,6 +4,9 @@
   <a href="https://feng-h.github.io/pi-scenes/"><img src="assets/banner.svg" alt="pi-scenes banner" width="100%" /></a>
 </p>
 
+<p align="center">
+  <img src="https://feng-h.github.io/pi-scenes/hero.gif" alt="pi-scenes demo: /scene switching, status badge, budget receipt" width="100%" />
+</p>
 
 [![npm version](https://img.shields.io/npm/v/pi-scenes.svg?color=blue)](https://www.npmjs.com/package/pi-scenes)
 [![npm downloads](https://img.shields.io/npm/dt/pi-scenes.svg?color=green)](https://www.npmjs.com/package/pi-scenes)

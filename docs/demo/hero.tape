@@ -17,24 +17,36 @@ Sleep 3000ms
 Show
 Sleep 500ms
 
-# Give each Enter enough room: the switch hot-reloads the runtime and
-# keystrokes sent mid-reload get swallowed (concatenated into the next line).
+# Double-Enter on every command: an exact scene name (e.g. `office`) keeps the
+# argument-completion popup open, so the first Enter is intercepted as
+# "accept completion" and would silently be lost. The second Enter submits.
+# With no popup open the second Enter is an empty submit — a harmless no-op.
 Type "/scene init --minimal"
+Enter
+Sleep 200ms
 Enter
 Sleep 1000ms
 
 Type "/scene measure office"
 Enter
+Sleep 200ms
+Enter
 Sleep 1200ms
 
 Type "/scene office"
+Enter
+Sleep 200ms
 Enter
 Sleep 3000ms
 
 Type "/scene status"
 Enter
-Sleep 2000ms
+Sleep 200ms
+Enter
+Sleep 1800ms
 
 Type "/scene off"
+Enter
+Sleep 200ms
 Enter
 Sleep 1200ms

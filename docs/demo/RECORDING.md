@@ -2,19 +2,14 @@
 
 Goal: a 10–15 second GIF showing `/scene` switching, the status-bar badge and the switch receipt.
 
-> **Why the seeded setup below:** on a fresh `PI_SCENES_DIR`, the session_start preset
-> migration used to write a fake `scenes.json` (only `code-poteto`, no `common`), which
-> broke `/scene init --minimal` → `/scene office`. Until that fix ships
-> ([#43](https://github.com/Feng-H/pi-scenes/issues/43)), `demo.sh` / `hero.tape` seed a
-> legal `scenes.json` (common + office + code-poteto) and boot pi from a **fresh agent
-> dir loading the local repo code**, fully offline. The real `~/.pi/agent` is never touched.
-
-## 0. Prepare
-
-> **⚠️ v0.19.2 note:** the first recording captured issue #43 (a seeded scenes.json
-> without `office` → red "Scene not found" at 3.2s), so the GIF is held out of the
-> release. Re-record **after** the #43 fix merges; `docs/demo/seed-demo.mjs` builds
-> a session that exercises the migration path safely.
+> **Why the seeded setup below:** the session_start preset migration once wrote a fake
+> `scenes.json` (only `code-poteto`, no `common`) into fresh directories, which broke
+> `/scene init --minimal` → `/scene office` — the hero GIF shipped in v0.19.2 actually
+> captured that red error on camera and had to be unwired and re-recorded
+> ([#43](https://github.com/Feng-H/pi-scenes/issues/43), fixed in v0.19.3). `demo.sh` /
+> `hero.tape` seed a legal `scenes.json` (common + office + code-poteto) and boot pi
+> from a **fresh agent dir loading the local repo code**, fully offline. The real
+> `~/.pi/agent` is never touched.
 
 ## 0. Prepare
 
@@ -50,25 +45,40 @@ Sleep 3000ms
 Show
 Sleep 500ms
 
+# Double-Enter on every command: an exact scene name (e.g. `office`) keeps the
+# argument-completion popup open, so the first Enter is intercepted as
+# "accept completion" and would silently be lost — the next command then
+# concatenates into the same input line ("office/scene status"). The second
+# Enter submits. With no popup open it is an empty submit — a harmless no-op.
 Type "/scene init --minimal"
 Enter
-Sleep 800ms
+Sleep 200ms
+Enter
+Sleep 1000ms
 
 Type "/scene measure office"
+Enter
+Sleep 200ms
 Enter
 Sleep 1200ms
 
 Type "/scene office"
 Enter
-Sleep 1600ms
+Sleep 200ms
+Enter
+Sleep 3000ms
 
 Type "/scene status"
 Enter
-Sleep 1400ms
+Sleep 200ms
+Enter
+Sleep 1800ms
 
 Type "/scene off"
 Enter
-Sleep 900ms
+Sleep 200ms
+Enter
+Sleep 1200ms
 ```
 
 Run from the repo root:
@@ -107,8 +117,8 @@ agg docs/demo/hero.cast docs/demo/hero.gif --theme monokai --font-size 20
 
 ## Checklist before publishing
 
-- [ ] Font size ≥ 18 (readable on phones)
-- [ ] Width ≤ 1100 px
-- [ ] Real status-bar badge visible (`📄 office` → `◆` after off)
-- [ ] Switch receipt line visible (est. tokens)
-- [ ] Final size < 4 MB after gifsicle
+- [x] Font size ≥ 18 (readable on phones) — tape uses 20
+- [x] Width ≤ 1100 px — tape uses 1100
+- [x] Real status-bar badge visible (`📄 office` while active, cleared after off)
+- [x] Switch receipt line visible (est. tokens) — `measure office` receipt (Current/Target/Delta) + the status panel's `Estimated prompt tokens`
+- [x] Final size < 4 MB after gifsicle — ~1.6 MB (13 s)
