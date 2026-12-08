@@ -2426,6 +2426,9 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	 * 返回变更报告；无变化返回 null（零动作零提示）。写入由入口层负责（备份 + saveScenes）。
 	 */
 	function migratePresets(): { cfg: ScenesFile; renamed: boolean; added: string[] } | null {
+		// v0.19.3（#43）：迁移只服务“已有 scenes.json 的升级用户”——全新安装（文件缺失）必须零动作，
+		// 否则会把孤零零的 code-poteto 当成“迁移结果”落盘成伪 scenes.json，顶掉首跑 scaffold。
+		if (!fs.existsSync(paths.scenesFile)) return null;
 		// 迁移只改全局层：项目 overlay 由用户自己维护
 		const cfg = loadRawGlobal();
 		const old = cfg.scenes ?? {};

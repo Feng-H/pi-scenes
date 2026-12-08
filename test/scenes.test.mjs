@@ -922,7 +922,18 @@ test("v0.14 suggestEnabled：缺省开，suggest.enabled=false 关", () => {
 	assert.equal(core.suggestEnabled(core.loadScenes()), false);
 });
 
-// ── v0.15.1 升级自动迁移（upgrade-presets migration）──────────
+// ── v0.19.3 全新安装守卫 + v0.15.1 升级自动迁移（upgrade-presets migration）──────────
+
+test("v0.19.3 migratePresets：全新安装（无 scenes.json）零动作不落盘", () => {
+	const { core } = tmpBase();
+	assert.equal(core.migratePresets(), null, "缺失 scenes.json 时迁移必须是 no-op");
+	assert.ok(!fs.existsSync(core.paths.scenesFile), "迁移不应创建 scenes.json");
+	// 守卫不影响升级路径：已有文件时迁移照常（补 code-poteto）
+	fs.writeFileSync(core.paths.scenesFile, JSON.stringify({ common: { packages: [] }, scenes: {} }));
+	const r = core.migratePresets();
+	assert.ok(r, "已有 scenes.json 时应照常迁移");
+	assert.deepEqual(r.added, ["code-poteto"]);
+});
 
 test("v0.15.1 migratePresets：coding 改名保留自定义 + 补 code-poteto + 幂等", () => {
 	const { core } = tmpBase();

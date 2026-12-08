@@ -32,6 +32,10 @@ English-first runtime with `PI_SCENES_LANG=zh`, MCP `${ENV}` placeholders + plai
 
 Level-1 `/scene` stays short: `<scene>`, `off`, `status`, `undo`, `help`; the rest move into `info` / `config` / `registry` / `share` namespaces. Old flat names keep working as hidden aliases; Tab completion guides them to their new location; scene names win over group names.
 
+### v0.19.3 — Migration guard
+
+The session-start preset migration is now a no-op on fresh installs (no user `scenes.json`): it used to write a fake `scenes.json` (only `code-poteto`, no `common`) that pre-empted the first-run scaffold and broke `/scene init --minimal` → `/scene office` ([#43](https://github.com/Feng-H/pi-scenes/issues/43)). Upgrade behavior for existing users is unchanged.
+
 ## Current focus
 
 - Adoption: docs site content, community presets in the registry, spreading the word.
