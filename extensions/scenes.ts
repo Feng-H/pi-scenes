@@ -109,6 +109,8 @@ export interface SceneDef {
 	mcpServers?: Record<string, unknown>;
 	/** v0.14 意图提示自定义关键词（用户声明 → 权重 2，叠加在预置词表之上） */
 	keywords?: string[];
+	/** 🧪 v0.19.1 实验特性：场景包安装到项目本地 node_modules（磁盘换隔离） */
+	install?: "global" | "project";
 }
 
 export interface EvolveConfig {
@@ -133,8 +135,6 @@ export interface ScenesFile {
 	suggest?: { enabled?: boolean };
 	/** v0.19.1 额外的社区注册表（owner/repo），缺省只用官方 pi-scenes-presets */
 	registries?: string[];
-	/** 🧪 v0.19.1 实验特性：场景包安装到项目本地 node_modules（磁盘换隔离） */
-	install?: "global" | "project";
 }
 
 export interface ResourceUsage {
@@ -516,18 +516,23 @@ function packageNameOf(entry: PackageEntry): string | null {
 /**
  * 🧪 v0.19.1 实验特性：把场景包（非 common）的 npm 条目重映射到项目本地
  * node_modules 绝对路径（install: "project" 场景专用）。common 与非 npm 条目原样保留。
+ * 返回 specs：本地路径 → 原始 npm spec（安装命令仍用 npm spec + --prefix）。
  */
 function remapProjectPackages(
 	packages: PackageEntry[],
 	commonPackages: PackageEntry[],
 	projectDir: string,
-): PackageEntry[] {
-	return packages.map((e) => {
+): { packages: PackageEntry[]; specs: Map<string, string> } {
+	const specs = new Map<string, string>();
+	const out = packages.map((e) => {
 		if (commonPackages.some((c) => sameResource(c, e))) return e;
 		const d = describePackage(e);
 		if (!d || d.kind !== "npm") return e;
-		return path.join(projectDir, "node_modules", ...d.name.split("/"));
+		const local = path.join(projectDir, "node_modules", ...d.name.split("/"));
+		specs.set(local, `npm:${d.name}`);
+		return local;
 	});
+	return { packages: out, specs };
 }
 
 /**
@@ -1139,6 +1144,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			if (def.description && !merged.description) merged.description = def.description;
 			if (def.icon && !merged.icon) merged.icon = def.icon;
 			if (def.keywords?.length) merged.keywords = [...new Set([...(merged.keywords ?? []), ...def.keywords])];
+			if (def.install) merged.install = def.install;
 			cur = def.extends ?? null;
 		}
 		return merged;
@@ -2989,6 +2995,15 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		const st = fs.statSync(abs);
 
 		if (st.isDirectory()) {
+			// 解析顺序按规范：scene.json → scenes.json → Claude plugin
+			if (fs.existsSync(path.join(abs, "scene.json"))) {
+				const pkg = parseScenePackage(fs.readFileSync(path.join(abs, "scene.json"), "utf8"));
+				return installScenePackage(pkg, abs, abs, { ...options, scope });
+			}
+			if (fs.existsSync(path.join(abs, "scenes.json"))) {
+				const raw = JSON.parse(fs.readFileSync(path.join(abs, "scenes.json"), "utf8"));
+				return importSceneSet(raw, abs, abs, { ...options, scope });
+			}
 			if (
 				fs.existsSync(path.join(abs, ".claude-plugin", "plugin.json")) ||
 				fs.existsSync(path.join(abs, "plugin.json"))
@@ -3006,14 +3021,6 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					secretPaths: r.secretPaths,
 					warnings: [],
 				};
-			}
-			if (fs.existsSync(path.join(abs, "scene.json"))) {
-				const pkg = parseScenePackage(fs.readFileSync(path.join(abs, "scene.json"), "utf8"));
-				return installScenePackage(pkg, abs, abs, { ...options, scope });
-			}
-			if (fs.existsSync(path.join(abs, "scenes.json"))) {
-				const raw = JSON.parse(fs.readFileSync(path.join(abs, "scenes.json"), "utf8"));
-				return importSceneSet(raw, abs, abs, { ...options, scope });
 			}
 			throw new Error(`目录里没有 scene.json / scenes.json / plugin.json：${abs}`);
 		}
@@ -3736,8 +3743,11 @@ export default function (pi: ExtensionAPI) {
 		const target = core.computeTarget(name, cfg);
 		// 🧪 v0.19.1 实验特性：install: "project" → 场景包装进 <cwd>/.pi/node_modules
 		const installProject = name != null && cfg.scenes?.[name]?.install === "project";
+		let installSpecs = new Map<string, string>();
 		if (installProject) {
-			target.packages = core.remapProjectPackages(target.packages, target.commonPackages, core.paths.projectDir);
+			const remapped = core.remapProjectPackages(target.packages, target.commonPackages, core.paths.projectDir);
+			target.packages = remapped.packages;
+			installSpecs = remapped.specs;
 		}
 
 		// 同包多种写法：身份级去重已保证只加载首个，但提醒用户统一配置
@@ -3788,10 +3798,15 @@ export default function (pi: ExtensionAPI) {
 		if (missing.length > 0) {
 			const ok = await ctx.ui.confirm(
 				t("Scene packages not installed", "场景包未安装"),
-				t(
-					`Install ${missing.length} package(s) now? (installed once under ~/.pi/agent, shared by all projects)\n${missing.map((m) => `  · ${specOf(m)}`).join("\n")}`,
-					`以下 ${missing.length} 个包尚未安装，现在安装吗？（统一装到全局 ~/.pi/agent，所有项目共享缓存）\n${missing.map((m) => `  · ${specOf(m)}`).join("\n")}`,
-				),
+				installProject
+					? t(
+							`Install ${missing.length} package(s) into this project (<cwd>/.pi/node_modules, experimental — one copy per project)?\n${missing.map((m) => `  · ${specOf(m)}`).join("\n")}`,
+							`把 ${missing.length} 个包装进本项目（<cwd>/.pi/node_modules，实验特性——每个项目一份拷贝）？\n${missing.map((m) => `  · ${specOf(m)}`).join("\n")}`,
+						)
+					: t(
+							`Install ${missing.length} package(s) now? (installed once under ~/.pi/agent, shared by all projects)\n${missing.map((m) => `  · ${specOf(m)}`).join("\n")}`,
+							`以下 ${missing.length} 个包尚未安装，现在安装吗？（统一装到全局 ~/.pi/agent，所有项目共享缓存）\n${missing.map((m) => `  · ${specOf(m)}`).join("\n")}`,
+						),
 			);
 			if (!ok) {
 				ctx.ui.notify(t("Switch cancelled (no changes were made)", "已取消切换（未做任何修改）"), "info");
@@ -3799,10 +3814,10 @@ export default function (pi: ExtensionAPI) {
 			}
 			preInstallPackages = prePkgs;
 			for (const m of missing) {
-				const r =
-					installProject && describePackage(m)?.kind === "npm"
-						? spawnSync("npm", ["install", "--prefix", core.paths.projectDir, specOf(m)], { stdio: "inherit" })
-						: spawnSync("pi", ["install", specOf(m)], { stdio: "inherit" });
+				const origSpec = installSpecs.get(specOf(m));
+				const r = origSpec
+					? spawnSync("npm", ["install", "--prefix", core.paths.projectDir, origSpec], { stdio: "inherit" })
+					: spawnSync("pi", ["install", specOf(m)], { stdio: "inherit" });
 				if (r.status !== 0) {
 					ctx.ui.notify(t(`Install failed: ${specOf(m)} (exit ${r.status}); switch aborted`, `安装失败：${specOf(m)}（exit ${r.status}），已中止切换`), "error");
 					return;
@@ -4233,12 +4248,16 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify(t("Searching registries…", "正在搜索注册表…"), "info");
 				const { results, errors } = await core.searchRegistry(cfg, query, (globalThis as any).fetch?.bind(globalThis));
 				const lines: string[] = [];
+				const DEFAULT_REGISTRY = "Feng-H/pi-scenes-presets";
 				for (const { entry, registry } of results.slice(0, 15)) {
 					const icon = entry.icon ? `${entry.icon} ` : "";
+					const addRef = entry.ref ? `#${entry.ref}` : "";
+					const addPath = entry.path ? `/tree/${entry.ref || "main"}/${entry.path}` : "";
 					const builtIn = entry.builtin
 						? t(` (built-in → /scene ${entry.name})`, `（内置 → /scene ${entry.name}）`)
-						: t(` → /scene add ${entry.source}`, ` → /scene add ${entry.source}`);
-					lines.push(`${icon}${entry.name} — ${entry.description ?? ""}${builtIn}`);
+						: t(` → /scene add ${entry.source}${addRef}${addPath}`, ` → /scene add ${entry.source}${addRef}${addPath}`);
+					const from = registry !== DEFAULT_REGISTRY ? t(` [from ${registry}]`, `（来自 ${registry}）`) : "";
+					lines.push(`${icon}${entry.name} — ${entry.description ?? ""}${builtIn}${from}`);
 				}
 				if (results.length === 0 && errors.length === 0) {
 					lines.push(t("No matching presets", "没有匹配的预置场景"));

@@ -1893,11 +1893,13 @@ test("v0.19.1 project-install：remap 只动场景 npm 包，common 与本地/gi
 	const { core } = tmpBase();
 	const packages = ["npm:pi-lens", "npm:@scope/pkg", "git:github.com/u/r", "/abs/local"];
 	const common = ["npm:pi-lens"];
-	const out = core.remapProjectPackages(packages, common, core.paths.projectDir);
+	const { packages: out, specs } = core.remapProjectPackages(packages, common, core.paths.projectDir);
 	assert.equal(out[0], "npm:pi-lens", "common 包不重映射");
 	assert.equal(out[1], path.join(core.paths.projectDir, "node_modules", "@scope", "pkg"), "scoped npm → 项目 node_modules");
 	assert.equal(out[2], "git:github.com/u/r", "git 不重映射");
 	assert.equal(out[3], "/abs/local", "本地路径不重映射");
+	assert.equal(specs.get(path.join(core.paths.projectDir, "node_modules", "@scope", "pkg")), "npm:@scope/pkg", "安装命令用原始 npm spec + --prefix");
+	assert.equal(specs.size, 1, "common 不进安装映射");
 });
 
 test("v0.19.1 project-install：本地路径场景包不建全局锚点", () => {
