@@ -1,7 +1,7 @@
 {
   "name": "pi-scenes",
-  "version": "0.18.0",
-  "description": "Portable scene switcher for pi: bundle extensions, skills, prompt templates and MCP servers into a common layer + per-scene layers. Project overlay, export/import, scenes.lock, budget estimates, switch receipt/history/undo, and a stats TUI.",
+  "version": "0.19.0",
+  "description": "Portable scene switcher for pi: bundle extensions, skills, prompt templates and MCP servers into a common layer + per-scene layers. Project overlay, export/import, lockfile, budget estimates, history/undo — English first, 中文可选.",
   "keywords": [
     "pi-package",
     "pi",
@@ -22,7 +22,7 @@
   "bugs": {
     "url": "https://github.com/Feng-H/pi-scenes/issues"
   },
-  "homepage": "https://github.com/Feng-H/pi-scenes#readme",
+  "homepage": "https://feng-h.github.io/pi-scenes/",
   "files": [
     "extensions",
     "assets",
@@ -48,5 +48,12 @@
     "@earendil-works/pi-tui": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/Feng-H"
   }
 }

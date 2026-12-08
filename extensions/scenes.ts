@@ -81,6 +81,13 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
+// ── i18n（v0.19）：英文优先，PI_SCENES_LANG=zh 切中文 ─────────
+const LANG = (process.env.PI_SCENES_LANG ?? "").trim().toLowerCase();
+const ZH = LANG === "zh" || LANG.startsWith("zh-");
+function t(en: string, zh: string): string {
+	return ZH ? zh : en;
+}
+
 // ── 类型 ────────────────────────────────────────────────────
 
 /** packages 数组条目：字符串 spec，或 object form（带资源过滤） */
@@ -207,6 +214,7 @@ export interface ImportReport {
 	sceneName: string;
 	sourcePath: string;
 	scope: "project" | "global";
+	secretPaths: string[];
 	skillsCount: number;
 	skills: string[];
 	promptsCount: number;
@@ -323,6 +331,7 @@ export interface SceneImportReport {
 	skillsCount: number;
 	promptsCount: number;
 	mcpServersCount: number;
+	secretPaths: string[];
 	warnings: string[];
 }
 
@@ -331,7 +340,10 @@ export interface SceneImportReport {
 /** v0.15.1 预置场景常量：scaffold 模板与升级自动迁移共用（单一事实源）。
  *  code-poteto：Lauren Tan (poteto) pstack 严谨工程流，白名单按依赖成组裁剪。 */
 const PRESET_CODE_POTETO: SceneDef = {
-	description: "写代码：pstack 严谨工程流（poteto-mode 22 playbook 路由 + 22 条 principle 原则，Lauren Tan 出品）",
+	description: t(
+		"Coding: pstack rigor engineering (poteto-mode's 22 playbooks + 22 principles, by Lauren Tan)",
+		"写代码：pstack 严谨工程流（poteto-mode 22 playbook 路由 + 22 条 principle 原则，Lauren Tan 出品）",
+	),
 	icon: "🥔", // poteto = 土豆的梗（上游官方 icon 是 crown，取谐音更亲民）
 	packages: [
 		"npm:pi-lens", // LSP/linter/格式化实时代码反馈
@@ -402,6 +414,20 @@ function specOf(e: PackageEntry): string {
 
 function signOf(n: number): string {
 	return n >= 0 ? "+" : "-";
+}
+
+/** v0.19 递归展开 MCP 配置里的 ${ENV} 占位；未设置的变量保留原样 */
+export function expandEnvPlaceholders<T>(value: T): T {
+	if (typeof value === "string") {
+		return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, name: string) => process.env[name] ?? m) as T;
+	}
+	if (Array.isArray(value)) return value.map((v) => expandEnvPlaceholders(v)) as T;
+	if (value && typeof value === "object") {
+		return Object.fromEntries(
+			Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, expandEnvPlaceholders(v)]),
+		) as T;
+	}
+	return value;
 }
 
 /** 资源 key → 短标签（canonical JSON 或路径末两段） */
@@ -1058,10 +1084,10 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		const seen = new Set<string>();
 		let cur: string | null = name;
 		while (cur) {
-			if (seen.has(cur)) throw new Error(`场景 extends 链存在环：${cur}`);
+			if (seen.has(cur)) throw new Error(t(`Scene extends cycle at: ${cur}`, `场景 extends 链存在环：${cur}`));
 			seen.add(cur);
 			const def = cfg.scenes?.[cur];
-			if (!def) throw new Error(`场景不存在：${cur}`);
+			if (!def) throw new Error(t(`Scene not found: ${cur}`, `场景不存在：${cur}`));
 			merged.packages = dedupeEntries([...(merged.packages ?? []), ...(def.packages ?? [])]);
 			merged.skills = [...new Set([...(merged.skills ?? []), ...(def.skills ?? [])])];
 			merged.prompts = [...new Set([...(merged.prompts ?? []), ...(def.prompts ?? [])])];
@@ -1108,7 +1134,10 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		const sceneSkills = [...new Set([...(scene.skills ?? [])].map(expandHome))];
 		const skills = [...new Set([...commonSkills, ...sceneSkills])];
 		const prompts = [...new Set([...(common.prompts ?? []), ...(scene.prompts ?? [])].map(expandHome))];
-		const mcpServers = { ...(common.mcpServers ?? {}), ...(scene.mcpServers ?? {}) };
+		const mcpServers = expandEnvPlaceholders({
+			...(common.mcpServers ?? {}),
+			...(scene.mcpServers ?? {}),
+		}) as Record<string, unknown>;
 		return { packages, commonPackages, scenePackages, skills, commonSkills, sceneSkills, prompts, mcpServers };
 	}
 
@@ -1439,7 +1468,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		} catch (err) {
 			logError("commit", err);
 			const message = err instanceof Error ? err.message : String(err);
-			throw new Error(`commit 阶段失败：${message}`);
+			throw new Error(t(`commit stage failed: ${message}`, `commit 阶段失败：${message}`));
 		}
 		return result;
 	}
@@ -1815,7 +1844,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return {
 			$schema: "./scenes.schema.json",
 			common: {
-				description: "通用层：任何场景都恒加载的基础设施",
+				description: t("Common layer: infrastructure that is always loaded", "通用层：任何场景都恒加载的基础设施"),
 				packages: [
 					"npm:pi-scenes", // 场景切换器自身（常驻才能随时切）
 					"npm:pi-carryover", // 跨会话工作承接（上次干到哪、下次接着干）
@@ -1825,7 +1854,10 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			},
 			scenes: {
 				"code-matt-pocock": {
-					description: "写代码：实时代码反馈（pi-lens）、子代理委派 + Matt Pocock 工程流（grill→spec→tickets→implement→review→pr）",
+					description: t(
+						"Coding: live code feedback (pi-lens), subagent delegation + Matt Pocock's workflow (grill→spec→tickets→implement→review→pr)",
+						"写代码：实时代码反馈（pi-lens）、子代理委派 + Matt Pocock 工程流（grill→spec→tickets→implement→review→pr）",
+					),
 					icon: "🍖", // grill（烤架/拷问）→ 烤肉，呼应 Matt 招牌 grill 工程流
 					packages: [
 						"npm:pi-lens", // LSP/linter/格式化实时代码反馈
@@ -1840,7 +1872,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				},
 				"code-poteto": PRESET_CODE_POTETO,
 				office: {
-					description: "办公：文档解析与生成、内部沟通",
+					description: t("Office: document parsing & generation, internal comms", "办公：文档解析与生成、内部沟通"),
 					icon: "📄",
 					packages: [
 						"npm:pi-docparser", // PDF/Office 文档解析抽取
@@ -1853,7 +1885,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					prompts: ["~/.pi/agent/scenes/office/prompts"], // scaffold 预置 doc-from-notes 笔记成文
 				},
 				pm: {
-					description: "产品经理：竞品调研、目标规划与需求跟踪",
+					description: t("Product: competitive research, goal planning, requirement tracking", "产品经理：竞品调研、目标规划与需求跟踪"),
 					icon: "🎯",
 					packages: [
 						"npm:pi-web-access", // 网页搜索/抓取/PDF/YouTube（竞品与市场调研）
@@ -1865,7 +1897,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					prompts: ["~/.pi/agent/scenes/pm/prompts"], // scaffold 预置 prd-skeleton 需求骨架
 				},
 				research: {
-					description: "咨询调研：多源检索、并行多角度深挖、学术文献",
+					description: t("Research: multi-source search, parallel deep dives, academic literature", "咨询调研：多源检索、并行多角度深挖、学术文献"),
 					icon: "🔍",
 					packages: [
 						"npm:pi-web-access", // 搜索/URL 抓取/PDF/视频理解（调研核心）
@@ -1875,7 +1907,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					prompts: ["~/.pi/agent/scenes/research/prompts"], // scaffold 预置 deep-dive 深度调研
 				},
 				writing: {
-					description: "写作：素材检索、事实核查、文体打磨",
+					description: t("Writing: research, fact-checking, style polish", "写作：素材检索、事实核查、文体打磨"),
 					icon: "📝",
 					packages: [
 						"npm:pi-web-access", // 素材检索与事实核查（引用溯源）
@@ -1888,7 +1920,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					prompts: ["~/.pi/agent/scenes/writing/prompts"], // scaffold 预置 fact-check 事实核查
 				},
 				data: {
-					description: "数据分析：表格抽取、MCP 接数据库/BI",
+					description: t("Data: table extraction, MCP to databases/BI", "数据分析：表格抽取、MCP 接数据库/BI"),
 					icon: "📊",
 					packages: [
 						"npm:pi-docparser", // Excel/CSV/PDF 表格结构化抽取
@@ -1898,7 +1930,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					prompts: ["~/.pi/agent/scenes/data/prompts"], // scaffold 预置 data-audit 数据审计
 				},
 				learning: {
-					description: "学习：知识内化、费曼检验、闪卡复习",
+					description: t("Learning: internalization, Feynman checks, flashcard review", "学习：知识内化、费曼检验、闪卡复习"),
 					icon: "📚",
 					packages: [
 						"npm:pi-web-access", // 查教程/文档/视频理解（学习材料获取）
@@ -1908,7 +1940,10 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					prompts: ["~/.pi/agent/scenes/learning/prompts"], // scaffold 预置 feynman / socratic / flashcards
 				},
 				productivity: {
-					description: "个人生产力：任务管理、日历与重要上下文沉淀（基于 Anthropic 规范）",
+					description: t(
+						"Productivity: task management and important context capture (based on the Anthropic spec)",
+						"个人生产力：任务管理、日历与重要上下文沉淀（基于 Anthropic 规范）",
+					),
 					icon: "⚡",
 					packages: [
 						"npm:pi-carryover", // 跨会话工作承接与上下文保持
@@ -2032,6 +2067,25 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return typeof e === "object" && e !== null && (e as Record<string, unknown>).autoload === false;
 	}
 
+	/** 递归收集未设置的 ${ENV} 占位（doctor 用） */
+	function collectUnresolvedEnv(value: unknown, prefix: string[], out: Array<{ path: string; name: string }>): void {
+		if (typeof value === "string") {
+			for (const m of value.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)) {
+				if (!process.env[m[1]]) out.push({ path: prefix.join("."), name: m[1] });
+			}
+			return;
+		}
+		if (Array.isArray(value)) {
+			value.forEach((v, i) => collectUnresolvedEnv(v, [...prefix, String(i)], out));
+			return;
+		}
+		if (value && typeof value === "object") {
+			for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+				collectUnresolvedEnv(v, [...prefix, k], out);
+			}
+		}
+	}
+
 	/** 递归收集 MCP 配置里的明文敏感字段路径 */
 	function walkMcpSecrets(value: unknown, prefix: string[], out: string[]): void {
 		if (value === null || typeof value !== "object") return;
@@ -2069,8 +2123,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			out.push({
 				code: "active-scene-missing",
 				severity: "error",
-				message: `当前激活场景「${active}」不在 scenes.json 中`,
-				fix: "/scene off，或恢复该场景定义",
+				message: t(`Active scene "${active}" is not in scenes.json`, `当前激活场景「${active}」不在 scenes.json 中`),
+				fix: t("Run /scene off, or restore the scene definition", "/scene off，或恢复该场景定义"),
 			});
 		}
 
@@ -2079,8 +2133,14 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				out.push({
 					code: "duplicate-same-layer",
 					severity: "error",
-					message: `[${layer}] 同一包存在多种写法：${d.id} → ${d.entries.join(" | ")}`,
-					fix: "删除其中一种写法（双写法会导致 pi 启动工具冲突）",
+					message: t(
+						`[${layer}] same package with multiple spellings: ${d.id} → ${d.entries.join(" | ")}`,
+						`[${layer}] 同一包存在多种写法：${d.id} → ${d.entries.join(" | ")}`,
+					),
+					fix: t(
+						"Remove one spelling (duplicates make pi exit on tool-name conflicts)",
+						"删除其中一种写法（双写法会导致 pi 启动工具冲突）",
+					),
 				});
 			}
 		}
@@ -2092,8 +2152,14 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				out.push({
 					code: "duplicate-cross-layer",
 					severity: "error",
-					message: `同一包同时以功能性条目出现在两层：${specOf(u)} | ${specOf(p)}`,
-					fix: "保留一层；另一层改为 autoload:false 的 delta，或删除",
+					message: t(
+						`Same package active in both layers: ${specOf(u)} | ${specOf(p)}`,
+						`同一包同时以功能性条目出现在两层：${specOf(u)} | ${specOf(p)}`,
+					),
+					fix: t(
+						"Keep one layer; make the other an autoload:false delta, or remove it",
+						"保留一层；另一层改为 autoload:false 的 delta，或删除",
+					),
 				});
 			}
 		}
@@ -2102,8 +2168,11 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			out.push({
 				code: "spec-collision",
 				severity: "warning",
-				message: `scenes.json 同一包多种写法：${c.id} → ${c.entries.map((e) => `${e.where}=${e.spec}`).join(" | ")}`,
-				fix: "统一为一种写法",
+				message: t(
+					`scenes.json same package, multiple spellings: ${c.id} → ${c.entries.map((e) => `${e.where}=${e.spec}`).join(" | ")}`,
+					`scenes.json 同一包多种写法：${c.id} → ${c.entries.map((e) => `${e.where}=${e.spec}`).join(" | ")}`,
+				),
+				fix: t("Unify to one spelling", "统一为一种写法"),
 			});
 		}
 
@@ -2118,7 +2187,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			out.push({
 				code: "missing-package",
 				severity: "warning",
-				message: `当前场景的包尚未安装：${specOf(m)}`,
+				message: t(`Scene package not installed: ${specOf(m)}`, `当前场景的包尚未安装：${specOf(m)}`),
 				fix: `pi install ${specOf(m)}`,
 			});
 		}
@@ -2127,8 +2196,11 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			out.push({
 				code: "lock-drift",
 				severity: "warning",
-				message: `锁文件漂移：${d.spec}（锁 ${d.expected}，现 ${d.actual}）`,
-				fix: "/scene lock 更新锁文件，或检查上游变更",
+				message: t(
+					`Lock drift: ${d.spec} (locked ${d.expected}, now ${d.actual})`,
+					`锁文件漂移：${d.spec}（锁 ${d.expected}，现 ${d.actual}）`,
+				),
+				fix: t("Run /scene lock to refresh, or inspect the upstream change", "/scene lock 更新锁文件，或检查上游变更"),
 			});
 		}
 
@@ -2139,8 +2211,11 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				out.push({
 					code: "invalid-extends",
 					severity: "error",
-					message: `场景「${name}」继承链无效：${err?.message ?? String(err)}`,
-					fix: "修正 extends 指向或移除环",
+					message: t(
+						`Scene "${name}" has an invalid extends chain: ${err?.message ?? String(err)}`,
+						`场景「${name}」继承链无效：${err?.message ?? String(err)}`,
+					),
+					fix: t("Fix the extends target or remove the cycle", "修正 extends 指向或移除环"),
 				});
 			}
 		}
@@ -2160,8 +2235,11 @@ export function makeCore(baseDir: string, projectDir?: string) {
 						out.push({
 							code: `missing-${kind}-path`,
 							severity: "warning",
-							message: `场景「${name}」的 ${kind} 路径不存在：${raw}`,
-							fix: "/scene init 生成骨架，或修正路径",
+							message: t(
+								`Scene "${name}" ${kind} path does not exist: ${raw}`,
+								`场景「${name}」的 ${kind} 路径不存在：${raw}`,
+							),
+							fix: t("Run /scene init to scaffold, or fix the path", "/scene init 生成骨架，或修正路径"),
 						});
 					}
 				}
@@ -2181,8 +2259,11 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					out.push({
 						code: "orphan-managed",
 						severity: "warning",
-						message: `[${layer}] managed 记录指向已不在 settings 的条目：${specOf(e)}`,
-						fix: "下次切换会自动清理；也可删除 scenes-state.json",
+						message: t(
+							`[${layer}] managed entry no longer in settings: ${specOf(e)}`,
+							`[${layer}] managed 记录指向已不在 settings 的条目：${specOf(e)}`,
+						),
+						fix: t("Cleaned up on the next switch; or delete scenes-state.json", "下次切换会自动清理；也可删除 scenes-state.json"),
 					});
 				}
 			}
@@ -2191,8 +2272,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					out.push({
 						code: "orphan-managed",
 						severity: "warning",
-						message: `[${layer}] managed skill 记录已不在 settings：${s}`,
-						fix: "下次切换会自动清理",
+						message: t(`[${layer}] managed skill no longer in settings: ${s}`, `[${layer}] managed skill 记录已不在 settings：${s}`),
+						fix: t("Cleaned up on the next switch", "下次切换会自动清理"),
 					});
 				}
 			}
@@ -2205,13 +2286,34 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				out.push({
 					code: "plaintext-mcp-secret",
 					severity: "warning",
-					message: `${label} MCP 配置含明文敏感字段：${h}`,
-					fix: "改用环境变量占位（${ENV_NAME}）",
+					message: t(
+						`${label} MCP config has a plaintext secret: ${h}`,
+						`${label} MCP 配置含明文敏感字段：${h}`,
+					),
+					fix: t("Use an ${ENV} placeholder instead", "改用环境变量占位（${ENV_NAME}）"),
 				});
 			}
 		};
 		scanMcp("common", cfg.common?.mcpServers);
 		for (const [name, def] of Object.entries(cfg.scenes ?? {})) scanMcp(`场景 ${name}`, def.mcpServers);
+
+		const scanEnv = (label: string, servers: Record<string, unknown> | undefined): void => {
+			const missing: Array<{ path: string; name: string }> = [];
+			collectUnresolvedEnv(servers ?? {}, [], missing);
+			for (const m of missing) {
+				out.push({
+					code: "unresolved-mcp-env",
+					severity: "warning",
+					message: t(
+						`${label} MCP config references an unset environment variable: ${m.name} (${m.path})`,
+						`${label} MCP 配置引用了未设置的环境变量：${m.name}（${m.path}）`,
+					),
+					fix: t(`export ${m.name}=... then restart, or use a set variable`, `export ${m.name}=... 后重启，或改用已设置的变量`),
+				});
+			}
+		};
+		scanEnv("common", cfg.common?.mcpServers);
+		for (const [name, def] of Object.entries(cfg.scenes ?? {})) scanEnv(`场景 ${name}`, def.mcpServers);
 
 		return out;
 	}
@@ -2350,6 +2452,21 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		fixSettings(paths.projectSettingsFile);
 	}
 
+	/** 项目 init 提示：仓库 .gitignore 是否缺少 .pi/ */
+	function needsGitignoreHint(): boolean {
+		const root = path.dirname(paths.projectDir);
+		const file = path.join(root, ".gitignore");
+		try {
+			const lines = fs
+				.readFileSync(file, "utf8")
+				.split(/\r?\n/)
+				.map((l) => l.trim());
+			return !lines.includes(".pi/") && !lines.includes(".pi");
+		} catch {
+			return true;
+		}
+	}
+
 	/**
 	 * 导入 Claude Plugin / Cowork 插件（或包含 plugin.json / skills 目录的插件）为场景
 	 */
@@ -2436,6 +2553,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 
 		// 5) 提取 .mcp.json
 		const importedMcpServers: string[] = [];
+		const secretPaths: string[] = [];
 		let mcpServers: Record<string, unknown> = {};
 		const mcpJsonPath = path.join(absSource, ".mcp.json");
 		if (fs.existsSync(mcpJsonPath)) {
@@ -2444,6 +2562,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				if (mcpCfg && typeof mcpCfg.mcpServers === "object" && mcpCfg.mcpServers !== null) {
 					mcpServers = mcpCfg.mcpServers;
 					importedMcpServers.push(...Object.keys(mcpServers));
+					walkMcpSecrets(mcpServers, [], secretPaths);
 				}
 			} catch { /* .mcp.json 非法：忽略 */ }
 		}
@@ -2477,6 +2596,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			prompts: importedPrompts,
 			mcpServersCount: importedMcpServers.length,
 			mcpServers: importedMcpServers,
+			secretPaths,
 			description: desc,
 		};
 	}
@@ -2709,6 +2829,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			return p;
 		};
 
+		const secretPaths: string[] = [];
+		if (pkg.mcpServers) walkMcpSecrets(pkg.mcpServers, [], secretPaths);
 		const def: SceneDef = {
 			...(pkg.description ? { description: pkg.description } : {}),
 			...(options?.icon ?? pkg.icon ? { icon: options?.icon ?? pkg.icon } : {}),
@@ -2744,6 +2866,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			skillsCount: copiedSkills || def.skills?.length || 0,
 			promptsCount: copiedPrompts || def.prompts?.length || 0,
 			mcpServersCount: Object.keys(def.mcpServers ?? {}).length,
+			secretPaths,
 			warnings,
 		};
 	}
@@ -2759,6 +2882,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		if (entries.length === 0) throw new Error("场景集里没有 scenes");
 		const scenes: string[] = [];
 		const warnings: string[] = [];
+		const secretPaths: string[] = [];
 		let skills = 0;
 		let prompts = 0;
 		let mcp = 0;
@@ -2767,6 +2891,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			const r = installScenePackage(pkg, baseDir, sourceLabel, { ...options, scope, name });
 			scenes.push(r.sceneName);
 			warnings.push(...r.warnings);
+			secretPaths.push(...r.secretPaths);
 			skills += r.skillsCount;
 			prompts += r.promptsCount;
 			mcp += r.mcpServersCount;
@@ -2780,6 +2905,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			skillsCount: skills,
 			promptsCount: prompts,
 			mcpServersCount: mcp,
+			secretPaths,
 			warnings,
 		};
 	}
@@ -2819,6 +2945,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					skillsCount: r.skillsCount,
 					promptsCount: r.promptsCount,
 					mcpServersCount: r.mcpServersCount,
+					secretPaths: r.secretPaths,
 					warnings: [],
 				};
 			}
@@ -3272,6 +3399,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		migratePresets,
 		syncVendoredAssets,
 		importClaudePlugin,
+		needsGitignoreHint,
 		sceneToPackage,
 		exportScene,
 		importScene,
@@ -3298,8 +3426,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 
 // ── 扩展入口 ────────────────────────────────────────────────
 
-const PICKER_OFF = "∅  仅通用层（关闭场景）";
-const PICKER_CANCEL = "—— 取消";
+const PICKER_OFF = t("∅  common layer only (scenes off)", "∅  仅通用层（关闭场景）");
+const PICKER_CANCEL = t("—— Cancel", "—— 取消");
 
 /** v0.14 预置场景内置意图词表：strong 权重 2 / weak 权重 1；用户 scenes.json 可用 keywords 覆盖/叠加 */
 const PRESET_KEYWORDS: Record<string, { strong: string[]; weak: string[] }> = {
@@ -3387,13 +3515,19 @@ export default function (pi: ExtensionAPI) {
 		const from = core.effectiveActive();
 		const fromScope = core.effectiveScope();
 		if (name && !cfg.scenes?.[name]) {
-			ctx.ui.notify(`场景不存在：${name}（可用：${Object.keys(cfg.scenes ?? {}).join(", ") || "无"}）`, "error");
+			ctx.ui.notify(
+				t(
+					`Scene not found: ${name} (available: ${Object.keys(cfg.scenes ?? {}).join(", ") || "none"})`,
+					`场景不存在：${name}（可用：${Object.keys(cfg.scenes ?? {}).join(", ") || "无"}）`,
+				),
+				"error",
+			);
 			return;
 		}
-		const scopeLabel = scope === "project" ? "（项目级，仅当前目录生效）" : "（全局，所有项目生效）";
+		const scopeLabel = scope === "project" ? t(" (project, this directory only)", "（项目级，仅当前目录生效）") : t(" (global, every project)", "（全局，所有项目生效）");
 		const label = name
-			? `「${name}」${cfg.scenes?.[name]?.description ? ` — ${cfg.scenes[name].description}` : ""}${scopeLabel}`
-			: `仅通用层${scopeLabel}`;
+			? `"${name}"${cfg.scenes?.[name]?.description ? ` — ${cfg.scenes[name].description}` : ""}${scopeLabel}`
+			: `${t("common layer only", "仅通用层")}${scopeLabel}`;
 
 		const target = core.computeTarget(name, cfg);
 
@@ -3401,9 +3535,14 @@ export default function (pi: ExtensionAPI) {
 		const collisions = core.findSpecCollisions(cfg);
 		if (collisions.length > 0) {
 			ctx.ui.notify(
-				`⚠️ scenes.json 里同一包存在多种写法（已自动按首个生效，不重复加载）：\n${collisions
-					.map((c) => `  · ${c.id}: ${c.entries.map((e) => `${e.where}=${e.spec}`).join(" | ")}`)
-					.join("\n")}\n建议统一写法，避免困惑`,
+				t(
+					`⚠️ scenes.json has multiple spellings of the same package (first wins, no double load):\n${collisions
+						.map((c) => `  · ${c.id}: ${c.entries.map((e) => `${e.where}=${e.spec}`).join(" | ")}`)
+						.join("\n")}\nConsider unifying them`,
+					`⚠️ scenes.json 里同一包存在多种写法（已自动按首个生效，不重复加载）：\n${collisions
+						.map((c) => `  · ${c.id}: ${c.entries.map((e) => `${e.where}=${e.spec}`).join(" | ")}`)
+						.join("\n")}\n建议统一写法，避免困惑`,
+				),
 				"info",
 			);
 		}
@@ -3419,9 +3558,14 @@ export default function (pi: ExtensionAPI) {
 		];
 		if (dups.length > 0) {
 			ctx.ui.notify(
-				`⚠️ settings 里同一包存在多种写法并存，pi 启动时会因工具重名冲突而退出，请先手动删除其中一种：\n${dups
-					.map((d) => `  · [${d.where}] ${d.id}: ${d.entries.join(" | ")}`)
-					.join("\n")}\n修复后再切换场景`,
+				t(
+					`⚠️ settings has multiple spellings of the same package; pi exits on tool-name conflicts at startup. Remove one first:\n${dups
+						.map((d) => `  · [${d.where}] ${d.id}: ${d.entries.join(" | ")}`)
+						.join("\n")}`,
+					`⚠️ settings 里同一包存在多种写法并存，pi 启动时会因工具重名冲突而退出，请先手动删除其中一种：\n${dups
+						.map((d) => `  · [${d.where}] ${d.id}: ${d.entries.join(" | ")}`)
+						.join("\n")}\n修复后再切换场景`,
+				),
 				"error",
 			);
 			return;
@@ -3434,25 +3578,28 @@ export default function (pi: ExtensionAPI) {
 		let preInstallPackages: PackageEntry[] | undefined;
 		if (missing.length > 0) {
 			const ok = await ctx.ui.confirm(
-				"场景包未安装",
-				`以下 ${missing.length} 个包尚未安装，现在安装吗？（统一装到全局 ~/.pi/agent，所有项目共享缓存）\n${missing.map((m) => `  · ${specOf(m)}`).join("\n")}`,
+				t("Scene packages not installed", "场景包未安装"),
+				t(
+					`Install ${missing.length} package(s) now? (installed once under ~/.pi/agent, shared by all projects)\n${missing.map((m) => `  · ${specOf(m)}`).join("\n")}`,
+					`以下 ${missing.length} 个包尚未安装，现在安装吗？（统一装到全局 ~/.pi/agent，所有项目共享缓存）\n${missing.map((m) => `  · ${specOf(m)}`).join("\n")}`,
+				),
 			);
 			if (!ok) {
-				ctx.ui.notify("已取消切换（未做任何修改）", "info");
+				ctx.ui.notify(t("Switch cancelled (no changes were made)", "已取消切换（未做任何修改）"), "info");
 				return;
 			}
 			preInstallPackages = prePkgs;
 			for (const m of missing) {
 				const r = spawnSync("pi", ["install", specOf(m)], { stdio: "inherit" });
 				if (r.status !== 0) {
-					ctx.ui.notify(`安装失败：${specOf(m)}（exit ${r.status}），已中止切换`, "error");
+					ctx.ui.notify(t(`Install failed: ${specOf(m)} (exit ${r.status}); switch aborted`, `安装失败：${specOf(m)}（exit ${r.status}），已中止切换`), "error");
 					return;
 				}
 			}
 			const post = readAllSettingsPackages();
 			const still = core.findMissingPackages(target.packages, [...post.project, ...post.user]);
 			if (still.length > 0) {
-				ctx.ui.notify(`仍有包未安装：${still.map(specOf).join(", ")}，已中止切换`, "error");
+				ctx.ui.notify(t(`Still not installed: ${still.map(specOf).join(", ")}; switch aborted`, `仍有包未安装：${still.map(specOf).join(", ")}，已中止切换`), "error");
 				return;
 			}
 		}
@@ -3463,7 +3610,10 @@ export default function (pi: ExtensionAPI) {
 		} catch (err: any) {
 			core.logError("switch", err);
 			ctx.ui.notify(
-				`切换失败，已回滚（settings 未半写）：${err?.message ?? String(err)}\n错误日志：${core.paths.errorLog}`,
+				t(
+					`Switch failed and was rolled back (no partial writes): ${err?.message ?? String(err)}\nError log: ${core.paths.errorLog}`,
+					`切换失败，已回滚（settings 未半写）：${err?.message ?? String(err)}\n错误日志：${core.paths.errorLog}`,
+				),
 				"error",
 			);
 			return;
@@ -3484,10 +3634,16 @@ export default function (pi: ExtensionAPI) {
 			const toBudget = core.estimateBudget(cfg, name, name === from ? { tools: runtimeToolsForBudget() } : undefined);
 			const tokenDelta = toBudget.totalTokens - fromBudget.totalTokens;
 			const toolDelta = toBudget.tools.length - fromBudget.tools.length;
-			receipt = `\n  估算 tokens：~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)}（${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}）· tools ${signOf(toolDelta)}${Math.abs(toolDelta)}`;
+			receipt = t(
+				`\n  est. tokens: ~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)} (${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}) · tools ${signOf(toolDelta)}${Math.abs(toolDelta)}`,
+				`\n  估算 tokens：~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)}（${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}）· tools ${signOf(toolDelta)}${Math.abs(toolDelta)}`,
+			);
 		} catch { /* 估算失败不阻断切换 */ }
 		ctx.ui.notify(
-			`已切换到 ${label}\n  +${r.addedPackages.length} 包 +${r.addedSkills.length} skill · -${r.removedPackages.length} 包 -${r.removedSkills.length} skill · 模板目录 ${promptCount}/${target.prompts.length}${receipt}\n  正在热重载…`,
+			t(
+				`Switched to ${label}\n  +${r.addedPackages.length} pkgs +${r.addedSkills.length} skills · -${r.removedPackages.length} pkgs -${r.removedSkills.length} skills · templates ${promptCount}/${target.prompts.length}${receipt}\n  hot-reloading…`,
+				`已切换到 ${label}\n  +${r.addedPackages.length} 包 +${r.addedSkills.length} skill · -${r.removedPackages.length} 包 -${r.removedSkills.length} skill · 模板目录 ${promptCount}/${target.prompts.length}${receipt}\n  正在热重载…`,
+			),
 			"info",
 		);
 		await ctx.reload();
@@ -3516,24 +3672,24 @@ export default function (pi: ExtensionAPI) {
 			items.push({ value: name, label: `${icon} ${name}`, description: desc });
 		}
 		const subs: Array<[string, string]> = [
-			["off", "关闭场景（摘两层，仅保留通用层；资产锚点保留）"],
-			["status", "查看当前场景与生效资源（项目/全局两级）"],
-			["import", "导入场景包 / 场景集 / Claude Plugin（默认项目层）"],
-			["export", "导出场景：/scene export <name> [--format json|dir|claude]"],
-			["migrate", "把 ≤0.6 遗留的全局场景转为当前项目场景"],
-			["init", "生成模板：--minimal 只建 common+office，--project 写项目层"],
-			["presets", "列出并合入缺失的预置场景（不覆盖已有）"],
-			["stats", "用量仪表盘（会话/工具调用/反思）"],
-			["update-assets", "同步包内预置模板/skill（未修改的跟随新版，改过的保留）"],
-			["doctor", "体检配置与状态（双写法/缺失包/失效路径/明文密钥）"],
-			["diff", "切换预览：/scene diff <name> 显示增删资源"],
-			["measure", "预算对比：/scene measure [name]（默认对比仅通用层）"],
-			["history", "最近切换历史"],
-			["undo", "撤销上一次切换"],
-			["lock", "写入 scenes.lock（npm 版本 / git commit）"],
-			["evolve", "生成并应用进化提案"],
-			["evolve auto", "开关：会话结束自动应用进化"],
-			["suggest", "场景意图提示开关（on/off）：无场景时非阻塞建议切换"],
+			["off", t("Turn scenes off (clears both layers, keeps the common layer and anchors)", "关闭场景（摘两层，仅保留通用层；资产锚点保留）")],
+			["status", t("Show the active scene and effective resources (project/global)", "查看当前场景与生效资源（项目/全局两级）")],
+			["import", t("Import a scene package / set / Claude Plugin (project layer by default)", "导入场景包 / 场景集 / Claude Plugin（默认项目层）")],
+			["export", t("Export a scene: /scene export <name> [--format json|dir|claude]", "导出场景：/scene export <name> [--format json|dir|claude]")],
+			["migrate", t("Convert a ≤0.6 legacy global scene into this project's scene", "把 ≤0.6 遗留的全局场景转为当前项目场景")],
+			["init", t("Scaffold: --minimal for common+office, --project writes the project layer", "生成模板：--minimal 只建 common+office，--project 写项目层")],
+			["presets", t("List and merge missing presets (never overwrites)", "列出并合入缺失的预置场景（不覆盖已有）")],
+			["stats", t("Usage dashboard (sessions / tool calls / reflections)", "用量仪表盘（会话/工具调用/反思）")],
+			["update-assets", t("Sync preset templates/skills (edited files are kept)", "同步包内预置模板/skill（未修改的跟随新版，改过的保留）")],
+			["doctor", t("Diagnose config and state (duplicates, missing packages, broken paths, secrets)", "体检配置与状态（双写法/缺失包/失效路径/明文密钥）")],
+			["diff", t("Switch preview: /scene diff <name> shows additions and removals", "切换预览：/scene diff <name> 显示增删资源")],
+			["measure", t("Budget comparison: /scene measure [name] (default: common layer)", "预算对比：/scene measure [name]（默认对比仅通用层）")],
+			["history", t("Recent switches", "最近切换历史")],
+			["undo", t("Undo the last switch", "撤销上一次切换")],
+			["lock", t("Write scenes.lock (npm versions / git commits)", "写入 scenes.lock（npm 版本 / git commit）")],
+			["evolve", t("Generate and apply evolution proposals", "生成并应用进化提案")],
+			["evolve auto", t("Toggle auto-apply at session end", "开关：会话结束自动应用进化")],
+			["suggest", t("Toggle scene suggestions (on/off)", "场景意图提示开关（on/off）：无场景时非阻塞建议切换")],
 		];
 		for (const [value, description] of subs) items.push({ value, label: value, description });
 		const filtered = items.filter((i) => i.value.toLowerCase().startsWith(p));
@@ -3546,7 +3702,10 @@ export default function (pi: ExtensionAPI) {
 		try {
 			names = Object.keys(core.loadScenes().scenes ?? {});
 		} catch { /* 配置不可读：降级为占位 */ }
-		return `切换场景（空格后 Tab 列出并补全）：${names.join("/") || "<name>"}`;
+		return t(
+		`Switch scene (Tab after a space lists and completes): ${names.join("/") || "<name>"}`,
+		`切换场景（空格后 Tab 列出并补全）：${names.join("/") || "<name>"}`,
+	);
 	}
 
 	/** 解析 --global/-g 标志：返回 [是否全局, 去掉标志后的参数] */
@@ -3568,10 +3727,23 @@ export default function (pi: ExtensionAPI) {
 				const project = /(?:^|\s)--project(?:\s|$)/.test(arg);
 				const created = core.scaffold({ minimal, project });
 				const target = project ? core.paths.projectScenesFile : core.paths.scenesFile;
+				const gitignoreHint =
+					project && core.needsGitignoreHint()
+						? t(
+								"\nHint: this repo's .gitignore does not contain .pi/ — consider adding it so activation files stay out of git",
+								"\n提示：当前仓库 .gitignore 未包含 .pi/，建议加入以避免激活文件污染 git",
+							)
+						: "";
 				ctx.ui.notify(
 					created.length
-						? `已生成${project ? "项目" : "全局"}模板${minimal ? "（minimal：common + office）" : ""}：\n${created.map((c) => `  · ${c}`).join("\n")}\n编辑 ${target} 配置你的场景`
-						: `${target} 已存在，未覆盖（用 /scene presets 补新预置）`,
+						? t(
+								`Scaffolded ${project ? "project" : "global"} template${minimal ? " (minimal: common + office)" : ""}:\n${created.map((c) => `  · ${c}`).join("\n")}\nEdit ${target} to configure your scenes${gitignoreHint}`,
+								`已生成${project ? "项目" : "全局"}模板${minimal ? "（minimal：common + office）" : ""}：\n${created.map((c) => `  · ${c}`).join("\n")}\n编辑 ${target} 配置你的场景${gitignoreHint}`,
+							)
+						: t(
+								`${target} already exists, left untouched (use /scene presets to add new presets)${gitignoreHint}`,
+								`${target} 已存在，未覆盖（用 /scene presets 补新预置）${gitignoreHint}`,
+							),
 					"info",
 				);
 				return;
@@ -3580,12 +3752,21 @@ export default function (pi: ExtensionAPI) {
 			const hasAnyScenes = fs.existsSync(core.paths.scenesFile) || fs.existsSync(core.paths.projectScenesFile);
 			if (!hasAnyScenes) {
 				const ok = await ctx.ui.confirm(
-					"未找到 scenes.json",
-					`是否生成模板？\n全局：${core.paths.scenesFile}\n项目：${core.paths.projectScenesFile}（/scene init --project）`,
+					t("No scenes.json found", "未找到 scenes.json"),
+					t(
+						`Scaffold a template?\nGlobal: ${core.paths.scenesFile}\nProject: ${core.paths.projectScenesFile} (/scene init --project)`,
+						`是否生成模板？\n全局：${core.paths.scenesFile}\n项目：${core.paths.projectScenesFile}（/scene init --project）`,
+					),
 				);
 				if (ok) {
 					const created = core.scaffold();
-					ctx.ui.notify(`已生成：\n${created.map((c) => `  · ${c}`).join("\n")}\n编辑后用 /scene <name> 切换`, "info");
+					ctx.ui.notify(
+						t(
+							`Scaffolded:\n${created.map((c) => `  · ${c}`).join("\n")}\nEdit it, then /scene <name> to switch`,
+							`已生成：\n${created.map((c) => `  · ${c}`).join("\n")}\n编辑后用 /scene <name> 切换`,
+						),
+						"info",
+					);
 				}
 				return;
 			}
@@ -3599,30 +3780,78 @@ export default function (pi: ExtensionAPI) {
 				const budget = core.estimateBudget(cfg, active, { tools: runtimeToolsForBudget() });
 				const collisions = core.findSpecCollisions(cfg);
 				const lines = [
-					`项目场景文件：${fs.existsSync(core.paths.projectScenesFile) ? core.paths.projectScenesFile : "（无，仅全局层）"}`,
-					`项目场景（${core.paths.projectDir}）：${proj.active ? `${cfg.scenes?.[proj.active]?.icon?.trim() || "◆"} ${proj.active}` : "（无）"}`,
-					`全局场景（--global）：${user.active ? `${cfg.scenes?.[user.active]?.icon?.trim() || "◇"} ${user.active}` : "（无）"}`,
-					`生效场景：${active ? `${cfg.scenes?.[active]?.icon?.trim() || "◆"} ${active}` : "（无，仅通用层）"}`,
-					`生效 packages（${target.packages.length}）：${target.packages.map(specOf).join(", ") || "—"}`,
-					`生效 skills（${target.skills.length}）：${target.skills.join(", ") || "—"}`,
-					`生效 prompt 模板（${target.prompts.length}，resources_discover 注入）：${target.prompts.join(", ") || "—"}`,
-					`生效 MCP servers（${Object.keys(target.mcpServers).length}）：${Object.keys(target.mcpServers).join(", ") || "—"}`,
-					`估算 prompt tokens：~${core.formatTokens(budget.totalTokens)}（skills ~${core.formatTokens(budget.skillTokens)} · prompts ~${core.formatTokens(budget.promptTokens)} · tools ~${core.formatTokens(budget.toolTokens)}${budget.approximate ? "，tools 静态估算" : ""}）`,
+					t(
+						`Project scene file: ${fs.existsSync(core.paths.projectScenesFile) ? core.paths.projectScenesFile : "(none, global only)"}`,
+						`项目场景文件：${fs.existsSync(core.paths.projectScenesFile) ? core.paths.projectScenesFile : "（无，仅全局层）"}`,
+					),
+					t(
+						`Project scene (${core.paths.projectDir}): ${proj.active ? `${cfg.scenes?.[proj.active]?.icon?.trim() || "◆"} ${proj.active}` : "(none)"}`,
+						`项目场景（${core.paths.projectDir}）：${proj.active ? `${cfg.scenes?.[proj.active]?.icon?.trim() || "◆"} ${proj.active}` : "（无）"}`,
+					),
+					t(
+						`Global scene (--global): ${user.active ? `${cfg.scenes?.[user.active]?.icon?.trim() || "◇"} ${user.active}` : "(none)"}`,
+						`全局场景（--global）：${user.active ? `${cfg.scenes?.[user.active]?.icon?.trim() || "◇"} ${user.active}` : "（无）"}`,
+					),
+					t(
+						`Effective scene: ${active ? `${cfg.scenes?.[active]?.icon?.trim() || "◆"} ${active}` : "(none, common layer only)"}`,
+						`生效场景：${active ? `${cfg.scenes?.[active]?.icon?.trim() || "◆"} ${active}` : "（无，仅通用层）"}`,
+					),
+					t(
+						`Packages (${target.packages.length}): ${target.packages.map(specOf).join(", ") || "—"}`,
+						`生效 packages（${target.packages.length}）：${target.packages.map(specOf).join(", ") || "—"}`,
+					),
+					t(
+						`Skills (${target.skills.length}): ${target.skills.join(", ") || "—"}`,
+						`生效 skills（${target.skills.length}）：${target.skills.join(", ") || "—"}`,
+					),
+					t(
+						`Prompt templates (${target.prompts.length}, via resources_discover): ${target.prompts.join(", ") || "—"}`,
+						`生效 prompt 模板（${target.prompts.length}，resources_discover 注入）：${target.prompts.join(", ") || "—"}`,
+					),
+					t(
+						`MCP servers (${Object.keys(target.mcpServers).length}): ${Object.keys(target.mcpServers).join(", ") || "—"}`,
+						`生效 MCP servers（${Object.keys(target.mcpServers).length}）：${Object.keys(target.mcpServers).join(", ") || "—"}`,
+					),
+					t(
+						`Estimated prompt tokens: ~${core.formatTokens(budget.totalTokens)} (skills ~${core.formatTokens(budget.skillTokens)} · prompts ~${core.formatTokens(budget.promptTokens)} · tools ~${core.formatTokens(budget.toolTokens)}${budget.approximate ? ", tools estimated statically" : ""})`,
+						`估算 prompt tokens：~${core.formatTokens(budget.totalTokens)}（skills ~${core.formatTokens(budget.skillTokens)} · prompts ~${core.formatTokens(budget.promptTokens)} · tools ~${core.formatTokens(budget.toolTokens)}${budget.approximate ? "，tools 静态估算" : ""}）`,
+					),
 					budget.packages.length
-						? `包重量：${budget.packages
-								.map(
-									(p) =>
-										`${p.spec}${p.version ? `@${p.version}` : ""}${p.installed ? "" : "（未安装）"}${p.sizeBytes ? ` ${(p.sizeBytes / 1048576).toFixed(1)}MB` : ""}${p.shared ? " [共享]" : ""}`,
-								)
-								.join(" · ")}`
-						: "包重量：—",
-					`可用场景：${Object.keys(cfg.scenes ?? {}).join(", ") || "—"}`,
+						? t(
+								`Packages: ${budget.packages
+									.map(
+										(p) =>
+											`${p.spec}${p.version ? `@${p.version}` : ""}${p.installed ? "" : t(" (not installed)", "（未安装）")}${p.sizeBytes ? ` ${(p.sizeBytes / 1048576).toFixed(1)}MB` : ""}${p.shared ? ` [${t("shared", "共享")}]` : ""}`,
+									)
+									.join(" · ")}`,
+								`包重量：${budget.packages
+									.map(
+										(p) =>
+											`${p.spec}${p.version ? `@${p.version}` : ""}${p.installed ? "" : "（未安装）"}${p.sizeBytes ? ` ${(p.sizeBytes / 1048576).toFixed(1)}MB` : ""}${p.shared ? " [共享]" : ""}`,
+									)
+									.join(" · ")}`,
+							)
+						: t("Packages: —", "包重量：—"),
+					t(
+						`Available scenes: ${Object.keys(cfg.scenes ?? {}).join(", ") || "—"}`,
+						`可用场景：${Object.keys(cfg.scenes ?? {}).join(", ") || "—"}`,
+					),
 				];
 				if ((user.anchors?.length ?? 0) > 0) {
-					lines.push(`资产锚点（零暴露，全局缓存共享）：${user.anchors!.map(specOf).join(", ")}`);
+					lines.push(
+						t(
+							`Asset anchors (zero-exposure, shared global cache): ${user.anchors!.map(specOf).join(", ")}`,
+							`资产锚点（零暴露，全局缓存共享）：${user.anchors!.map(specOf).join(", ")}`,
+						),
+					);
 				}
 				if (collisions.length > 0) {
-					lines.push(`⚠️ 同包多种写法（已按首个生效）：${collisions.map((c) => `${c.id}(${c.entries.map((e) => e.spec).join("|")})`).join("、")}`);
+					lines.push(
+						t(
+							`⚠️ same package, multiple spellings (first wins): ${collisions.map((c) => `${c.id}(${c.entries.map((e) => e.spec).join("|")})`).join(", ")}`,
+							`⚠️ 同包多种写法（已按首个生效）：${collisions.map((c) => `${c.id}(${c.entries.map((e) => e.spec).join("|")})`).join("、")}`,
+						),
+					);
 				}
 				ctx.ui.notify(lines.join("\n"), "info");
 				return;
@@ -3631,7 +3860,7 @@ export default function (pi: ExtensionAPI) {
 			if (arg.startsWith("import ") || arg === "import") {
 				const rest = arg.replace(/^import\s*/, "").trim();
 				if (!rest) {
-					ctx.ui.notify("用法：/scene import <文件|目录|URL> [--as <场景名>] [--global]", "error");
+					ctx.ui.notify(t("Usage: /scene import <file|dir|URL> [--as <name>] [--global]", "用法：/scene import <文件|目录|URL> [--as <场景名>] [--global]"), "error");
 					return;
 				}
 				let src = rest.replace(/(?:^|\s)--project(?:\s|$)/g, " ").trim();
@@ -3644,15 +3873,27 @@ export default function (pi: ExtensionAPI) {
 				try {
 					const r = await core.importScene(src, { scope: scope === "user" ? "global" : "project", name: asName });
 					const lines = [
-						`✅ 已导入场景「${r.sceneName}」→ ${r.scope === "project" ? "项目层" : "全局层"}（${r.kind}）`,
-						`  · 场景：${r.scenes.join("、")}`,
-						`  · 技能目录：${r.skillsCount} · 模板：${r.promptsCount} · MCP：${r.mcpServersCount}`,
+						t(
+							`✅ Imported scene "${r.sceneName}" → ${r.scope === "project" ? "project" : "global"} layer (${r.kind})`,
+							`✅ 已导入场景「${r.sceneName}」→ ${r.scope === "project" ? "项目层" : "全局层"}（${r.kind}）`,
+						),
+						t(`  · Scenes: ${r.scenes.join(", ")}`, `  · 场景：${r.scenes.join("、")}`),
+						t(
+							`  · Skill dirs: ${r.skillsCount} · Templates: ${r.promptsCount} · MCP: ${r.mcpServersCount}`,
+							`  · 技能目录：${r.skillsCount} · 模板：${r.promptsCount} · MCP：${r.mcpServersCount}`,
+						),
+						r.secretPaths.length
+							? t(
+									`  ⚠️ plaintext secrets detected: ${r.secretPaths.join(", ")} (move them to \${ENV} placeholders)`,
+									`  ⚠️ 检测到明文密钥：${r.secretPaths.join("、")}（建议改用 \${ENV} 占位）`,
+								)
+							: "",
 						r.warnings.length ? `  ⚠️ ${r.warnings.join("；")}` : "",
-						`👉 /scene ${r.sceneName} 切换`,
+						t(`👉 /scene ${r.sceneName} to switch`, `👉 /scene ${r.sceneName} 切换`),
 					].filter(Boolean);
 					ctx.ui.notify(lines.join("\n"), "info");
 				} catch (err: any) {
-					ctx.ui.notify(`导入失败：${err?.message || String(err)}`, "error");
+					ctx.ui.notify(t(`Import failed: ${err?.message || String(err)}`, `导入失败：${err?.message || String(err)}`), "error");
 				}
 				return;
 			}
@@ -3660,7 +3901,7 @@ export default function (pi: ExtensionAPI) {
 			if (arg.startsWith("export ") || arg === "export") {
 				const rest = arg.replace(/^export\s*/, "").trim();
 				if (!rest) {
-					ctx.ui.notify("用法：/scene export <场景名> [--format json|dir|claude] [--out <路径>]", "error");
+					ctx.ui.notify(t("Usage: /scene export <scene> [--format json|dir|claude] [--out <path>]", "用法：/scene export <场景名> [--format json|dir|claude] [--out <路径>]"), "error");
 					return;
 				}
 				const parts = rest.split(/\s+/);
@@ -3672,17 +3913,20 @@ export default function (pi: ExtensionAPI) {
 				const oi = parts.indexOf("--out");
 				if (oi >= 0 && parts[oi + 1]) out = parts[oi + 1];
 				if (!["json", "dir", "claude"].includes(format)) {
-					ctx.ui.notify(`不支持的格式：${format}（json|dir|claude）`, "error");
+					ctx.ui.notify(t(`Unsupported format: ${format} (json|dir|claude)`, `不支持的格式：${format}（json|dir|claude）`), "error");
 					return;
 				}
 				try {
 					const r = core.exportScene(name, format as "json" | "dir" | "claude", out);
 					ctx.ui.notify(
-						`已导出「${r.name}」→ ${r.outPath}（${r.format}，${r.files} 个文件）${r.warnings.length ? `\n⚠️ ${r.warnings.join("；")}` : ""}`,
+						t(
+							`Exported "${r.name}" → ${r.outPath} (${r.format}, ${r.files} file(s))${r.warnings.length ? `\n⚠️ ${r.warnings.join("; ")}` : ""}`,
+							`已导出「${r.name}」→ ${r.outPath}（${r.format}，${r.files} 个文件）${r.warnings.length ? `\n⚠️ ${r.warnings.join("；")}` : ""}`,
+						),
 						"info",
 					);
 				} catch (err: any) {
-					ctx.ui.notify(`导出失败：${err?.message || String(err)}`, "error");
+					ctx.ui.notify(t(`Export failed: ${err?.message || String(err)}`, `导出失败：${err?.message || String(err)}`), "error");
 				}
 				return;
 			}
@@ -3691,18 +3935,18 @@ export default function (pi: ExtensionAPI) {
 				const r = core.syncVendoredAssets();
 				const total = r.added.length + r.updated.length + r.conflicts.length + r.removed.length + r.baselineRepaired.length;
 				if (total === 0) {
-					ctx.ui.notify("预置资产已是最新（无新增/更新/冲突）", "info");
+					ctx.ui.notify(t("Preset assets are up to date (nothing added/updated/conflicted)", "预置资产已是最新（无新增/更新/冲突）"), "info");
 					return;
 				}
 				const lines = [
-					`预置资产同步（包内 assets → ~/.pi/agent/scenes/）：`,
-					r.added.length ? `  + 新增 ${r.added.length}：${r.added.join("、")}` : "",
-					r.updated.length ? `  ↻ 更新 ${r.updated.length}（你未修改，已跟随包新版）：${r.updated.join("、")}` : "",
-					r.conflicts.length ? `  ⚠️ 冲突 ${r.conflicts.length}（你改过，保留你的版本）：${r.conflicts.join("、")}` : "",
-					r.removed.length ? `  ✂️ 包内已移除 ${r.removed.length}（本地保留未删）：${r.removed.join("、")}` : "",
-					r.baselineRepaired.length ? `  ∿ 补录基线 ${r.baselineRepaired.length}（首次纳入指纹管理）` : "",
+					t(`Preset asset sync (package assets → ~/.pi/agent/scenes/):`, `预置资产同步（包内 assets → ~/.pi/agent/scenes/）：`),
+					r.added.length ? t(`  + added ${r.added.length}: ${r.added.join(", ")}`, `  + 新增 ${r.added.length}：${r.added.join("、")}`) : "",
+					r.updated.length ? t(`  ↻ updated ${r.updated.length} (unmodified, followed the new package version): ${r.updated.join(", ")}`, `  ↻ 更新 ${r.updated.length}（你未修改，已跟随包新版）：${r.updated.join("、")}`) : "",
+					r.conflicts.length ? t(`  ⚠️ conflicts ${r.conflicts.length} (you edited them; kept yours): ${r.conflicts.join(", ")}`, `  ⚠️ 冲突 ${r.conflicts.length}（你改过，保留你的版本）：${r.conflicts.join("、")}`) : "",
+					r.removed.length ? t(`  ✂️ removed upstream ${r.removed.length} (kept locally): ${r.removed.join(", ")}`, `  ✂️ 包内已移除 ${r.removed.length}（本地保留未删）：${r.removed.join("、")}`) : "",
+					r.baselineRepaired.length ? t(`  ∿ baselines recorded ${r.baselineRepaired.length} (first fingerprint pass)`, `  ∿ 补录基线 ${r.baselineRepaired.length}（首次纳入指纹管理）`) : "",
 				].filter(Boolean);
-				if (r.updated.length > 0) lines.push("已更新模板/skill，/reload 后生效");
+				if (r.updated.length > 0) lines.push(t("Templates/skills updated; takes effect after /reload", "已更新模板/skill，/reload 后生效"));
 				ctx.ui.notify(lines.join("\n"), "info");
 				return;
 			}
@@ -3710,7 +3954,7 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "doctor") {
 				const findings = core.diagnose(core.loadScenes());
 				if (findings.length === 0) {
-					ctx.ui.notify("✅ 体检通过：配置与状态未发现问题", "info");
+					ctx.ui.notify(t("✅ Doctor: configuration and state look good", "✅ 体检通过：配置与状态未发现问题"), "info");
 					return;
 				}
 				const mark = (s: string) => (s === "error" ? "✖" : s === "warning" ? "⚠️" : "·");
@@ -3719,7 +3963,10 @@ export default function (pi: ExtensionAPI) {
 				);
 				const errors = findings.filter((f) => f.severity === "error").length;
 				ctx.ui.notify(
-					`场景体检（${findings.length} 项，${errors} 个错误）：\n${lines.join("\n")}`,
+					t(
+						`Scene doctor (${findings.length} finding(s), ${errors} error(s)):\n${lines.join("\n")}`,
+						`场景体检（${findings.length} 项，${errors} 个错误）：\n${lines.join("\n")}`,
+					),
 					errors > 0 ? "error" : "info",
 				);
 				return;
@@ -3730,7 +3977,10 @@ export default function (pi: ExtensionAPI) {
 				const cfg = core.loadScenes();
 				if (targetName && !cfg.scenes?.[targetName]) {
 					ctx.ui.notify(
-						`场景不存在：${targetName}（可用：${Object.keys(cfg.scenes ?? {}).join(", ") || "无"}）`,
+						t(
+							`Scene not found: ${targetName} (available: ${Object.keys(cfg.scenes ?? {}).join(", ") || "none"})`,
+							`场景不存在：${targetName}（可用：${Object.keys(cfg.scenes ?? {}).join(", ") || "无"}）`,
+						),
 						"error",
 					);
 					return;
@@ -3740,7 +3990,10 @@ export default function (pi: ExtensionAPI) {
 				const fmt = (label: string, items: string[]) =>
 					items.length ? `  ${label}：${items.join("、")}` : "";
 				const lines = [
-					`切换预览：${active ?? "仅通用层"} → ${targetName ?? "仅通用层"}`,
+					t(
+						`Switch preview: ${active ?? t("common layer only", "仅通用层")} → ${targetName ?? t("common layer only", "仅通用层")}`,
+						`切换预览：${active ?? "仅通用层"} → ${targetName ?? "仅通用层"}`,
+					),
 					fmt("+ packages", d.added.packages.map(specOf)),
 					fmt("- packages", d.removed.packages.map(specOf)),
 					fmt("+ skills", d.added.skills),
@@ -3750,7 +4003,10 @@ export default function (pi: ExtensionAPI) {
 					fmt("+ mcp", d.added.mcpServers),
 					fmt("- mcp", d.removed.mcpServers),
 					d.sharedPackages.length
-						? `  ⚠️ 共享全局扩展（多项目并行会互换）：${d.sharedPackages.map(specOf).join("、")}`
+						? t(
+								`  ⚠️ shared global extensions (concurrent projects will swap them): ${d.sharedPackages.map(specOf).join(", ")}`,
+								`  ⚠️ 共享全局扩展（多项目并行会互换）：${d.sharedPackages.map(specOf).join("、")}`,
+							)
 						: "",
 				].filter(Boolean);
 				ctx.ui.notify(lines.join("\n"), "info");
@@ -3760,7 +4016,10 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "lock") {
 				const cfg = core.loadScenes();
 				const r = core.writeLock(cfg);
-				ctx.ui.notify(`已写入锁文件：${r.path}\n${Object.keys(r.lock.packages).length} 个包`, "info");
+				ctx.ui.notify(
+					t(`Wrote lock file: ${r.path}\n${Object.keys(r.lock.packages).length} package(s)`, `已写入锁文件：${r.path}\n${Object.keys(r.lock.packages).length} 个包`),
+					"info",
+				);
 				return;
 			}
 
@@ -3768,19 +4027,27 @@ export default function (pi: ExtensionAPI) {
 				const target = arg.replace(/^measure\s*/, "").trim() || null;
 				const cfg = core.loadScenes();
 				if (target && !cfg.scenes?.[target]) {
-					ctx.ui.notify(`场景不存在：${target}`, "error");
+					ctx.ui.notify(t(`Scene not found: ${target}`, `场景不存在：${target}`), "error");
 					return;
 				}
 				const current = core.effectiveActive();
 				const d = core.diffBudget(current, target, cfg, { tools: runtimeToolsForBudget() });
-				const pct = d.tokenPercent === null ? "" : `（${d.tokenPercent >= 0 ? "+" : ""}${d.tokenPercent}%）`;
+				const pct = d.tokenPercent === null ? "" : ` (${d.tokenPercent >= 0 ? "+" : ""}${d.tokenPercent}%)`;
 				ctx.ui.notify(
-					[
-						`当前：${current ?? "仅通用层"} ${core.formatBudget(d.from)}`,
-						`目标：${target ?? "仅通用层"} ${core.formatBudget(d.to)}`,
-						`差值：${signOf(d.tokenDelta)}${core.formatTokens(Math.abs(d.tokenDelta))} tokens${pct} · tools ${signOf(d.toolDelta)}${Math.abs(d.toolDelta)}`,
-						"（字符数 ÷ 4 估算；tools 优先用运行时注册表）",
-					].join("\n"),
+					t(
+						[
+							`Current: ${current ?? "common layer only"} ${core.formatBudget(d.from)}`,
+							`Target: ${target ?? "common layer only"} ${core.formatBudget(d.to)}`,
+							`Delta: ${signOf(d.tokenDelta)}${core.formatTokens(Math.abs(d.tokenDelta))} tokens${pct} · tools ${signOf(d.toolDelta)}${Math.abs(d.toolDelta)}`,
+							"(characters ÷ 4 estimate; tools prefer the runtime registry)",
+						].join("\n"),
+						[
+							`当前：${current ?? "仅通用层"} ${core.formatBudget(d.from)}`,
+							`目标：${target ?? "仅通用层"} ${core.formatBudget(d.to)}`,
+							`差值：${signOf(d.tokenDelta)}${core.formatTokens(Math.abs(d.tokenDelta))} tokens${pct} · tools ${signOf(d.toolDelta)}${Math.abs(d.toolDelta)}`,
+							"（字符数 ÷ 4 估算；tools 优先用运行时注册表）",
+						].join("\n"),
+					),
 					"info",
 				);
 				return;
@@ -3789,15 +4056,17 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "history") {
 				const h = core.switchHistory();
 				if (h.length === 0) {
-					ctx.ui.notify("还没有切换历史", "info");
+					ctx.ui.notify(t("No switch history yet", "还没有切换历史"), "info");
 					return;
 				}
 				const lines = h
 					.slice(-10)
 					.reverse()
-					.map(
-						(r) =>
+					.map((r) =>
+						t(
+							`${r.at.slice(0, 19).replace("T", " ")}  ${r.from ?? "common only"} → ${r.to ?? "common only"} (${r.scope === "project" ? "project" : "global"})`,
 							`${r.at.slice(0, 19).replace("T", " ")}  ${r.from ?? "仅通用层"} → ${r.to ?? "仅通用层"}（${r.scope === "project" ? "项目" : "全局"}）`,
+						),
 					);
 				ctx.ui.notify(lines.join("\n"), "info");
 				return;
@@ -3806,7 +4075,7 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "undo") {
 				const last = core.lastSwitch();
 				if (!last) {
-					ctx.ui.notify("没有可撤销的切换", "info");
+					ctx.ui.notify(t("Nothing to undo", "没有可撤销的切换"), "info");
 					return;
 				}
 				await doSwitch(ctx, last.from, last.fromScope ?? last.scope);
@@ -3824,8 +4093,11 @@ export default function (pi: ExtensionAPI) {
 				core.saveUsage(usage);
 				ctx.ui.notify(
 						usage.autoEvolve
-							? "自动进化已开启：会话结束自动应用吸收/淘汰（不动 common 与无工具信号的包；变更下次重载生效）"
-							: "自动进化已关闭",
+							? t(
+									"Auto-evolve on: absorb/retire proposals apply at session end (common and command-only packages are protected; changes take effect on the next reload)",
+									"自动进化已开启：会话结束自动应用吸收/淘汰（不动 common 与无工具信号的包；变更下次重载生效）",
+								)
+							: t("Auto-evolve off", "自动进化已关闭"),
 					"info",
 				);
 				return;
@@ -3846,7 +4118,10 @@ export default function (pi: ExtensionAPI) {
 				}
 				const enabled = core.suggestEnabled(core.loadScenes());
 				ctx.ui.notify(
-					`场景意图提示：${enabled ? "开" : "关"}\n无激活场景时，会话启动（项目历史）或首条消息（关键词命中）→ 非阻塞提示一次；连续忽略 3 次自动冷却，切换场景后重置`,
+					t(
+						`Scene suggestions: ${enabled ? "on" : "off"}\nWith no scene active, session start (project history) or your first message (keyword match) shows one non-blocking hint; 3 ignored hints in a row cool down until you switch`,
+						`场景意图提示：${enabled ? "开" : "关"}\n无激活场景时，会话启动（项目历史）或首条消息（关键词命中）→ 非阻塞提示一次；连续忽略 3 次自动冷却，切换场景后重置`,
+					),
 					"info",
 				);
 				return;
@@ -3856,24 +4131,27 @@ export default function (pi: ExtensionAPI) {
 				const cfg = core.loadScenes();
 				const missing = core.missingPresets(cfg);
 				if (missing.length === 0) {
-					ctx.ui.notify("预置场景已齐全，无需合并", "info");
+					ctx.ui.notify(t("All presets are present; nothing to merge", "预置场景已齐全，无需合并"), "info");
 					return;
 				}
 				const ok = await ctx.ui.confirm(
-					"新增预置场景",
-					`以下预置场景不在你的配置里：\n${missing.map((n) => `  · ${n}`).join("\n")}\n\n加入吗？（只补缺失，绝不覆盖已有定义）`,
+					t("New presets available", "新增预置场景"),
+					t(
+						`These presets are not in your config:\n${missing.map((n) => `  · ${n}`).join("\n")}\n\nAdd them? (missing ones only — existing definitions are never overwritten)`,
+						`以下预置场景不在你的配置里：\n${missing.map((n) => `  · ${n}`).join("\n")}\n\n加入吗？（只补缺失，绝不覆盖已有定义）`,
+					),
 				);
 				if (!ok) return;
 				const raw = core.loadRawGlobal();
 				const { cfg: next, added } = core.mergePresets(raw, missing);
 				if (added.length === 0) {
-					ctx.ui.notify("没有可加入的预置场景", "info");
+					ctx.ui.notify(t("No presets to add", "没有可加入的预置场景"), "info");
 					return;
 				}
 				backupScenes();
 				core.saveScenes(next);
 				core.scaffold(); // 建目录 + 同步 vendored 资产；不覆盖 scenes.json
-				ctx.ui.notify(`已加入预置：${added.join("、")}（/reload 后生效）`, "info");
+				ctx.ui.notify(t(`Added presets: ${added.join(", ")} (takes effect after /reload)`, `已加入预置：${added.join("、")}（/reload 后生效）`), "info");
 				return;
 			}
 
@@ -3886,12 +4164,15 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "migrate") {
 				const user = core.loadUserState();
 				if (!user.active) {
-					ctx.ui.notify("没有 ≤0.6 遗留的全局场景，无需迁移", "info");
+					ctx.ui.notify(t("No ≤0.6 legacy global scene to migrate", "没有 ≤0.6 遗留的全局场景，无需迁移"), "info");
 				return;
 				}
 				const ok = await ctx.ui.confirm(
-					"迁移全局场景为项目场景",
-					`检测到全局场景「${user.active}」（≤0.6 模式，所有目录生效）。\n转为当前目录的项目场景？\n· 资产（包与克隆）不动，仍在全局共享\n· 激活条目移到 ${core.paths.projectSettingsFile}`,
+					t("Migrate the global scene to this project", "迁移全局场景为项目场景"),
+					t(
+						`Global scene "${user.active}" detected (≤0.6 mode, every directory).\nConvert it to this directory's project scene?\n· Assets (packages and clones) stay shared globally\n· Activation entries move to ${core.paths.projectSettingsFile}`,
+						`检测到全局场景「${user.active}」（≤0.6 模式，所有目录生效）。\n转为当前目录的项目场景？\n· 资产（包与克隆）不动，仍在全局共享\n· 激活条目移到 ${core.paths.projectSettingsFile}`,
+					),
 				);
 				if (!ok) return;
 				await doSwitch(ctx, user.active, "project");
@@ -3910,7 +4191,7 @@ export default function (pi: ExtensionAPI) {
 			const active = projActive ?? userActive;
 			const names = Object.keys(cfg.scenes ?? {});
 			if (names.length === 0) {
-				ctx.ui.notify(`scenes.json 里还没有定义场景，编辑 ${core.paths.scenesFile}`, "info");
+				ctx.ui.notify(t(`No scenes defined yet — edit ${core.paths.scenesFile}`, `scenes.json 里还没有定义场景，编辑 ${core.paths.scenesFile}`), "info");
 				return;
 			}
 			// 选择器条目同步显示场景 icon（label→name 映射解析，免字符串切片）
@@ -3925,11 +4206,14 @@ export default function (pi: ExtensionAPI) {
 				return label;
 			});
 			const extra = [PICKER_OFF + (active === null ? "  [当前]" : ""), PICKER_CANCEL];
-			const choice = await ctx.ui.select(`切换场景（写入 ${core.paths.projectSettingsFile}）`, [...items, ...extra]);
+			const choice = await ctx.ui.select(
+				t(`Switch scene (writes ${core.paths.projectSettingsFile})`, `切换场景（写入 ${core.paths.projectSettingsFile}）`),
+				[...items, ...extra],
+			);
 			if (!choice || choice === PICKER_CANCEL) return;
 			if (choice.startsWith(PICKER_OFF)) {
 				if (active === null) {
-					ctx.ui.notify("当前已是仅通用层", "info");
+					ctx.ui.notify(t("Already on the common layer only", "当前已是仅通用层"), "info");
 					return;
 				}
 				await doSwitch(ctx, null, "project");
@@ -3939,7 +4223,7 @@ export default function (pi: ExtensionAPI) {
 			const name = labelToName.get(choice);
 			if (!name) return;
 			if (active === name && projActive === name) {
-				ctx.ui.notify(`当前已在项目场景「${name}」`, "info");
+				ctx.ui.notify(t(`Already in project scene "${name}"`, `当前已在项目场景「${name}」`), "info");
 				return;
 			}
 			await doSwitch(ctx, name, "project");
@@ -4005,38 +4289,53 @@ export default function (pi: ExtensionAPI) {
 	function buildStatsLines(): string[] {
 		const s = core.statsSnapshot();
 		const lines: string[] = [];
-		lines.push(`生效场景：${s.active ?? "仅通用层"} · 自动进化：${s.autoEvolve ? "on" : "off"} · 提示冷却：${s.cooldown}/3`);
+		lines.push(
+			t(
+				`Effective scene: ${s.active ?? "common only"} · auto-evolve: ${s.autoEvolve ? "on" : "off"} · hint cooldown: ${s.cooldown}/3`,
+				`生效场景：${s.active ?? "仅通用层"} · 自动进化：${s.autoEvolve ? "on" : "off"} · 提示冷却：${s.cooldown}/3`,
+			),
+		);
 		lines.push("");
-		lines.push("场景会话：");
+		lines.push(t("Scene sessions:", "场景会话："));
 		if (!s.scenes.length) lines.push("  —");
 		for (const [name, v] of s.scenes.slice(0, 8)) {
-			lines.push(`  ${name.padEnd(22)} ${String(v.sessions).padStart(3)} 次  最近 ${v.lastActive.slice(0, 10)}`);
+			lines.push(
+				t(
+					`  ${name.padEnd(22)} ${String(v.sessions).padStart(3)}x  last ${v.lastActive.slice(0, 10)}`,
+					`  ${name.padEnd(22)} ${String(v.sessions).padStart(3)} 次  最近 ${v.lastActive.slice(0, 10)}`,
+				),
+			);
 		}
 		lines.push("");
-		lines.push("资源调用 Top：");
+		lines.push(t("Top resources:", "资源调用 Top："));
 		if (!s.resources.length) lines.push("  —");
 		for (const r of s.resources.slice(0, 10)) {
-			lines.push(`  ${r.label.padEnd(28)} ${String(r.toolCalls).padStart(4)} 次${r.absentStreak ? `  连续未用 ${r.absentStreak}` : ""}`);
+			lines.push(
+				t(
+					`  ${r.label.padEnd(28)} ${String(r.toolCalls).padStart(4)}x${r.absentStreak ? `  idle ${r.absentStreak}` : ""}`,
+					`  ${r.label.padEnd(28)} ${String(r.toolCalls).padStart(4)} 次${r.absentStreak ? `  连续未用 ${r.absentStreak}` : ""}`,
+				),
+			);
 		}
 		lines.push("");
-		lines.push("反思命中：");
+		lines.push(t("Reflections:", "反思命中："));
 		if (!s.reflection.length) lines.push("  —");
 		for (const r of s.reflection.slice(0, 10)) {
 			const total = r.useful + r.unused;
 			const rate = total ? Math.round((r.useful / total) * 100) : 0;
-			lines.push(`  ${r.label.padEnd(28)} ✓${r.useful} / ✗${r.unused}（${rate}%）`);
+			lines.push(t(`  ${r.label.padEnd(28)} ✓${r.useful} / ✗${r.unused} (${rate}%)`, `  ${r.label.padEnd(28)} ✓${r.useful} / ✗${r.unused}（${rate}%）`));
 		}
 		lines.push("");
-		lines.push("未纳管观察：");
+		lines.push(t("Unmanaged observations:", "未纳管观察："));
 		if (!s.unmanaged.length) lines.push("  —");
 		for (const u of s.unmanaged.slice(0, 8)) {
 			lines.push(`  ${u.label.padEnd(28)} ×${u.count}${u.scenes.length ? ` (${u.scenes.join("/")})` : ""}`);
 		}
 		lines.push("");
-		lines.push("最近切换：");
+		lines.push(t("Recent switches:", "最近切换："));
 		if (!s.history.length) lines.push("  —");
 		for (const h of s.history.slice(-6).reverse()) {
-			lines.push(`  ${h.at.slice(0, 19).replace("T", " ")}  ${h.from ?? "通用层"} → ${h.to ?? "通用层"}`);
+			lines.push(t(`  ${h.at.slice(0, 19).replace("T", " ")}  ${h.from ?? "common"} → ${h.to ?? "common"}`, `  ${h.at.slice(0, 19).replace("T", " ")}  ${h.from ?? "通用层"} → ${h.to ?? "通用层"}`));
 		}
 		return lines;
 	}
@@ -4109,20 +4408,26 @@ export default function (pi: ExtensionAPI) {
 		const usage = core.loadUsage();
 		const proposals = computeProposals(cfg, usage, { hasTools: hasToolsForTarget() });
 		if (proposals.length === 0) {
-			ctx.ui.notify("暂无进化提案（观察积累中，用 /scene stats 查看用量）", "info");
+			ctx.ui.notify(t("No evolution proposals yet (still observing — see /scene stats)", "暂无进化提案（观察积累中，用 /scene stats 查看用量）"), "info");
 			return;
 		}
 		const accepted: Proposal[] = [];
 		for (const p of proposals) {
 			const head =
 				p.kind === "absorb"
-					? `吸收：scenes.${p.scene}.packages += ${specOf(p.entry)}`
-					: `淘汰：scenes.${p.scene}.${p.skillPath ? "skills" : "packages"} -= ${p.label}`;
-			const ok = await ctx.ui.confirm("场景进化提案", `${head}\n依据：${p.reason}\n\n应用这条吗？`);
+					? t(`absorb: scenes.${p.scene}.packages += ${specOf(p.entry)}`, `吸收：scenes.${p.scene}.packages += ${specOf(p.entry)}`)
+					: t(
+							`retire: scenes.${p.scene}.${p.skillPath ? "skills" : "packages"} -= ${p.label}`,
+							`淘汰：scenes.${p.scene}.${p.skillPath ? "skills" : "packages"} -= ${p.label}`,
+						);
+			const ok = await ctx.ui.confirm(
+				t("Scene evolution proposal", "场景进化提案"),
+				t(`${head}\nReason: ${p.reason}\n\nApply this one?`, `${head}\n依据：${p.reason}\n\n应用这条吗？`),
+			);
 			if (ok) accepted.push(p);
 		}
 		if (!accepted.length) {
-			ctx.ui.notify("已取消（未做任何修改）", "info");
+			ctx.ui.notify(t("Cancelled (no changes were made)", "已取消（未做任何修改）"), "info");
 			return;
 		}
 		const next = applyProposals(cfg, accepted);
@@ -4136,10 +4441,16 @@ export default function (pi: ExtensionAPI) {
 			core.applyToSettings(core.computeTarget(active, next), active, undefined, core.effectiveScope());
 		} catch (err: any) {
 			core.logError("evolve", err);
-			ctx.ui.notify(`应用提案失败，已回滚：${err?.message ?? String(err)}\n错误日志：${core.paths.errorLog}`, "error");
+			ctx.ui.notify(
+				t(
+					`Failed to apply proposals and rolled back: ${err?.message ?? String(err)}\nError log: ${core.paths.errorLog}`,
+					`应用提案失败，已回滚：${err?.message ?? String(err)}\n错误日志：${core.paths.errorLog}`,
+				),
+				"error",
+			);
 			return;
 		}
-		ctx.ui.notify(`已应用 ${accepted.length} 条提案，正在热重载…`, "info");
+		ctx.ui.notify(t(`Applied ${accepted.length} proposal(s), hot-reloading…`, `已应用 ${accepted.length} 条提案，正在热重载…`), "info");
 		await ctx.reload();
 	}
 
@@ -4209,7 +4520,7 @@ export default function (pi: ExtensionAPI) {
 		} catch (err: any) {
 			core.logError("auto-evolve", err);
 			try {
-				ctx.ui.notify(`自动进化应用失败，已回滚：${err?.message ?? String(err)}`, "error");
+				ctx.ui.notify(t(`Auto-evolve failed and rolled back: ${err?.message ?? String(err)}`, `自动进化应用失败，已回滚：${err?.message ?? String(err)}`), "error");
 			} catch { /* 通知失败不阻断 */ }
 			return;
 		}
@@ -4217,7 +4528,10 @@ export default function (pi: ExtensionAPI) {
 		if (reason !== "quit") {
 			try {
 				ctx.ui.notify(
-						`自动进化已应用 ${proposals.length} 条提案（下次重载生效）：\n${proposals.map((p) => (p.kind === "absorb" ? `+ ${specOf(p.entry)} → ${p.scene}` : `- ${p.label} (${p.scene})`)).join("\n")}`,
+						t(
+							`Auto-evolve applied ${proposals.length} proposal(s) (effective on next reload):\n${proposals.map((p) => (p.kind === "absorb" ? `+ ${specOf(p.entry)} → ${p.scene}` : `- ${p.label} (${p.scene})`)).join("\n")}`,
+							`自动进化已应用 ${proposals.length} 条提案（下次重载生效）：\n${proposals.map((p) => (p.kind === "absorb" ? `+ ${specOf(p.entry)} → ${p.scene}` : `- ${p.label} (${p.scene})`)).join("\n")}`,
+						),
 						"info",
 				);
 			} catch { /* 通知失败不阻断 */ }
@@ -4237,10 +4551,13 @@ export default function (pi: ExtensionAPI) {
 			core.saveScenes(r.cfg);
 			updateSceneBadge(ctx); // active 已随迁，徽标立即刷新
 			const parts: string[] = [];
-			if (r.renamed) parts.push("coding → code-matt-pocock 🍖（自定义内容保留）");
-			if (r.added.length) parts.push(`新增 ${r.added.join("、")} 🥔`);
+			if (r.renamed) parts.push(t("coding → code-matt-pocock 🍖 (customizations kept)", "coding → code-matt-pocock 🍖（自定义内容保留）"));
+			if (r.added.length) parts.push(t(`added ${r.added.join(", ")} 🥔`, `新增 ${r.added.join("、")} 🥔`));
 			ctx.ui?.notify(
-				`pi-scenes 预设已自动迁移：${parts.join("；")}。激活状态与技能路径已同步，执行 /reload 一次即完全生效`,
+				t(
+					`pi-scenes presets migrated automatically: ${parts.join("; ")}. Active state and skill paths were synced — run /reload once to apply fully`,
+					`pi-scenes 预设已自动迁移：${parts.join("；")}。激活状态与技能路径已同步，执行 /reload 一次即完全生效`,
+				),
 				"info",
 			);
 		} catch { /* 预设迁移失败不阻断启动 */ }
@@ -4254,7 +4571,10 @@ export default function (pi: ExtensionAPI) {
 			if (user.active && user.version !== 2 && !user.migrateNotified) {
 				core.saveUserState({ ...user, migrateNotified: true });
 				ctx.ui?.notify(
-					`检测到全局场景「${user.active}」（pi-scenes ≤0.6 模式，所有目录生效）。\nv0.7 起场景默认项目级：/scene migrate 转为当前项目场景，或 /scene off 关闭。`,
+					t(
+						`Global scene "${user.active}" detected (pi-scenes ≤0.6 mode, every directory).\nSince v0.7 scenes are project-scoped by default: /scene migrate converts it to this project, or /scene off turns it off.`,
+						`检测到全局场景「${user.active}」（pi-scenes ≤0.6 模式，所有目录生效）。\nv0.7 起场景默认项目级：/scene migrate 转为当前项目场景，或 /scene off 关闭。`,
+					),
 					"info",
 				);
 			}
@@ -4272,7 +4592,10 @@ export default function (pi: ExtensionAPI) {
 		if (ps.lastSceneAt && Date.now() - Date.parse(ps.lastSceneAt) > 30 * 86_400_000) return; // 30 天过期
 		const icon = cfg.scenes[name]?.icon?.trim() || "◆";
 		ctx.ui?.notify(
-			`${icon} 上次此项目用的是「${name}」场景 → /scene ${name} 恢复（提示可用 /scene suggest off 关闭）`,
+			t(
+				`${icon} This project last used the "${name}" scene → /scene ${name} to restore (disable with /scene suggest off)`,
+				`${icon} 上次此项目用的是「${name}」场景 → /scene ${name} 恢复（提示可用 /scene suggest off 关闭）`,
+			),
 			"info",
 		);
 		suggestSession.used = true;
@@ -4328,7 +4651,10 @@ export default function (pi: ExtensionAPI) {
 			if (!hit) return { action: "continue" };
 			const icon = cfg.scenes?.[hit.name]?.icon?.trim() || "◆";
 			ctx.ui?.notify(
-				`💡 这条像「${icon} ${hit.name}」的活儿 → /scene ${hit.name} 启用场景（提示可用 /scene suggest off 关闭）`,
+				t(
+					`💡 This looks like "${icon} ${hit.name}" work → /scene ${hit.name} to enable the scene (disable with /scene suggest off)`,
+					`💡 这条像「${icon} ${hit.name}」的活儿 → /scene ${hit.name} 启用场景（提示可用 /scene suggest off 关闭）`,
+				),
 				"info",
 			);
 			suggestSession.used = true;
