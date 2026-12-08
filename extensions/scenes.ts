@@ -83,7 +83,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 // ── i18n（v0.19）：英文优先，PI_SCENES_LANG=zh 切中文 ─────────
 const LANG = (process.env.PI_SCENES_LANG ?? "").trim().toLowerCase();
-const ZH = LANG === "zh" || LANG.startsWith("zh-");
+const ZH = LANG.startsWith("zh");
 function t(en: string, zh: string): string {
 	return ZH ? zh : en;
 }
@@ -416,10 +416,12 @@ function signOf(n: number): string {
 	return n >= 0 ? "+" : "-";
 }
 
+const ENV_PATTERN = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+
 /** v0.19 递归展开 MCP 配置里的 ${ENV} 占位；未设置的变量保留原样 */
 export function expandEnvPlaceholders<T>(value: T): T {
 	if (typeof value === "string") {
-		return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, name: string) => process.env[name] ?? m) as T;
+		return value.replace(ENV_PATTERN, (m, name: string) => (process.env[name] === undefined ? m : process.env[name]!)) as T;
 	}
 	if (Array.isArray(value)) return value.map((v) => expandEnvPlaceholders(v)) as T;
 	if (value && typeof value === "object") {
@@ -2070,8 +2072,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	/** 递归收集未设置的 ${ENV} 占位（doctor 用） */
 	function collectUnresolvedEnv(value: unknown, prefix: string[], out: Array<{ path: string; name: string }>): void {
 		if (typeof value === "string") {
-			for (const m of value.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)) {
-				if (!process.env[m[1]]) out.push({ path: prefix.join("."), name: m[1] });
+			for (const m of value.matchAll(ENV_PATTERN)) {
+				if (process.env[m[1]] === undefined) out.push({ path: prefix.join("."), name: m[1] });
 			}
 			return;
 		}
@@ -2294,8 +2296,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				});
 			}
 		};
-		scanMcp("common", cfg.common?.mcpServers);
-		for (const [name, def] of Object.entries(cfg.scenes ?? {})) scanMcp(`场景 ${name}`, def.mcpServers);
+		scanMcp(t("common", "通用层"), cfg.common?.mcpServers);
+		for (const [name, def] of Object.entries(cfg.scenes ?? {})) scanMcp(t(`scene ${name}`, `场景 ${name}`), def.mcpServers);
 
 		const scanEnv = (label: string, servers: Record<string, unknown> | undefined): void => {
 			const missing: Array<{ path: string; name: string }> = [];
@@ -2312,8 +2314,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				});
 			}
 		};
-		scanEnv("common", cfg.common?.mcpServers);
-		for (const [name, def] of Object.entries(cfg.scenes ?? {})) scanEnv(`场景 ${name}`, def.mcpServers);
+		scanEnv(t("common", "通用层"), cfg.common?.mcpServers);
+		for (const [name, def] of Object.entries(cfg.scenes ?? {})) scanEnv(t(`scene ${name}`, `场景 ${name}`), def.mcpServers);
 
 		return out;
 	}

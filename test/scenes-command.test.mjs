@@ -15,6 +15,7 @@ import path from "node:path";
 import os from "node:os";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-scenes-cmd-"));
+delete process.env.PI_SCENES_LANG; // 本文件断言英文默认输出（i18n.test.mjs 单独覆盖 zh）
 process.env.PI_SCENES_DIR = dir;
 // v0.7：/scene 默认项目级 —— 项目层也必须指向临时目录，防污染真实 <cwd>/.pi
 process.env.PI_SCENES_PROJECT_DIR = path.join(dir, "proj");
