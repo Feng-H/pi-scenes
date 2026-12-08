@@ -44,6 +44,8 @@
  *   /scene migrate      把 ≤0.6 遗留的全局场景转为当前项目场景
  *   /scene init         生成模板 scenes.json 与场景 skill 目录骨架
  *   /scene stats        用量仪表盘（会话数/工具调用/反思评分/未纳管观察）
+ *   /scene doctor       体检配置与状态（双写法/缺失包/失效路径/明文密钥）
+ *   /scene diff <名>    切换预览（增删 packages/skills/prompts/MCP）
  *   /scene evolve       生成进化提案并逐条确认应用（备份 + 热重载）
  *   /scene evolve auto  开关：会话结束自动应用进化（opt-in，不动 common/无工具包）
  *
@@ -51,9 +53,9 @@
  * 参数 Tab 补全列出全部场景（icon+描述+当前标记）与子命令 ——
  * 不需要记忆任何场景名，空格后 Tab 即见全表。
  *
- * 自进化（v0.2）：
- *   采集：tool_call 归因（静态扫描安装源码建 tool→pkg 表）+
- *         settings 未纳管条目观察 + 会话结束 LLM 反思 skill 有用性
+ * 自进化（v0.2，v0.16 增强）：
+ *   采集：tool_call 归因（运行时工具注册表 source 路径 → 包身份；静态扫描仅兜底）+
+ *         settings 未纳管条目观察 + 可选会话结束 LLM 反思（evolve.reflection，默认关）
  *   提案：吸收（未纳管 ≥2 次）→ 淘汰（连续 20 会话零调用且有过工具信号）
  *   保护：common 层与无工具信号的包（command-only）永不自动变更
  *
@@ -109,6 +111,8 @@ export interface EvolveConfig {
 	absorbThreshold?: number;
 	/** skill 反思多少次「未用到」后提议淘汰（默认 5） */
 	skillUnusedThreshold?: number;
+	/** v0.16 会话结束 LLM 反思开关（默认关：不阻塞退出、不产生隐式 token 成本） */
+	reflection?: boolean;
 }
 
 export interface ScenesFile {
@@ -171,6 +175,28 @@ export interface ApplyResult {
 	addedMcpServers?: string[];
 	removedMcpServers?: string[];
 	borrowedMcpServers?: string[];
+}
+
+/** v0.16 doctor 诊断项：稳定 code + 严重级别 + 人话 + 修复建议 */
+export interface DiagnosisFinding {
+	code: string;
+	severity: "error" | "warning" | "info";
+	message: string;
+	fix?: string;
+}
+
+export interface ResourceDelta {
+	packages: PackageEntry[];
+	skills: string[];
+	prompts: string[];
+	mcpServers: string[];
+}
+
+/** v0.16 场景切换预览：增删资源 + 共享全局扩展标记 */
+export interface SceneDiff {
+	added: ResourceDelta;
+	removed: ResourceDelta;
+	sharedPackages: PackageEntry[];
 }
 
 export interface ImportReport {
@@ -259,24 +285,71 @@ function specOf(e: PackageEntry): string {
 	return typeof e === "string" ? e : e.source;
 }
 
-/** 包条目的身份候选（用于工具归因匹配） */
-function packageIdentity(entry: PackageEntry): string[] {
-	const spec = typeof entry === "string" ? entry : entry?.source ?? "";
-	if (!spec) return [];
-	const loc = specLocation(spec);
-	if (loc.kind === "npm" && loc.npmName) return [loc.npmName];
-	if (loc.kind === "git" && loc.gitDir) return [path.basename(loc.gitDir)];
-	if (loc.kind === "local" && loc.localPath) return [path.basename(expandHome(loc.localPath))];
-	return [];
+/** npm spec → {name, version}；scoped 包（@scope/name@ver）也正确解析。
+ *  版本是 pin，不参与包身份。 */
+function parseNpmSpec(spec: string): { name: string; version?: string } | null {
+	const rest = spec.startsWith("npm:") ? spec.slice(4) : spec;
+	if (!rest) return null;
+	const m = rest.match(/^(@[^/]+\/[^@]+|[^@]+)(?:@(.+))?$/);
+	if (!m) return null;
+	return { name: m[1], version: m[2] };
 }
 
-/** skill 名：SKILL.md frontmatter name → 一级标题 → 文件名 */
-/** 身份级判等：同一包的不同写法（裸名 vs @版本 pin）视为同一资源 */
+/** git 目录 → 稳定身份 host/owner/repo（统一分隔符，去掉 .git 后缀） */
+function gitIdentity(gitDir: string): string {
+	return gitDir.replace(/\\/g, "/").replace(/\.git$/, "");
+}
+
+/** 包描述：类别 + 跨来源包名 + 来源身份（不含版本/ref） */
+interface PackageDescription {
+	kind: "npm" | "git" | "local";
+	name: string;
+	identity: string;
+}
+
+function describePackage(entry: PackageEntry): PackageDescription | null {
+	const spec = typeof entry === "string" ? entry : entry?.source ?? "";
+	if (!spec) return null;
+	const loc = specLocation(spec);
+	if (loc.kind === "npm" && loc.npmName) return { kind: "npm", name: loc.npmName, identity: loc.npmName };
+	if (loc.kind === "git" && loc.gitDir) {
+		return { kind: "git", name: path.basename(loc.gitDir), identity: gitIdentity(loc.gitDir) };
+	}
+	if (loc.kind === "local" && loc.localPath) {
+		const abs = path.resolve(expandHome(loc.localPath));
+		return { kind: "local", name: path.basename(abs), identity: abs };
+	}
+	return null;
+}
+
+/** 包条目的来源身份（工具归因匹配用）：npm 名、git host/owner/repo、本地绝对路径 */
+function packageIdentity(entry: PackageEntry): string[] {
+	const d = describePackage(entry);
+	return d ? [d.identity] : [];
+}
+
+/** 包名（跨来源可比）：npm scope/name、git 仓库名、本地目录名 */
+function packageNameOf(entry: PackageEntry): string | null {
+	return describePackage(entry)?.name ?? null;
+}
+
+/**
+ * 身份级判等：同一包的不同写法（裸名 vs @版本 pin、本地路径 vs npm 名）视为同一资源。
+ * 规则：
+ * - 来源身份相同（同 npm 名 / 同 git host/owner/repo / 同本地绝对路径）→ 同一包
+ * - 两个 local 路径不同 → 不同包（绝对路径是身份）
+ * - 两个 git 仓库 owner/repo 不同 → 不同包（anthropics/skills ≠ mattpocock/skills）
+ * - 其余同名（local↔npm、git↔npm）→ 同一包，防同包双写法导致工具冲突
+ */
 function sameResource(a: PackageEntry, b: PackageEntry): boolean {
 	if (sameEntry(a, b)) return true;
-	const ia = packageIdentity(a);
-	const ib = packageIdentity(b);
-	return ia.length > 0 && ia.some((x) => ib.includes(x));
+	const da = describePackage(a);
+	const db = describePackage(b);
+	if (!da || !db) return false;
+	if (da.identity === db.identity) return true;
+	if (da.kind === "local" && db.kind === "local") return false;
+	if (da.kind === "git" && db.kind === "git") return false;
+	return da.name === db.name;
 }
 
 /** 身份级去重（keep-first：common 优先于场景、子场景优先于父场景） */
@@ -457,10 +530,53 @@ function writeJson(file: string, data: unknown): void {
 	fs.renameSync(tmp, file);
 }
 
+type StagedWrite = { file: string; tmp: string; original?: Buffer; existedBefore: boolean };
+
+function fileBytesIfRegular(file: string): Buffer | undefined {
+	try {
+		return fs.statSync(file).isFile() ? fs.readFileSync(file) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** 把 JSON 写到同目录临时文件，等待统一提交 */
+function stageJson(file: string, data: unknown): StagedWrite {
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	const tmp = `${file}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+	fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf8");
+	return { file, tmp, original: fileBytesIfRegular(file), existedBefore: fs.existsSync(file) };
+}
+
+/** 多文件提交：全部 rename 成功才算成功；任一失败回滚已提交文件并清理临时文件 */
+function commitStaged(staged: StagedWrite[]): void {
+	const committed: StagedWrite[] = [];
+	try {
+		for (const s of staged) {
+			fs.renameSync(s.tmp, s.file);
+			committed.push(s);
+		}
+	} catch (err) {
+		for (const s of committed.reverse()) {
+			try {
+				if (s.original !== undefined) fs.writeFileSync(s.file, s.original);
+				else if (!s.existedBefore) fs.rmSync(s.file, { force: true });
+			} catch { /* 回滚尽力而为 */ }
+		}
+		for (const s of staged) {
+			try {
+				fs.rmSync(s.tmp, { force: true });
+			} catch { /* 临时文件清理尽力而为 */ }
+		}
+		throw err;
+	}
+}
+
 /** spec → 包名 / 本地路径，用于「是否已安装」探测 */
 function specLocation(spec: string): { kind: "npm" | "git" | "local"; npmName?: string; gitDir?: string; localPath?: string } {
 	if (spec.startsWith("npm:")) {
-		return { kind: "npm", npmName: spec.slice(4).split("@")[0] || spec.slice(4) };
+		const parsed = parseNpmSpec(spec);
+		return { kind: "npm", npmName: parsed?.name ?? spec.slice(4) };
 	}
 	// git:github.com/user/repo[@ref] / git:https://... / git:git@host:path[.git]
 	if (spec.startsWith("git:")) {
@@ -480,7 +596,8 @@ function specLocation(spec: string): { kind: "npm" | "git" | "local"; npmName?: 
 		return { kind: "local", localPath: spec };
 	}
 	// 裸名视为 npm 包（settings 示例支持 "pi-skills" 这种写法）
-	return { kind: "npm", npmName: spec };
+	const parsed = parseNpmSpec(spec);
+	return { kind: "npm", npmName: parsed?.name ?? spec };
 }
 
 // ── 核心（纯逻辑，可单测；所有路径由 baseDir 注入） ──────────
@@ -501,6 +618,8 @@ export interface CorePaths {
 	projectScenesRoot: string; // <cwd>/.pi/scenes
 	// v0.10：vendored 资产指纹（包内预设 vs 用户落盘的安全更新基线）
 	assetsManifest: string; // <scenesRoot>/.assets-manifest.json
+	// v0.16：切换失败的错误日志（机器本地，便于事后排查）
+	errorLog: string; // <baseDir>/scenes-errors.log
 }
 
 export function makeCore(baseDir: string, projectDir?: string) {
@@ -519,6 +638,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		projectStateFile: path.join(projDir, "scenes-state.json"),
 		projectScenesRoot: path.join(projDir, "scenes"),
 		assetsManifest: path.join(baseDir, "scenes", ".assets-manifest.json"),
+		errorLog: path.join(baseDir, "scenes-errors.log"),
 	};
 
 	function loadScenes(): ScenesFile {
@@ -591,6 +711,61 @@ export function makeCore(baseDir: string, projectDir?: string) {
 
 	function saveUsage(usage: UsageFile): void {
 		writeJson(paths.usageFile, usage);
+	}
+
+	/** 切换失败的错误日志：机器本地、追加写、失败不影响主流程 */
+	function logError(stage: string, err: unknown): void {
+		try {
+			const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
+			fs.appendFileSync(paths.errorLog, `${new Date().toISOString()} [${stage}] ${detail}\n`, "utf8");
+		} catch { /* 日志失败不阻断 */ }
+	}
+
+	/**
+	 * v0.16 运行时工具归因：把 pi 工具注册表里的 source 路径映射回包身份。
+	 * 优先用已配置包的最长根匹配（支持 git 子目录与本地路径），npm store 按
+	 * node_modules 结构解析（含 scoped），未配置的 git 包退回 host/owner/repo。
+	 */
+	function toolSourcePackage(sourcePath: string, cfg?: ScenesFile): string | null {
+		const abs = path.resolve(expandHome(sourcePath));
+		const nm = path.join(paths.npmDir, "node_modules");
+		if (abs === nm || abs.startsWith(nm + path.sep)) {
+			const parts = path.relative(nm, abs).split(path.sep);
+			if (parts[0]?.startsWith("@") && parts[1]) return `${parts[0]}/${parts[1]}`;
+			if (parts[0]) return parts[0];
+		}
+		const conf = cfg ?? loadScenes();
+		const entries: PackageEntry[] = [
+			...(conf.common?.packages ?? []),
+			...Object.values(conf.scenes ?? {}).flatMap((d) => d.packages ?? []),
+		];
+		const roots = entries
+			.map((e) => {
+				const loc = specLocation(typeof e === "string" ? e : e.source);
+				if (loc.kind === "git" && loc.gitDir) {
+					return { root: path.join(paths.gitRoot, loc.gitDir), id: gitIdentity(loc.gitDir) };
+				}
+				if (loc.kind === "local" && loc.localPath) {
+					const root = path.resolve(expandHome(loc.localPath));
+					return { root, id: root };
+				}
+				return null;
+			})
+			.filter((x): x is { root: string; id: string } => x !== null)
+			.sort((a, b) => b.root.length - a.root.length);
+		for (const r of roots) {
+			if (abs === r.root || abs.startsWith(r.root + path.sep)) return r.id;
+		}
+		if (abs.startsWith(paths.gitRoot + path.sep)) {
+			const parts = path.relative(paths.gitRoot, abs).split(path.sep);
+			if (parts.length >= 3) return parts.slice(0, 3).join("/");
+		}
+		return null;
+	}
+
+	/** v0.16 反思开关：默认关（显式 evolve.reflection=true 才开启） */
+	function reflectionEnabled(cfg: ScenesFile): boolean {
+		return cfg.evolve?.reflection === true;
 	}
 
 	/** 解析场景（沿 extends 链 union 合并，带环检测）——主场景/子场景的落点 */
@@ -919,35 +1094,53 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			}
 		}
 
-		// 3) 落盘：备份 → 原子写（两层）
+		// 3) 落盘：备份 → 四文件一起 stage → 一起 commit（任一失败全量回滚）
 		for (const f of [paths.settingsFile, paths.projectSettingsFile]) {
-			if (fs.existsSync(f)) fs.copyFileSync(f, `${f}.scenes-bak`);
+			try {
+				if (fs.existsSync(f)) fs.copyFileSync(f, `${f}.scenes-bak`);
+			} catch { /* 备份失败不阻断提交（回滚仍用内存快照） */ }
 		}
 		userSettings.packages = userPkgs;
 		userSettings.skills = userSkills;
 		if (Object.keys(userMcps).length > 0 || userSettings.mcpServers !== undefined) {
 			userSettings.mcpServers = userMcps;
 		}
-		writeJson(paths.settingsFile, userSettings);
-
 		projSettings.packages = projPkgs;
 		projSettings.skills = projSkills;
 		if (Object.keys(projMcps).length > 0 || projSettings.mcpServers !== undefined) {
 			projSettings.mcpServers = projMcps;
 		}
-		writeJson(paths.projectSettingsFile, projSettings);
 
-		saveUserState({
+		// 保留 state 里本扩展不拥有的字段（migrateNotified、lastScene、suggest 冷却等，
+		// 含未来版本/用户自定义字段）：从原始文档合并，而不是从白名单重建。
+		const rawUserState = readJson<Record<string, unknown>>(paths.stateFile, {});
+		const rawProjState = readJson<Record<string, unknown>>(paths.projectStateFile, {});
+		const userStateDoc = {
+			...rawUserState,
 			active: useProject ? null : active,
 			managed: { packages: newUserManagedPkgs, skills: newUserManagedSkills, mcpServers: newUserManagedMcps },
 			anchors,
 			version: 2,
-		});
-		saveProjectState({
+		};
+		const projStateDoc = {
+			...rawProjState,
 			active: useProject ? active : null,
 			managed: { packages: newProjManagedPkgs, skills: newProjManagedSkills, mcpServers: newProjManagedMcps },
 			version: 2,
-		});
+		};
+		try {
+			const staged: StagedWrite[] = [
+				stageJson(paths.settingsFile, userSettings),
+				stageJson(paths.projectSettingsFile, projSettings),
+				stageJson(paths.stateFile, userStateDoc),
+				stageJson(paths.projectStateFile, projStateDoc),
+			];
+			commitStaged(staged);
+		} catch (err) {
+			logError("commit", err);
+			const message = err instanceof Error ? err.message : String(err);
+			throw new Error(`commit 阶段失败：${message}`);
+		}
 		return result;
 	}
 
@@ -993,7 +1186,9 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		if (!pkg) return false;
 		const cfg = loadScenes();
 		const target = computeTarget(effectiveActive(), cfg);
-		const entry = target.packages.find((e) => packageIdentity(e).includes(pkg));
+		const entry = target.packages.find((e) =>
+			packageIdentity(e).some((id) => pkg === id || pkg.startsWith(id + "/")),
+		);
 		if (!entry) return false;
 		const key = canonical(entry);
 		const usage = loadUsage();
@@ -1051,22 +1246,36 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		saveUsage(usage);
 	}
 
-	/** 检测配置中「同一包多种写法」的冲突（如 common 写 @1.0.3、场景写裸名） */
+	/** 检测配置中「同一包多种写法」的冲突（如 common 写 @1.0.3、场景写裸名）。
+	 *  只比较会同时生效的组合（common 自身、common ∪ 单个场景），避免把不同场景的
+	 *  白名单差异误报为冲突；git 同名不同 owner 也不会被误报。 */
 	function findSpecCollisions(cfg: ScenesFile): Array<{ id: string; entries: Array<{ where: string; spec: string }> }> {
-		const byId = new Map<string, Map<string, Array<{ where: string; spec: string }>>>();
-		const add = (layer: string, e: PackageEntry) => {
-			for (const id of packageIdentity(e)) {
-				const m = byId.get(id) ?? new Map();
-				const k = canonical(e);
-				m.set(k, [...(m.get(k) ?? []), { where: layer, spec: specOf(e) }]);
-				byId.set(id, m);
+		const out: Array<{ id: string; entries: Array<{ where: string; spec: string }> }> = [];
+		const seen = new Set<string>();
+		const common = (cfg.common?.packages ?? []).map((e) => ({ where: "common", e }));
+		const check = (entries: Array<{ where: string; e: PackageEntry }>): void => {
+			const groups: Array<{ rep: PackageEntry; entries: Array<{ where: string; spec: string }>; specs: Set<string> }> = [];
+			for (const { where, e } of entries) {
+				let g = groups.find((x) => sameResource(x.rep, e));
+				if (!g) {
+					g = { rep: e, entries: [], specs: new Set() };
+					groups.push(g);
+				}
+				g.entries.push({ where, spec: specOf(e) });
+				g.specs.add(canonical(e));
+			}
+			for (const g of groups) {
+				if (g.specs.size <= 1) continue;
+				const id = packageNameOf(g.rep) ?? specOf(g.rep);
+				const key = `${id}|${g.entries.map((e) => `${e.where}=${e.spec}`).join(",")}`;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				out.push({ id, entries: g.entries });
 			}
 		};
-		(cfg.common?.packages ?? []).forEach((e) => add("common", e));
-		for (const [name, def] of Object.entries(cfg.scenes ?? {})) (def.packages ?? []).forEach((e) => add(name, e));
-		const out: Array<{ id: string; entries: Array<{ where: string; spec: string }> }> = [];
-		for (const [id, m] of byId) {
-			if (m.size > 1) out.push({ id, entries: [...m.values()].flat() });
+		check(common);
+		for (const [name, def] of Object.entries(cfg.scenes ?? {})) {
+			check([...common, ...(def.packages ?? []).map((e) => ({ where: name, e }))]);
 		}
 		return out;
 	}
@@ -1089,7 +1298,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		for (let i = 0; i < pkgs.length; i++) {
 			for (let j = i + 1; j < pkgs.length; j++) {
 				if (!sameResource(pkgs[i], pkgs[j])) continue;
-				const id = packageIdentity(pkgs[i])[0] ?? specOf(pkgs[i]);
+				const id = packageNameOf(pkgs[i]) ?? specOf(pkgs[i]);
 				let found = out.find((x) => x.id === id);
 				if (!found) {
 					found = { id, entries: [] };
@@ -1127,7 +1336,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				return;
 			}
 			if (ents.some((e) => e.isFile() && e.name === "package.json")) {
-				roots.push({ dir, name: path.basename(dir) });
+				const rel = path.relative(paths.gitRoot, dir).split(path.sep).join("/");
+				roots.push({ dir, name: rel });
 				return;
 			}
 			for (const e of ents) if (e.isDirectory() && !e.name.startsWith(".")) walkGit(path.join(dir, e.name), depth + 1);
@@ -1422,6 +1632,218 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			// 资产同步失败不阻断 scaffold（如测试环境无 assets）
 		}
 		return created;
+	}
+
+	/** 零暴露锚点 / 项目 delta 形态（autoload:false）——跨层同包是设计内组合，不算冲突 */
+	function isDeltaLike(e: PackageEntry): boolean {
+		return typeof e === "object" && e !== null && (e as Record<string, unknown>).autoload === false;
+	}
+
+	/** 递归收集 MCP 配置里的明文敏感字段路径 */
+	function walkMcpSecrets(value: unknown, prefix: string[], out: string[]): void {
+		if (value === null || typeof value !== "object") return;
+		for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+			const here = [...prefix, k];
+			if (
+				typeof v === "string" &&
+				v.length > 0 &&
+				!v.startsWith("${") &&
+				/(token|secret|password|passwd|api[_-]?key|authorization|credential)/i.test(k)
+			) {
+				out.push(here.join("."));
+			} else if (v && typeof v === "object") {
+				walkMcpSecrets(v, here, out);
+			}
+		}
+	}
+
+	/**
+	 * v0.16 配置与状态体检（纯函数，命令层只负责渲染）。
+	 * 覆盖：激活场景失效、同层/跨层双写法、配置内同包异写法、缺失包、
+	 * 继承链无效、skill/prompt 路径缺失、managed 孤儿、MCP 明文密钥。
+	 */
+	function diagnose(cfg: ScenesFile): DiagnosisFinding[] {
+		const out: DiagnosisFinding[] = [];
+		const userSettings = readJson<Record<string, unknown>>(paths.settingsFile, {});
+		const projSettings = readJson<Record<string, unknown>>(paths.projectSettingsFile, {});
+		const userPkgs = Array.isArray(userSettings.packages) ? (userSettings.packages as PackageEntry[]) : [];
+		const projPkgs = Array.isArray(projSettings.packages) ? (projSettings.packages as PackageEntry[]) : [];
+		const userSkills = Array.isArray(userSettings.skills) ? (userSettings.skills as string[]) : [];
+		const projSkills = Array.isArray(projSettings.skills) ? (projSettings.skills as string[]) : [];
+		const active = effectiveActive();
+
+		if (active && !cfg.scenes?.[active]) {
+			out.push({
+				code: "active-scene-missing",
+				severity: "error",
+				message: `当前激活场景「${active}」不在 scenes.json 中`,
+				fix: "/scene off，或恢复该场景定义",
+			});
+		}
+
+		for (const [layer, pkgs] of [["全局", userPkgs], ["项目", projPkgs]] as const) {
+			for (const d of findSettingsDuplicates(pkgs)) {
+				out.push({
+					code: "duplicate-same-layer",
+					severity: "error",
+					message: `[${layer}] 同一包存在多种写法：${d.id} → ${d.entries.join(" | ")}`,
+					fix: "删除其中一种写法（双写法会导致 pi 启动工具冲突）",
+				});
+			}
+		}
+
+		for (const u of userPkgs) {
+			for (const p of projPkgs) {
+				if (!sameResource(u, p)) continue;
+				if (isDeltaLike(u) && isDeltaLike(p)) continue;
+				out.push({
+					code: "duplicate-cross-layer",
+					severity: "error",
+					message: `同一包同时以功能性条目出现在两层：${specOf(u)} | ${specOf(p)}`,
+					fix: "保留一层；另一层改为 autoload:false 的 delta，或删除",
+				});
+			}
+		}
+
+		for (const c of findSpecCollisions(cfg)) {
+			out.push({
+				code: "spec-collision",
+				severity: "warning",
+				message: `scenes.json 同一包多种写法：${c.id} → ${c.entries.map((e) => `${e.where}=${e.spec}`).join(" | ")}`,
+				fix: "统一为一种写法",
+			});
+		}
+
+		// 激活场景可能已删除或继承环：此时按仅通用层体检，错误由上面的 finding 报告
+		let target: ReturnType<typeof computeTarget>;
+		try {
+			target = computeTarget(active && cfg.scenes?.[active] ? active : null, cfg);
+		} catch {
+			target = computeTarget(null, cfg);
+		}
+		for (const m of findMissingPackages(target.packages, [...projPkgs, ...userPkgs])) {
+			out.push({
+				code: "missing-package",
+				severity: "warning",
+				message: `当前场景的包尚未安装：${specOf(m)}`,
+				fix: `pi install ${specOf(m)}`,
+			});
+		}
+
+		for (const name of Object.keys(cfg.scenes ?? {})) {
+			try {
+				resolveScene(name, cfg);
+			} catch (err: any) {
+				out.push({
+					code: "invalid-extends",
+					severity: "error",
+					message: `场景「${name}」继承链无效：${err?.message ?? String(err)}`,
+					fix: "修正 extends 指向或移除环",
+				});
+			}
+		}
+
+		const checkPaths = (kind: "skills" | "prompts"): void => {
+			const seen = new Set<string>();
+			const defs: Array<[string, SceneDef]> = [
+				["common", cfg.common ?? {}],
+				...Object.entries(cfg.scenes ?? {}),
+			];
+			for (const [name, def] of defs) {
+				for (const raw of def[kind] ?? []) {
+					const p = expandHome(raw);
+					if (seen.has(p)) continue;
+					seen.add(p);
+					if (!fs.existsSync(p)) {
+						out.push({
+							code: `missing-${kind}-path`,
+							severity: "warning",
+							message: `场景「${name}」的 ${kind} 路径不存在：${raw}`,
+							fix: "/scene init 生成骨架，或修正路径",
+						});
+					}
+				}
+			}
+		};
+		checkPaths("skills");
+		checkPaths("prompts");
+
+		for (const [layer, st, pkgs, skills] of [
+			["全局", loadUserState(), userPkgs, userSkills],
+			["项目", loadProjectState(), projPkgs, projSkills],
+		] as const) {
+			for (const e of st.managed.packages) {
+				const present = pkgs.some((x) => sameEntry(x, e));
+				const inTarget = target.packages.some((x) => sameEntry(x, e));
+				if (!present && !inTarget) {
+					out.push({
+						code: "orphan-managed",
+						severity: "warning",
+						message: `[${layer}] managed 记录指向已不在 settings 的条目：${specOf(e)}`,
+						fix: "下次切换会自动清理；也可删除 scenes-state.json",
+					});
+				}
+			}
+			for (const s of st.managed.skills) {
+				if (!skills.includes(s)) {
+					out.push({
+						code: "orphan-managed",
+						severity: "warning",
+						message: `[${layer}] managed skill 记录已不在 settings：${s}`,
+						fix: "下次切换会自动清理",
+					});
+				}
+			}
+		}
+
+		const scanMcp = (label: string, servers: Record<string, unknown> | undefined): void => {
+			const hits: string[] = [];
+			walkMcpSecrets(servers ?? {}, [], hits);
+			for (const h of hits) {
+				out.push({
+					code: "plaintext-mcp-secret",
+					severity: "warning",
+					message: `${label} MCP 配置含明文敏感字段：${h}`,
+					fix: "改用环境变量占位（${ENV_NAME}）",
+				});
+			}
+		};
+		scanMcp("common", cfg.common?.mcpServers);
+		for (const [name, def] of Object.entries(cfg.scenes ?? {})) scanMcp(`场景 ${name}`, def.mcpServers);
+
+		return out;
+	}
+
+	/** v0.16 切换预览：当前场景 → 目标场景的增删资源；场景包标记为共享全局安装 */
+	function diffTarget(current: string | null, next: string | null, cfg: ScenesFile): SceneDiff {
+		// 失效或继承环的当前/目标场景按仅通用层处理，避免命令层因陈旧 state 抛错
+		const computeSafe = (n: string | null) => {
+			try {
+				return computeTarget(n && cfg.scenes?.[n] ? n : null, cfg);
+			} catch {
+				return computeTarget(null, cfg);
+			}
+		};
+		const cur = computeSafe(current);
+		const nxt = computeSafe(next);
+		const pkgDelta = (a: PackageEntry[], b: PackageEntry[]): PackageEntry[] =>
+			a.filter((x) => !b.some((y) => sameResource(x, y)));
+		const added = {
+			packages: pkgDelta(nxt.packages, cur.packages),
+			skills: nxt.skills.filter((s) => !cur.skills.includes(s)),
+			prompts: nxt.prompts.filter((s) => !cur.prompts.includes(s)),
+			mcpServers: Object.keys(nxt.mcpServers).filter((k) => !(k in cur.mcpServers)),
+		};
+		const removed = {
+			packages: pkgDelta(cur.packages, nxt.packages),
+			skills: cur.skills.filter((s) => !nxt.skills.includes(s)),
+			prompts: cur.prompts.filter((s) => !nxt.prompts.includes(s)),
+			mcpServers: Object.keys(cur.mcpServers).filter((k) => !(k in nxt.mcpServers)),
+		};
+		const sharedPackages = nxt.packages.filter(
+			(e) => !nxt.commonPackages.some((c) => sameResource(c, e)),
+		);
+		return { added, removed, sharedPackages };
 	}
 
 	/**
@@ -1726,6 +2148,11 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		effectiveScope,
 		loadUsage,
 		saveUsage,
+		logError,
+		toolSourcePackage,
+		reflectionEnabled,
+		diagnose,
+		diffTarget,
 		resolveScene,
 		computeTarget,
 		isPackageInstalled,
@@ -1910,7 +2337,17 @@ export default function (pi: ExtensionAPI) {
 			}
 		}
 
-		const r = core.applyToSettings(target, name, preInstallPackages, scope);
+		let r: ApplyResult;
+		try {
+			r = core.applyToSettings(target, name, preInstallPackages, scope);
+		} catch (err: any) {
+			core.logError("switch", err);
+			ctx.ui.notify(
+				`切换失败，已回滚（settings 未半写）：${err?.message ?? String(err)}\n错误日志：${core.paths.errorLog}`,
+				"error",
+			);
+			return;
+		}
 		if (scope === "project" && name) {
 			try {
 				core.recordSceneUse(name); // v0.14 项目历史线数据源 + 重置提示冷却
@@ -1955,6 +2392,8 @@ export default function (pi: ExtensionAPI) {
 			["init", "生成模板 scenes.json 与 skill 骨架"],
 			["stats", "用量仪表盘（会话/工具调用/反思）"],
 			["update-assets", "同步包内预置模板/skill（未修改的跟随新版，改过的保留）"],
+			["doctor", "体检配置与状态（双写法/缺失包/失效路径/明文密钥）"],
+			["diff", "切换预览：/scene diff <name> 显示增删资源"],
 			["evolve", "生成并应用进化提案"],
 			["evolve auto", "开关：会话结束自动应用进化"],
 			["suggest", "场景意图提示开关（on/off）：无场景时非阻塞建议切换"],
@@ -2087,6 +2526,56 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 
+			if (arg === "doctor") {
+				const findings = core.diagnose(core.loadScenes());
+				if (findings.length === 0) {
+					ctx.ui.notify("✅ 体检通过：配置与状态未发现问题", "info");
+					return;
+				}
+				const mark = (s: string) => (s === "error" ? "✖" : s === "warning" ? "⚠️" : "·");
+				const lines = findings.map(
+					(f) => `${mark(f.severity)} [${f.code}] ${f.message}${f.fix ? `\n    → ${f.fix}` : ""}`,
+				);
+				const errors = findings.filter((f) => f.severity === "error").length;
+				ctx.ui.notify(
+					`场景体检（${findings.length} 项，${errors} 个错误）：\n${lines.join("\n")}`,
+					errors > 0 ? "error" : "info",
+				);
+				return;
+			}
+
+			if (arg === "diff" || arg.startsWith("diff ")) {
+				const targetName = arg.replace(/^diff\s*/, "").trim() || null;
+				const cfg = core.loadScenes();
+				if (targetName && !cfg.scenes?.[targetName]) {
+					ctx.ui.notify(
+						`场景不存在：${targetName}（可用：${Object.keys(cfg.scenes ?? {}).join(", ") || "无"}）`,
+						"error",
+					);
+					return;
+				}
+				const active = core.effectiveActive();
+				const d = core.diffTarget(active, targetName, cfg);
+				const fmt = (label: string, items: string[]) =>
+					items.length ? `  ${label}：${items.join("、")}` : "";
+				const lines = [
+					`切换预览：${active ?? "仅通用层"} → ${targetName ?? "仅通用层"}`,
+					fmt("+ packages", d.added.packages.map(specOf)),
+					fmt("- packages", d.removed.packages.map(specOf)),
+					fmt("+ skills", d.added.skills),
+					fmt("- skills", d.removed.skills),
+					fmt("+ prompts", d.added.prompts),
+					fmt("- prompts", d.removed.prompts),
+					fmt("+ mcp", d.added.mcpServers),
+					fmt("- mcp", d.removed.mcpServers),
+					d.sharedPackages.length
+						? `  ⚠️ 共享全局扩展（多项目并行会互换）：${d.sharedPackages.map(specOf).join("、")}`
+						: "",
+				].filter(Boolean);
+				ctx.ui.notify(lines.join("\n"), "info");
+				return;
+			}
+
 			if (arg === "stats") {
 				showStats(ctx);
 				return;
@@ -2199,6 +2688,22 @@ export default function (pi: ExtensionAPI) {
 	// ── v0.2：用量采集与自进化 ──────────────────────────────
 
 	let toolMapCache: { at: number; value: { tools: Map<string, string>; commands: Map<string, string> } } | null = null;
+	// v0.16：运行时工具注册表归因（比静态扫描可靠；静态扫描仅作 command/降级兜底）
+	let runtimeToolMap: Map<string, string> | null = null;
+	function getRuntimeToolMap(): Map<string, string> {
+		if (runtimeToolMap) return runtimeToolMap;
+		runtimeToolMap = new Map();
+		try {
+			const all = (pi as any).getAllTools?.() ?? [];
+			for (const t of all) {
+				const sourcePath = t?.sourceInfo?.path;
+				if (!sourcePath) continue;
+				const pkg = core.toolSourcePackage(sourcePath);
+				if (pkg) runtimeToolMap.set(t.name, pkg);
+			}
+		} catch { /* registry 不可用：退回静态扫描 */ }
+		return runtimeToolMap;
+	}
 	function getToolMap() {
 		if (toolMapCache && Date.now() - toolMapCache.at < 5 * 60_000) return toolMapCache.value;
 		const value = core.buildToolMap();
@@ -2210,7 +2715,8 @@ export default function (pi: ExtensionAPI) {
 		const cfg = core.loadScenes();
 		const target = core.computeTarget(core.effectiveActive(), cfg);
 		const owners = new Set(getToolMap().tools.values());
-		return new Set(target.packages.filter((e) => packageIdentity(e).some((id) => owners.has(id))).map((e) => canonical(e)));
+		const owns = (id: string) => [...owners].some((o) => o === id || o.startsWith(id + "/"));
+		return new Set(target.packages.filter((e) => packageIdentity(e).some(owns)).map((e) => canonical(e)));
 	}
 
 	function backupScenes(): void {
@@ -2270,7 +2776,13 @@ export default function (pi: ExtensionAPI) {
 		backupScenes();
 		core.saveScenes(next);
 		const active = core.effectiveActive();
-		core.applyToSettings(core.computeTarget(active, next), active, undefined, core.effectiveScope());
+		try {
+			core.applyToSettings(core.computeTarget(active, next), active, undefined, core.effectiveScope());
+		} catch (err: any) {
+			core.logError("evolve", err);
+			ctx.ui.notify(`应用提案失败，已回滚：${err?.message ?? String(err)}\n错误日志：${core.paths.errorLog}`, "error");
+			return;
+		}
 		ctx.ui.notify(`已应用 ${accepted.length} 条提案，正在热重载…`, "info");
 		await ctx.reload();
 	}
@@ -2299,6 +2811,7 @@ export default function (pi: ExtensionAPI) {
 
 	async function runReflection(ctx: any): Promise<void> {
 		const cfg = core.loadScenes();
+		if (!core.reflectionEnabled(cfg)) return; // v0.16：默认关，避免退出阻塞与隐式 token
 		const target = core.computeTarget(core.effectiveActive(), cfg);
 		const skills = listSkillChildren(target.skills);
 		if (!skills.length) return;
@@ -2332,7 +2845,15 @@ export default function (pi: ExtensionAPI) {
 		backupScenes();
 		core.saveScenes(next);
 		const active = core.effectiveActive();
-		core.applyToSettings(core.computeTarget(active, next), active, undefined, core.effectiveScope());
+		try {
+			core.applyToSettings(core.computeTarget(active, next), active, undefined, core.effectiveScope());
+		} catch (err: any) {
+			core.logError("auto-evolve", err);
+			try {
+				ctx.ui.notify(`自动进化应用失败，已回滚：${err?.message ?? String(err)}`, "error");
+			} catch { /* 通知失败不阻断 */ }
+			return;
+		}
 		// 不在 shutdown 里 ctx.reload()（会递归触发 shutdown）；变更下次自然重载生效
 		if (reason !== "quit") {
 			try {
@@ -2417,6 +2938,7 @@ export default function (pi: ExtensionAPI) {
 		const reason = (event as any)?.reason ?? "startup";
 		suggestSession.used = false;
 		suggestSession.scene = null;
+		runtimeToolMap = null; // 新会话/重载后工具注册表可能变化
 		try {
 			const all = readAllSettingsPackages();
 			core.beginSession(ctx.sessionManager?.getSessionFile?.() ?? null, [...all.project, ...all.user]);
@@ -2459,7 +2981,9 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("tool_call", async (event) => {
 		try {
-			core.recordToolUse((event as any).toolName, getToolMap().tools);
+			const name = (event as any).toolName as string;
+			const pkg = getRuntimeToolMap().get(name) ?? getToolMap().tools.get(name);
+			if (pkg) core.recordToolUse(name, new Map([[name, pkg]]));
 		} catch { /* 用量记账失败不阻断 */ }
 	});
 
@@ -2469,9 +2993,8 @@ export default function (pi: ExtensionAPI) {
 		try {
 			core.settleSuggested(suggestSession.scene, core.effectiveActive());
 		} catch { /* 提示记账失败不阻断 */ }
-		try {
-			await runReflection(ctx);
-		} catch { /* 会话反思失败不阻断 */ }
+		// v0.16：反思默认关；开启时 fire-and-forget，绝不阻塞退出
+		void runReflection(ctx).catch(() => {});
 		try {
 			core.endSession(reason);
 		} catch { /* 会话收尾记账失败不阻断 */ }

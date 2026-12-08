@@ -59,6 +59,8 @@ Then `/reload` and `/scene` is live.
 /scene init       # scaffold scenes.json template + scene skill dirs
 /scene stats      # usage dashboard: sessions, tool calls, reflections
 /scene update-assets # sync preset templates/skills from the package (edits kept, rest updated)
+/scene doctor     # diagnose config & state (duplicates, missing packages, broken paths, plaintext MCP secrets)
+/scene diff <name> # preview what a switch would add/remove (shared global extensions marked)
 /scene evolve     # generate & apply evolution proposals (confirm-first)
 /scene evolve auto # toggle auto-apply at session end (opt-in)
 /scene suggest    # scene-suggestion hints on/off (non-blocking; fires only when no scene is active)
@@ -77,6 +79,7 @@ First run of `/scene` offers to generate the template. It ships with **nine pres
 | `writing` | `npm:pi-web-access` | `anthropics/skills` → doc-coauthoring；预置：humanizer | `/fact-check` |
 | `data` | `npm:pi-docparser`, `npm:pi-mcp-adapter` | — | `/data-audit` |
 | `learning` | `npm:pi-web-access`, `npm:pi-subagents` | 预置：eli5 | `/feynman`, `/socratic`, `/flashcards` |
+| `productivity` | `npm:pi-carryover` | `anthropics/knowledge-work-plugins` → task-management | `/task-review` |
 
 Each preset template is a fixed procedure that forbids step-skipping (e.g. `/pre-commit` = build → test → diff review → commit message, each step ✅/❌ with evidence). After switching scenes, try the scene's template command directly; drop your own `.md` files into `~/.pi/agent/scenes/<name>/prompts/` to add more.
 
@@ -169,7 +172,7 @@ pi-scenes never edits a third-party package's global config — the badge stays 
 
 Scenes are not static. pi-scenes observes what you actually use and proposes updates:
 
-- **Collect (passive)** — every `tool_call` is attributed to its package (via a static scan of installed sources); packages present in settings but absent from every scene definition are tracked as *absorb candidates*; at each session end a tiny LLM call reflects on which loaded skills were actually useful (a few hundred tokens, 30s timeout, fails silently).
+- **Collect (passive)** — every `tool_call` is attributed to its package from pi's **runtime tool registry** (source path → package identity), so dynamically registered tools are counted; a static source scan remains as a fallback for command-only packages. Packages present in settings but absent from every scene definition are tracked as *absorb candidates*. An **optional** end-of-session LLM reflection (`evolve.reflection`, default **off**) can score which loaded skills were useful; when on it runs fire-and-forget and never blocks shutdown.
 - **Propose** — `/scene evolve` generates proposals:
   - **absorb**: an unmanaged package seen in ≥2 sessions joins the scene it was observed in
   - **retire**: a scene package with zero calls for 20 consecutive sessions (and a tool signal — command-only packages are protected) is proposed for removal; a skill the LLM never found useful (5+ "unused" reflections, 0 "useful") likewise
@@ -183,7 +186,8 @@ Tunables live in `scenes.json`:
   "evolve": {
     "patience": 20,           // sessions of zero usage before retire
     "absorbThreshold": 2,     // unmanaged sightings before absorb
-    "skillUnusedThreshold": 5 // "unused" reflections before skill retire
+    "skillUnusedThreshold": 5, // "unused" reflections before skill retire
+    "reflection": false       // opt-in end-of-session LLM reflection (never blocks quit)
   }
 }
 ```
@@ -247,6 +251,7 @@ Guardrails: one hint per session max (both lines share the budget); silent while
 | `scenes.<name>.prompts` | prompt-template files/directories (`.md`), `~` expanded; injected via `resources_discover`, never written to settings (v0.8) |
 | `scenes.<name>.extends` | 🧪 inherit a parent scene (union merge + cycle detection) — forward-compatible entry for parent→child hierarchies |
 | `evolve.patience` / `evolve.absorbThreshold` / `evolve.skillUnusedThreshold` | self-evolution tunables (see "Self-evolution") |
+| `evolve.reflection` | opt-in end-of-session LLM reflection (default `false`; fire-and-forget, never blocks quit) |
 | `scenes.<name>.keywords` | v0.14 intent-hint keywords (weight 2), stacked on the built-in preset tables |
 | `suggest.enabled` | master switch for scene suggestions (default on; `/scene suggest on\|off`) |
 
@@ -291,6 +296,17 @@ pi-scenes only curates and whitelists; the workflows below belong to their autho
 All upstream skills keep their own licenses and repositories; scene whitelists follow their upstreams automatically.
 
 ## Changelog
+
+### v0.16.0 (2026-12-08)
+
+- **Trustworthy release** — correctness and safety before new surface:
+  - **Package identity is domain identity** — git `host/owner/repo`, npm `scope/name`, local absolute path. Two repositories named `skills` (`anthropics/skills` vs `mattpocock/skills`) are no longer conflated, and a scoped npm spec with a version pin is recognised as installed instead of triggering a redundant install.
+  - **State survives** — `/scene off` keeps the project's last-used scene; state writes merge instead of replacing, so migration notices and suggestion cooldowns are not reset.
+  - **Transactional switches** — both settings layers and both state layers are staged and committed together. Any failure rolls every file back, appends to `~/.pi/agent/scenes-errors.log`, and surfaces the failing stage instead of failing silently.
+  - **`/scene doctor`** — duplicates (same and cross layer), spec collisions, missing packages, invalid inheritance, missing skill/prompt paths, orphan managed entries, plaintext MCP secrets.
+  - **`/scene diff <name>`** — added/removed packages, skills, prompts and MCP servers, with shared global extensions marked.
+  - **Runtime attribution** — tool usage comes from pi's tool registry, so dynamically registered tools (pi-lens) produce signal. The LLM reflection is now opt-in via `evolve.reflection` and never blocks shutdown.
+  - **CI** — Node 22/24 test matrix plus an offline preset health check (`npm run health`).
 
 ### v0.15.3 (2026-12-02)
 
@@ -361,7 +377,9 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 32 cases: injection/reclaim + usage/evolution + conflict guards + command-layer smoke (no TUI needed)
+npm test          # node:test, 71 cases: identity, transactional writes, doctor/diff, usage/evolution, conflict guards, command-layer smoke (no TUI needed)
+npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
+npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
 
 Tests isolate via the `PI_SCENES_DIR` env var — your real `~/.pi/agent` is never touched.
@@ -430,6 +448,8 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene init       # 生成模板 scenes.json + 场景 skill 目录骨架
 /scene stats      # 用量仪表盘：会话数 / 工具调用 / 反思评分
 /scene update-assets # 同步包内预置模板/skill（未修改跟随新版，改过的保留）
+/scene doctor     # 体检配置与状态（双写法/缺失包/失效路径/明文密钥）
+/scene diff <名>  # 切换预览：增删资源与共享扩展
 /scene evolve     # 生成并应用进化提案（逐条确认）
 /scene evolve auto # 开关：会话结束自动应用（opt-in）
 /scene suggest    # 场景意图提示开关（无场景激活时非阻塞建议切换）
@@ -535,7 +555,7 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 
 场景不是静态的。pi-scenes 观察你的实际使用并提议更新：
 
-- **采集（被动，零感知）**——每次 `tool_call` 通过静态扫描安装源码归因到包；settings 里存在但不在任何场景定义的包记为*吸收候选*；每个会话结束用一次小 LLM 调用反思哪些已加载 skill 真正有用（几百 token、30s 超时、失败静默）。
+- **采集（被动，零感知）**——每次 `tool_call` 从 pi 的**运行时工具注册表**归因到包（source 路径 → 包身份），动态注册的工具也能计数；静态源码扫描仅作纯命令包的降级兜底。settings 里存在但不在任何场景定义的包记为*吸收候选*。会话结束的 LLM 反思是**可选**的（`evolve.reflection`，默认**关**）；开启后 fire-and-forget，绝不阻塞退出。
 - **提案**——`/scene evolve` 生成提案：
   - **吸收**：未纳管的包在 ≥2 个会话中出现 → 提议加入观察到的场景
   - **淘汰**：场景包连续 20 个会话零调用（且必须有过工具信号——纯命令包受保护）→ 提议移出；skill 反思 5 次以上「未用到」且 0 次「有用」→ 提议移出
@@ -549,7 +569,8 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
   "evolve": {
     "patience": 20,           // 连续零调用会话数 → 淘汰
     "absorbThreshold": 2,     // 未纳管出现次数 → 吸收
-    "skillUnusedThreshold": 5 // skill 反思未用到次数 → 淘汰
+    "skillUnusedThreshold": 5, // skill 反思未用到次数 → 淘汰
+    "reflection": false       // 会话结束 LLM 反思（默认关；绝不阻塞退出）
   }
 }
 ```
@@ -612,6 +633,7 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 | `scenes.<name>.prompts` | prompt 模板文件/目录（`.md`），支持 `~` 展开；经 `resources_discover` 动态注入，永不写 settings（v0.8） |
 | `scenes.<name>.extends` | 🧪 继承父场景（union 合并，带环检测）——「主场景→子场景」层级的前向兼容入口 |
 | `evolve.patience` / `evolve.absorbThreshold` / `evolve.skillUnusedThreshold` | 自进化阈值（见「自进化」节） |
+| `evolve.reflection` | 会话结束 LLM 反思开关（默认 `false`；开启后 fire-and-forget，绝不阻塞退出） |
 | `scenes.<name>.keywords` | v0.14 意图提示关键词（权重 2），叠加在预置内置词表之上 |
 | `suggest.enabled` | 场景意图提示总开关（缺省开；`/scene suggest on\|off`） |
 
@@ -656,6 +678,17 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 所有上游技能保留各自的许可与仓库；场景白名单自动跟随上游更新。
 
 ## 版本历史
+
+### v0.16.0（2026-12-08）
+
+- **可信版本**——先让既有承诺 100% 成立：
+  - **包身份 = 域身份**——git 用 `host/owner/repo`、npm 用 `scope/name`、本地用绝对路径。两个同名仓库（`anthropics/skills` 与 `mattpocock/skills`）不再被当成同一个包；带版本 pin 的 scoped npm 写法能正确识别已装，不再触发多余安装。
+  - **状态不再丢失**——`/scene off` 保留项目上次使用的场景；state 写入改为合并，迁移提示与建议冷却计数不会被重置。
+  - **事务性切换**——两层 settings + 两层 state 先全部 stage 再一起 commit；任一失败全量回滚、写入 `~/.pi/agent/scenes-errors.log`，并把失败阶段报给用户，不再静默半写。
+  - **`/scene doctor`**——检出同层/跨层双写法、配置内同包异写法、缺失包、无效继承、skill/prompt 路径缺失、managed 孤儿、MCP 明文密钥。
+  - **`/scene diff <名>`**——预览切换会增删的 packages / skills / prompts / MCP，并标记共享全局扩展。
+  - **运行时归因**——工具用量改从 pi 工具注册表读取，动态注册的工具（如 pi-lens）也能产生信号；LLM 反思改为 `evolve.reflection` 显式开启，且绝不阻塞退出。
+  - **CI**——Node 22/24 测试矩阵 + 离线预置体检（`npm run health`）。
 
 ### v0.15.3（2026-12-02）
 
@@ -715,7 +748,9 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，32 用例：注入/回收 + 用量/进化 + 异写法冲突防护 + 对象形态替换语义 + scaffold 预置技能 + command 层冒烟（无需 TUI）
+npm test          # node:test，71 用例：身份解析 + 事务写入 + doctor/diff + 用量/进化 + 异写法冲突防护 + command 层冒烟（无需 TUI）
+npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
+npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```
 
 测试用 `PI_SCENES_DIR` 环境变量隔离基目录，不碰真实 `~/.pi/agent`。

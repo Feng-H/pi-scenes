@@ -1007,3 +1007,230 @@ function await_import_fs() {
 	// node --test 顶层已 import fs；此 helper 只为可读性包裹
 	return fs;
 }
+
+// ── v0.16 T1：包身份解析（host/owner/repo、scope/name、绝对路径）──────────
+test("v0.16 identity：不同 git 仓库即使 basename 相同也不冲突", () => {
+	const { core } = tmpBase();
+	const dups = core.findSettingsDuplicates([
+		"git:github.com/anthropics/skills",
+		"git:github.com/mattpocock/skills",
+	]);
+	assert.deepEqual(dups, [], "anthropics/skills 与 mattpocock/skills 是两个包");
+});
+
+test("v0.16 identity：同一 git 仓库不同 ref 视为同一包", () => {
+	const { core } = tmpBase();
+	const dups = core.findSettingsDuplicates([
+		"git:github.com/mattpocock/skills@bbadaa6",
+		"git:github.com/mattpocock/skills",
+	]);
+	assert.equal(dups.length, 1, "同仓库不同 ref 是同一身份的两种写法");
+});
+
+test("v0.16 identity：scoped npm 带版本 → 身份为 scope/name，已装裸包满足探测", () => {
+	const { core } = tmpBase();
+	const pkgDir = path.join(core.paths.npmDir, "node_modules", "@juicesharp", "rpiv-todo");
+	fs.mkdirSync(pkgDir, { recursive: true });
+	fs.writeFileSync(path.join(pkgDir, "package.json"), "{}");
+
+	assert.equal(core.isPackageInstalled("npm:@juicesharp/rpiv-todo@1.2.3"), true, "版本 pin 不影响已装探测");
+	assert.deepEqual(core.findMissingPackages(["npm:@juicesharp/rpiv-todo@1.2.3"], []), [], "已装即不缺");
+	assert.deepEqual(
+		core.findMissingPackages(["npm:@juicesharp/rpiv-todo@1.2.3"], ["npm:@juicesharp/rpiv-todo"]),
+		[],
+		"settings 已手配裸名 → 不算缺失",
+	);
+	const dups = core.findSettingsDuplicates(["npm:@juicesharp/rpiv-todo@1.2.3", "npm:@juicesharp/rpiv-todo"]);
+	assert.equal(dups.length, 1, "同 scoped 包不同写法应被识别为同一身份");
+});
+
+test("v0.16 identity：不同 scoped / 普通 npm 包不误判", () => {
+	const { core } = tmpBase();
+	assert.deepEqual(core.findSettingsDuplicates(["npm:@a/x", "npm:@b/x"]), []);
+	assert.deepEqual(core.findSettingsDuplicates(["npm:foo", "npm:bar"]), []);
+});
+
+test("v0.16 identity：本地路径按绝对路径识别，同名目录不冲突", () => {
+	const { core } = tmpBase();
+	const a = path.join(core.paths.baseDir, "a", "pi-x");
+	const b = path.join(core.paths.baseDir, "b", "pi-x");
+	fs.mkdirSync(a, { recursive: true });
+	fs.mkdirSync(b, { recursive: true });
+	assert.deepEqual(core.findSettingsDuplicates([a, b]), [], "两个不同本地路径是不同包");
+});
+
+// ── v0.16 T2：状态保留（off 不清历史、未知字段不被覆盖）──────────────────
+test("v0.16 T2：/scene off 保留 lastScene（历史线仍可用）", () => {
+	const { core } = tmpBase();
+	core.saveScenes({ common: { packages: [] }, scenes: { office: { packages: ["npm:foo"] } } });
+	core.applyToSettings(core.computeTarget("office", core.loadScenes()), "office", undefined, "project");
+	core.recordSceneUse("office");
+	assert.equal(core.loadProjectState().lastScene, "office");
+
+	core.applyToSettings(core.computeTarget(null, core.loadScenes()), null, undefined, "project");
+	assert.equal(core.loadProjectState().lastScene, "office", "off 只清 active，不清 lastScene");
+});
+
+test("v0.16 T2：切换写 state 时保留未知字段", () => {
+	const { core } = tmpBase();
+	core.saveProjectState({
+		active: null,
+		managed: { packages: [], skills: [] },
+		version: 2,
+		migrateNotified: true,
+		suggest: { ignoreStreak: 2, lastSuggestedAt: "2026-01-01T00:00:00.000Z" },
+	});
+	core.saveUserState({ active: null, managed: { packages: [], skills: [] }, version: 2, migrateNotified: true });
+
+	core.applyToSettings(core.computeTarget(null, core.loadScenes()), null, undefined, "project");
+
+	const p = core.loadProjectState();
+	assert.equal(p.migrateNotified, true, "项目层 migrateNotified 保留");
+	assert.equal(p.suggest.ignoreStreak, 2, "项目层冷却计数保留");
+	assert.equal(p.suggest.lastSuggestedAt, "2026-01-01T00:00:00.000Z", "项目层时间戳保留");
+	assert.equal(core.loadUserState().migrateNotified, true, "全局层 migrateNotified 保留");
+});
+
+// ── v0.16 T3：切换事务性（失败回滚 + 错误日志）──────────────────────────
+test("v0.16 T3：后续写入失败 → 已写文件全部回滚，错误落日志", () => {
+	const { core } = tmpBase();
+	core.saveScenes({ common: { packages: [] }, scenes: { office: { packages: ["npm:foo"] } } });
+	writeSettings(core, { packages: ["npm:keep"], skills: ["keep"] });
+	fs.mkdirSync(path.dirname(core.paths.projectSettingsFile), { recursive: true });
+	fs.writeFileSync(core.paths.projectSettingsFile, JSON.stringify({ packages: [], skills: [] }));
+	const beforeUser = fs.readFileSync(core.paths.settingsFile, "utf8");
+	const beforeProj = fs.readFileSync(core.paths.projectSettingsFile, "utf8");
+
+	// 最后一个 rename 目标被目录占位 → 提交阶段失败
+	fs.mkdirSync(core.paths.projectStateFile, { recursive: true });
+
+	assert.throws(() =>
+		core.applyToSettings(core.computeTarget("office", core.loadScenes()), "office", undefined, "project"),
+	);
+
+	assert.equal(fs.readFileSync(core.paths.settingsFile, "utf8"), beforeUser, "全局 settings 应回滚");
+	assert.equal(fs.readFileSync(core.paths.projectSettingsFile, "utf8"), beforeProj, "项目 settings 应回滚");
+	assert.ok(fs.existsSync(core.paths.errorLog), "错误日志应生成");
+	assert.match(fs.readFileSync(core.paths.errorLog, "utf8"), /commit|scenes-state/, "日志应标明失败阶段");
+});
+
+// ── v0.16 T5：运行时工具归因 + 反思 opt-in ─────────────────────────────
+test("v0.16 T5：工具来源路径归因到包身份（npm/scoped/git/local）", () => {
+	const { core } = tmpBase();
+	const nm = path.join(core.paths.npmDir, "node_modules");
+
+	const lens = path.join(nm, "pi-lens", "dist", "index.js");
+	fs.mkdirSync(path.dirname(lens), { recursive: true });
+	fs.writeFileSync(lens, "");
+	assert.equal(core.toolSourcePackage(lens), "pi-lens");
+
+	const scoped = path.join(nm, "@scope", "pkg", "index.js");
+	fs.mkdirSync(path.dirname(scoped), { recursive: true });
+	fs.writeFileSync(scoped, "");
+	assert.equal(core.toolSourcePackage(scoped), "@scope/pkg");
+
+	const gitFile = path.join(core.paths.gitRoot, "github.com", "mattpocock", "skills", "skills", "x", "index.ts");
+	fs.mkdirSync(path.dirname(gitFile), { recursive: true });
+	fs.writeFileSync(gitFile, "");
+	const cfg = { scenes: { coding: { packages: ["git:github.com/mattpocock/skills"] } } };
+	assert.equal(core.toolSourcePackage(gitFile, cfg), "github.com/mattpocock/skills");
+
+	const localRoot = path.join(core.paths.baseDir, "pi-local");
+	fs.mkdirSync(localRoot, { recursive: true });
+	fs.writeFileSync(path.join(localRoot, "index.js"), "");
+	const cfgLocal = { scenes: { c: { packages: [localRoot] } } };
+	assert.equal(core.toolSourcePackage(path.join(localRoot, "index.js"), cfgLocal), localRoot);
+
+	assert.equal(core.toolSourcePackage(path.join(core.paths.baseDir, "unknown", "x.js"), {}), null);
+});
+
+test("v0.16 T5：反思默认关闭，evolve.reflection=true 才开启", () => {
+	const { core } = tmpBase();
+	assert.equal(core.reflectionEnabled({}), false);
+	assert.equal(core.reflectionEnabled({ evolve: {} }), false);
+	assert.equal(core.reflectionEnabled({ evolve: { reflection: true } }), true);
+});
+
+// ── v0.16 T4：doctor 体检 + diff 预览 ──────────────────────────────────
+test("v0.16 T4：doctor 对合法配置零告警", () => {
+	const { core } = tmpBase();
+	const skillDir = path.join(core.paths.scenesRoot, "office", "skills");
+	const promptDir = path.join(core.paths.scenesRoot, "office", "prompts");
+	fs.mkdirSync(skillDir, { recursive: true });
+	fs.mkdirSync(promptDir, { recursive: true });
+	const cfg = {
+		common: { packages: [], skills: [], prompts: [] },
+		scenes: { office: { packages: [], skills: [skillDir], prompts: [promptDir] } },
+	};
+	assert.deepEqual(core.diagnose(cfg), []);
+});
+
+test("v0.16 T4：doctor 检出 MCP 明文密钥", () => {
+	const { core } = tmpBase();
+	const cfg = {
+		common: {
+			packages: [],
+			skills: [],
+			mcpServers: { db: { command: "db-mcp", env: { DB_PASSWORD: "hunter2" } } },
+		},
+		scenes: {},
+	};
+	const findings = core.diagnose(cfg);
+	assert.ok(findings.some((f) => f.code === "plaintext-mcp-secret"), "应检出明文密码");
+});
+
+test("v0.16 T4：doctor 检出跨层同包双写法", () => {
+	const { core } = tmpBase();
+	writeSettings(core, { packages: ["npm:pi-lens"], skills: [] });
+	fs.mkdirSync(path.dirname(core.paths.projectSettingsFile), { recursive: true });
+	fs.writeFileSync(core.paths.projectSettingsFile, JSON.stringify({ packages: ["npm:pi-lens"], skills: [] }));
+	const findings = core.diagnose({ common: { packages: [] }, scenes: {} });
+	assert.ok(findings.some((f) => f.code === "duplicate-cross-layer"));
+});
+
+test("v0.16 T4：diff 列出增删的包 / skill / prompt / MCP，并标记共享扩展", () => {
+	const { core } = tmpBase();
+	const cfg = {
+		common: { packages: ["npm:pi-carryover"], skills: [], prompts: [], mcpServers: {} },
+		scenes: {
+			a: { packages: ["npm:a"], skills: ["/s/a"], prompts: ["/p/a"], mcpServers: { x: {} } },
+			b: { packages: ["npm:b"], skills: ["/s/b"], prompts: ["/p/b"], mcpServers: { y: {} } },
+		},
+	};
+	const d = core.diffTarget("a", "b", cfg);
+	assert.deepEqual(d.added.packages, ["npm:b"]);
+	assert.deepEqual(d.removed.packages, ["npm:a"]);
+	assert.deepEqual(d.added.skills, ["/s/b"]);
+	assert.deepEqual(d.removed.skills, ["/s/a"]);
+	assert.deepEqual(d.added.prompts, ["/p/b"]);
+	assert.deepEqual(d.removed.prompts, ["/p/a"]);
+	assert.deepEqual(d.added.mcpServers, ["y"]);
+	assert.deepEqual(d.removed.mcpServers, ["x"]);
+	assert.equal(d.sharedPackages.length, 1, "场景包标记为共享全局安装");
+});
+
+test("v0.16 T2：state 未知字段（非白名单）也保留", () => {
+	const { core } = tmpBase();
+	fs.mkdirSync(path.dirname(core.paths.projectStateFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectStateFile,
+		JSON.stringify({ active: null, managed: { packages: [], skills: [] }, version: 2, customField: { a: 1 } }),
+	);
+	fs.writeFileSync(
+		core.paths.stateFile,
+		JSON.stringify({ active: null, managed: { packages: [], skills: [] }, version: 2, customUser: true }),
+	);
+	core.applyToSettings(core.computeTarget(null, core.loadScenes()), null, undefined, "project");
+	const p = JSON.parse(fs.readFileSync(core.paths.projectStateFile, "utf8"));
+	const u = JSON.parse(fs.readFileSync(core.paths.stateFile, "utf8"));
+	assert.deepEqual(p.customField, { a: 1 }, "项目层未知字段保留");
+	assert.equal(u.customUser, true, "全局层未知字段保留");
+});
+
+test("v0.16 T4：doctor 在激活场景继承环时不崩溃并报告", () => {
+	const { core } = tmpBase();
+	core.saveScenes({ scenes: { a: { extends: "b", packages: [] }, b: { extends: "a", packages: [] } } });
+	core.saveProjectState({ active: "a", managed: { packages: [], skills: [] }, version: 2 });
+	const findings = core.diagnose(core.loadScenes());
+	assert.ok(findings.some((f) => f.code === "invalid-extends"), JSON.stringify(findings));
+});
