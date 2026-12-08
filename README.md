@@ -377,7 +377,9 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 68 cases: identity, transactional writes, doctor/diff, usage/evolution, conflict guards, command-layer smoke (no TUI needed)
+npm test          # node:test, 71 cases: identity, transactional writes, doctor/diff, usage/evolution, conflict guards, command-layer smoke (no TUI needed)
+npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
+npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
 
 Tests isolate via the `PI_SCENES_DIR` env var — your real `~/.pi/agent` is never touched.
@@ -746,7 +748,9 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，68 用例：身份解析 + 事务写入 + doctor/diff + 用量/进化 + 异写法冲突防护 + command 层冒烟（无需 TUI）
+npm test          # node:test，71 用例：身份解析 + 事务写入 + doctor/diff + 用量/进化 + 异写法冲突防护 + command 层冒烟（无需 TUI）
+npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
+npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```
 
 测试用 `PI_SCENES_DIR` 环境变量隔离基目录，不碰真实 `~/.pi/agent`。

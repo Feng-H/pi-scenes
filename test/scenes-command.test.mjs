@@ -283,3 +283,37 @@ test("/scene doctor 与 /scene diff 可调用并渲染", async () => {
 	await handler("diff office", ctx);
 	assert.ok(notes.some(([m]) => String(m).includes("切换预览")), `diff 应渲染预览：${JSON.stringify(notes)}`);
 });
+
+test("/scene 切换失败：提示 commit 阶段并回滚", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({ common: { packages: ["npm:pi-scenes"], skills: [] }, scenes: { coding: { packages: [], skills: [] } } }),
+	);
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: ["npm:pi-scenes"], skills: [] }));
+	fs.mkdirSync(path.join(dir, "proj"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "proj", "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+	// 让最后一个 rename 目标被目录占位（先清掉其他用例可能留下的同名 state 文件）
+	const stateDir = path.join(dir, "proj", "scenes-state.json");
+	fs.rmSync(stateDir, { recursive: true, force: true });
+	fs.mkdirSync(stateDir, { recursive: true });
+
+	const notes = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+	await handler("coding", ctx);
+	assert.ok(
+		notes.some(([m]) => String(m).includes("commit 阶段失败")),
+		`应提示失败阶段：${JSON.stringify(notes)}`,
+	);
+	assert.ok(!notes.some(([m]) => m === "RELOADED"), "失败不得 reload");
+});

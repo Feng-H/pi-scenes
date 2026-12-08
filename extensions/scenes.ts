@@ -185,10 +185,17 @@ export interface DiagnosisFinding {
 	fix?: string;
 }
 
+export interface ResourceDelta {
+	packages: PackageEntry[];
+	skills: string[];
+	prompts: string[];
+	mcpServers: string[];
+}
+
 /** v0.16 场景切换预览：增删资源 + 共享全局扩展标记 */
 export interface SceneDiff {
-	added: { packages: PackageEntry[]; skills: string[]; prompts: string[]; mcpServers: string[] };
-	removed: { packages: PackageEntry[]; skills: string[]; prompts: string[]; mcpServers: string[] };
+	added: ResourceDelta;
+	removed: ResourceDelta;
 	sharedPackages: PackageEntry[];
 }
 
@@ -293,59 +300,56 @@ function gitIdentity(gitDir: string): string {
 	return gitDir.replace(/\\/g, "/").replace(/\.git$/, "");
 }
 
-/** 包条目的身份候选（用于工具归因匹配）。
- *  身份 = 域身份而非拼写：npm scope/name、git host/owner/repo、local 绝对路径。 */
-function packageIdentity(entry: PackageEntry): string[] {
-	const spec = typeof entry === "string" ? entry : entry?.source ?? "";
-	if (!spec) return [];
-	const loc = specLocation(spec);
-	if (loc.kind === "npm" && loc.npmName) return [loc.npmName];
-	if (loc.kind === "git" && loc.gitDir) return [gitIdentity(loc.gitDir)];
-	if (loc.kind === "local" && loc.localPath) return [path.resolve(expandHome(loc.localPath))];
-	return [];
+/** 包描述：类别 + 跨来源包名 + 来源身份（不含版本/ref） */
+interface PackageDescription {
+	kind: "npm" | "git" | "local";
+	name: string;
+	identity: string;
 }
 
-/** 条目类别：npm / git / local（无法解析时 null） */
-function packageKind(entry: PackageEntry): "npm" | "git" | "local" | null {
+function describePackage(entry: PackageEntry): PackageDescription | null {
 	const spec = typeof entry === "string" ? entry : entry?.source ?? "";
 	if (!spec) return null;
-	return specLocation(spec).kind;
+	const loc = specLocation(spec);
+	if (loc.kind === "npm" && loc.npmName) return { kind: "npm", name: loc.npmName, identity: loc.npmName };
+	if (loc.kind === "git" && loc.gitDir) {
+		return { kind: "git", name: path.basename(loc.gitDir), identity: gitIdentity(loc.gitDir) };
+	}
+	if (loc.kind === "local" && loc.localPath) {
+		const abs = path.resolve(expandHome(loc.localPath));
+		return { kind: "local", name: path.basename(abs), identity: abs };
+	}
+	return null;
+}
+
+/** 包条目的来源身份（工具归因匹配用）：npm 名、git host/owner/repo、本地绝对路径 */
+function packageIdentity(entry: PackageEntry): string[] {
+	const d = describePackage(entry);
+	return d ? [d.identity] : [];
 }
 
 /** 包名（跨来源可比）：npm scope/name、git 仓库名、本地目录名 */
 function packageNameOf(entry: PackageEntry): string | null {
-	const spec = typeof entry === "string" ? entry : entry?.source ?? "";
-	if (!spec) return null;
-	const loc = specLocation(spec);
-	if (loc.kind === "npm" && loc.npmName) return loc.npmName;
-	if (loc.kind === "git" && loc.gitDir) return path.basename(loc.gitDir);
-	if (loc.kind === "local" && loc.localPath) return path.basename(expandHome(loc.localPath));
-	return null;
-}
-
-/** 来源身份：npm 名、git host/owner/repo、本地绝对路径（不含版本/ref） */
-function sourceIdentityOf(entry: PackageEntry): string | null {
-	const ids = packageIdentity(entry);
-	return ids[0] ?? null;
+	return describePackage(entry)?.name ?? null;
 }
 
 /**
  * 身份级判等：同一包的不同写法（裸名 vs @版本 pin、本地路径 vs npm 名）视为同一资源。
  * 规则：
- * - 同一来源身份（同 npm 名 / 同 git host/owner/repo / 同本地绝对路径）→ 同一包
- * - 包名相同且不都是 git → 同一包（覆盖 local↔npm、git↔npm 的同名写法）
- * - 两个 git 包名相同但 owner/repo 不同 → 不同包（anthropics/skills ≠ mattpocock/skills）
+ * - 来源身份相同（同 npm 名 / 同 git host/owner/repo / 同本地绝对路径）→ 同一包
+ * - 两个 local 路径不同 → 不同包（绝对路径是身份）
+ * - 两个 git 仓库 owner/repo 不同 → 不同包（anthropics/skills ≠ mattpocock/skills）
+ * - 其余同名（local↔npm、git↔npm）→ 同一包，防同包双写法导致工具冲突
  */
 function sameResource(a: PackageEntry, b: PackageEntry): boolean {
 	if (sameEntry(a, b)) return true;
-	const sa = sourceIdentityOf(a);
-	const sb = sourceIdentityOf(b);
-	if (sa && sb && sa === sb) return true;
-	const na = packageNameOf(a);
-	const nb = packageNameOf(b);
-	if (!na || !nb || na !== nb) return false;
-	if (packageKind(a) === "git" && packageKind(b) === "git") return false;
-	return true;
+	const da = describePackage(a);
+	const db = describePackage(b);
+	if (!da || !db) return false;
+	if (da.identity === db.identity) return true;
+	if (da.kind === "local" && db.kind === "local") return false;
+	if (da.kind === "git" && db.kind === "git") return false;
+	return da.name === db.name;
 }
 
 /** 身份级去重（keep-first：common 优先于场景、子场景优先于父场景） */
@@ -1107,32 +1111,35 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			projSettings.mcpServers = projMcps;
 		}
 
-		// 保留 state 里本扩展不拥有的字段（migrateNotified、lastScene、suggest 冷却等）：
-		// 状态写入是合并，不是整份替换。
-		const userStateDoc: SceneState = {
-			...prevUser,
+		// 保留 state 里本扩展不拥有的字段（migrateNotified、lastScene、suggest 冷却等，
+		// 含未来版本/用户自定义字段）：从原始文档合并，而不是从白名单重建。
+		const rawUserState = readJson<Record<string, unknown>>(paths.stateFile, {});
+		const rawProjState = readJson<Record<string, unknown>>(paths.projectStateFile, {});
+		const userStateDoc = {
+			...rawUserState,
 			active: useProject ? null : active,
 			managed: { packages: newUserManagedPkgs, skills: newUserManagedSkills, mcpServers: newUserManagedMcps },
 			anchors,
 			version: 2,
 		};
-		const projStateDoc: SceneState = {
-			...prevProj,
+		const projStateDoc = {
+			...rawProjState,
 			active: useProject ? active : null,
 			managed: { packages: newProjManagedPkgs, skills: newProjManagedSkills, mcpServers: newProjManagedMcps },
 			version: 2,
 		};
-		const staged: StagedWrite[] = [
-			stageJson(paths.settingsFile, userSettings),
-			stageJson(paths.projectSettingsFile, projSettings),
-			stageJson(paths.stateFile, userStateDoc),
-			stageJson(paths.projectStateFile, projStateDoc),
-		];
 		try {
+			const staged: StagedWrite[] = [
+				stageJson(paths.settingsFile, userSettings),
+				stageJson(paths.projectSettingsFile, projSettings),
+				stageJson(paths.stateFile, userStateDoc),
+				stageJson(paths.projectStateFile, projStateDoc),
+			];
 			commitStaged(staged);
 		} catch (err) {
 			logError("commit", err);
-			throw err;
+			const message = err instanceof Error ? err.message : String(err);
+			throw new Error(`commit 阶段失败：${message}`);
 		}
 		return result;
 	}
@@ -1707,8 +1714,13 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			});
 		}
 
-		// 激活场景可能已从 scenes.json 删除：此时按仅通用层体检，错误由上面的 finding 报告
-		const target = computeTarget(active && cfg.scenes?.[active] ? active : null, cfg);
+		// 激活场景可能已删除或继承环：此时按仅通用层体检，错误由上面的 finding 报告
+		let target: ReturnType<typeof computeTarget>;
+		try {
+			target = computeTarget(active && cfg.scenes?.[active] ? active : null, cfg);
+		} catch {
+			target = computeTarget(null, cfg);
+		}
 		for (const m of findMissingPackages(target.packages, [...projPkgs, ...userPkgs])) {
 			out.push({
 				code: "missing-package",
@@ -1804,10 +1816,16 @@ export function makeCore(baseDir: string, projectDir?: string) {
 
 	/** v0.16 切换预览：当前场景 → 目标场景的增删资源；场景包标记为共享全局安装 */
 	function diffTarget(current: string | null, next: string | null, cfg: ScenesFile): SceneDiff {
-		// 失效的当前/目标场景按仅通用层处理，避免命令层因陈旧 state 抛错
-		const safe = (n: string | null) => (n && cfg.scenes?.[n] ? n : null);
-		const cur = computeTarget(safe(current), cfg);
-		const nxt = computeTarget(safe(next), cfg);
+		// 失效或继承环的当前/目标场景按仅通用层处理，避免命令层因陈旧 state 抛错
+		const computeSafe = (n: string | null) => {
+			try {
+				return computeTarget(n && cfg.scenes?.[n] ? n : null, cfg);
+			} catch {
+				return computeTarget(null, cfg);
+			}
+		};
+		const cur = computeSafe(current);
+		const nxt = computeSafe(next);
 		const pkgDelta = (a: PackageEntry[], b: PackageEntry[]): PackageEntry[] =>
 			a.filter((x) => !b.some((y) => sameResource(x, y)));
 		const added = {

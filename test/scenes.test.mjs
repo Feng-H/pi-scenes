@@ -1050,15 +1050,13 @@ test("v0.16 identity：不同 scoped / 普通 npm 包不误判", () => {
 	assert.deepEqual(core.findSettingsDuplicates(["npm:foo", "npm:bar"]), []);
 });
 
-test("v0.16 identity：本地路径按包名识别，同名目录视为同一包（防双加载）", () => {
+test("v0.16 identity：本地路径按绝对路径识别，同名目录不冲突", () => {
 	const { core } = tmpBase();
 	const a = path.join(core.paths.baseDir, "a", "pi-x");
 	const b = path.join(core.paths.baseDir, "b", "pi-x");
 	fs.mkdirSync(a, { recursive: true });
 	fs.mkdirSync(b, { recursive: true });
-	const dups = core.findSettingsDuplicates([a, b]);
-	assert.equal(dups.length, 1, "同名本地包同时加载会工具冲突，应被检出");
-	assert.equal(dups[0].id, "pi-x");
+	assert.deepEqual(core.findSettingsDuplicates([a, b]), [], "两个不同本地路径是不同包");
 });
 
 // ── v0.16 T2：状态保留（off 不清历史、未知字段不被覆盖）──────────────────
@@ -1209,4 +1207,30 @@ test("v0.16 T4：diff 列出增删的包 / skill / prompt / MCP，并标记共�
 	assert.deepEqual(d.added.mcpServers, ["y"]);
 	assert.deepEqual(d.removed.mcpServers, ["x"]);
 	assert.equal(d.sharedPackages.length, 1, "场景包标记为共享全局安装");
+});
+
+test("v0.16 T2：state 未知字段（非白名单）也保留", () => {
+	const { core } = tmpBase();
+	fs.mkdirSync(path.dirname(core.paths.projectStateFile), { recursive: true });
+	fs.writeFileSync(
+		core.paths.projectStateFile,
+		JSON.stringify({ active: null, managed: { packages: [], skills: [] }, version: 2, customField: { a: 1 } }),
+	);
+	fs.writeFileSync(
+		core.paths.stateFile,
+		JSON.stringify({ active: null, managed: { packages: [], skills: [] }, version: 2, customUser: true }),
+	);
+	core.applyToSettings(core.computeTarget(null, core.loadScenes()), null, undefined, "project");
+	const p = JSON.parse(fs.readFileSync(core.paths.projectStateFile, "utf8"));
+	const u = JSON.parse(fs.readFileSync(core.paths.stateFile, "utf8"));
+	assert.deepEqual(p.customField, { a: 1 }, "项目层未知字段保留");
+	assert.equal(u.customUser, true, "全局层未知字段保留");
+});
+
+test("v0.16 T4：doctor 在激活场景继承环时不崩溃并报告", () => {
+	const { core } = tmpBase();
+	core.saveScenes({ scenes: { a: { extends: "b", packages: [] }, b: { extends: "a", packages: [] } } });
+	core.saveProjectState({ active: "a", managed: { packages: [], skills: [] }, version: 2 });
+	const findings = core.diagnose(core.loadScenes());
+	assert.ok(findings.some((f) => f.code === "invalid-extends"), JSON.stringify(findings));
 });

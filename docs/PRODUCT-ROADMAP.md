@@ -64,35 +64,35 @@
 
 1. **场景不可移植**：`scenes.json` 在 `~/.pi/agent/`，是机器全局的。无法随仓库走、无法分享、无法复现。
 2. **隔离承诺不完整**：skill 项目级隔离成立，但 npm 扩展是全局单例；多项目并行会互相摘除。用户容易误解为「全隔离」。
-3. **不可观测**：没有上下文成本、没有切换 diff、没有诊断、错误静默。
-4. **不可复现**：git 包跟上游 HEAD，白名单 glob 随上游漂移；没有 lock、没有 CI。
-5. **不可逆**：只有单份 `.scenes-bak`，没有切换历史 / 一键回滚。
+3. **不可观测**：没有上下文成本、没有切换 diff、没有诊断、错误静默。→ **v0.16 已补** doctor/diff/错误日志；上下文成本留到 v0.18。
+4. **不可复现**：git 包跟上游 HEAD，白名单 glob 随上游漂移；没有 lock、没有 CI。→ **v0.16 已补** CI + 在线 preset 健康检查；lock 留到 v0.17。
+5. **不可逆**：只有单份 `.scenes-bak`，没有切换历史 / 一键回滚。→ **v0.16 已补** 事务回滚；历史/undo 留到 v0.18。
 6. **首次体验重**：10 个预置场景、多个大 git 克隆，无体积/耗时预估。
-7. **国际化与包装不足**：运行时全中文、npm keywords 只有 `pi-package`、无 GIF、无 docs site。
+7. **国际化与包装不足**：运行时全中文、npm keywords 只有 `pi-package`、无 GIF、无 docs site。→ **v0.16 已补** keywords；i18n/GIF 留到 v0.19。
 8. **新预置触达不到老用户**：只有 `coding` 做了迁移；`productivity`/`learning` 等新预设不会出现在老配置里。
 
 ---
 
 ## 5. 路线图
 
-### v0.16 — Trustworthy（正确性与可信度）
+### v0.16 — Trustworthy（正确性与可信度）✅ 已完成
 
 **主题：先让现有承诺 100% 成立。**
 
-- [ ] **身份解析修复**
+- [x] **身份解析修复**
   - git 包身份从 `basename` 改为 `host/owner/repo`（修 `anthropics/skills` vs `mattpocock/skills` 碰撞）。
   - scoped npm 正确解析 `@scope/name@version`（版本不参与「是否同包」探测）。
   - 补回归测试：跨仓库同名、scoped + pin、本地路径 + npm 混写。
-- [ ] **事务性写入**：两层 settings + 两层 state 先写临时文件，任一失败整体回滚；失败必须 `notify` + 写 `~/.pi/agent/scenes-errors.log`。
-- [ ] **跨层重复检测**：`findSettingsDuplicates` 覆盖 user × project 两层，防止双加载启动冲突。
-- [ ] **`/scene off` 保留 `lastScene`**（与文档一致，历史线提示仍可用）。
-- [ ] **`/scene doctor`**：检查重复条目、失效 glob、缺失包、孤儿 state、MCP 密钥明文。
-- [ ] **`/scene diff <name>`**：切换前展示 `+/-` 包、skill、prompt、MCP 与估算 token。
-- [ ] **反思不阻塞退出**：`session_shutdown` 里改为 fire-and-forget 或 opt-in；默认关闭 LLM 反思，改为运行时工具归因。
-- [ ] **运行时归因**：用 `tool_call` 事件 + 工具注册表替代 `registerTool({name})` 正则，修复 pi-lens 归因为 0 的问题。
-- [ ] **CI**：GitHub Actions 跑 `node --test`、类型检查、preset 健康检查（包存在 / glob 命中 ≥1 / 导入解析）。
+- [x] **事务性写入**：两层 settings + 两层 state 先写临时文件，任一失败整体回滚；失败 `notify` + 写 `~/.pi/agent/scenes-errors.log`。
+- [x] **跨层重复检测**：`doctor` 覆盖 user × project 两层，防止双加载启动冲突。
+- [x] **`/scene off` 保留 `lastScene`**（与文档一致，历史线提示仍可用）。
+- [x] **`/scene doctor`**：重复条目、失效路径、缺失包、无效继承、孤儿 state、MCP 明文密钥。
+- [x] **`/scene diff <name>`**：切换前展示 `+/-` 包、skill、prompt、MCP（token 估算留到 v0.18）。
+- [x] **反思不阻塞退出**：`evolve.reflection` 默认关；开启后 fire-and-forget。
+- [x] **运行时归因**：用 pi 工具注册表 source 路径归因，修复 pi-lens 归因为 0 的问题；静态扫描仅兜底。
+- [x] **CI**：GitHub Actions 跑 `node --test` + preset 健康检查（离线结构校验 + `--online` 包存在/glob 命中/导入解析）。
 
-**验收**：新增 15+ 测试；`/scene doctor` 在真实环境零告警；切换失败可回滚且可见。
+**验收**：新增 18 个测试（总计 71）；`/scene doctor` 在真实环境零告警；切换失败可回滚且可见。
 
 ---
 
