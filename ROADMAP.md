@@ -28,9 +28,13 @@ English-first runtime with `PI_SCENES_LANG=zh`, MCP `${ENV}` placeholders + plai
 
 `/scene search` over community registries, `/scene add owner/repo` (shallow clone → full import pipeline), experimental `install: "project"` per-scene local extension install, demo kit (`docs/demo/`), and the [`pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) registry repository.
 
+### v0.19.2 — Grouped commands
+
+Level-1 `/scene` stays short: `<scene>`, `off`, `status`, `undo`, `help`; the rest move into `info` / `config` / `registry` / `share` namespaces. Old flat names keep working as hidden aliases; Tab completion guides them to their new location; scene names win over group names.
+
 ## Current focus
 
-- Adoption: docs site content, the hero GIF (see `docs/demo/RECORDING.md`), and community presets in the registry.
+- Adoption: docs site content, community presets in the registry, spreading the word.
 
 ## Candidates (not committed)
 

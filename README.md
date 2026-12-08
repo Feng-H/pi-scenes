@@ -4,6 +4,7 @@
   <a href="https://feng-h.github.io/pi-scenes/"><img src="assets/banner.svg" alt="pi-scenes banner" width="100%" /></a>
 </p>
 
+
 [![npm version](https://img.shields.io/npm/v/pi-scenes.svg?color=blue)](https://www.npmjs.com/package/pi-scenes)
 [![npm downloads](https://img.shields.io/npm/dt/pi-scenes.svg?color=green)](https://www.npmjs.com/package/pi-scenes)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -31,7 +32,7 @@ pi install npm:pi-scenes     # install
 | **Visible** | Token budget estimates, switch receipts, history + undo, stats TUI |
 | **Safe** | Only touches entries it injected; transactional writes; `/scene undo`; `/scene doctor` |
 | **i18n** | English default; `PI_SCENES_LANG=zh` for Chinese |
-| **Requires** | Node ≥ 22 · pi 1.8+ · 124 tests, MIT |
+| **Requires** | Node ≥ 22 · pi 1.8+ · 126 tests, MIT |
 
 > **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene search`, `/scene add`), `scenes.lock`, approximate token budget per scene (`/scene status`, `/scene measure`), switch history with undo, usage-driven self-evolution, and a `doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
 
@@ -74,35 +75,45 @@ Then `/reload` and `/scene` is live.
 ## Quick start
 
 ```
-/scene            # picker: all scenes, ● current project scene, ◐ global, ○ inactive
-/scene <Tab>      # tab-complete: lists all scenes (icon + description) and subcommands
-/scene c<Tab>     # completes to /scene code-matt-pocock — no scene names to memorize
-/scene code-matt-pocock     # switch to the Matt-Pocock coding scene (project-scoped: <cwd>/.pi only)
-/scene code-matt-pocock --global  # switch as a global scene (every project, ≤0.6 behavior)
-/scene office     # switch to the office scene
-/scene off        # common layer only (clears both layers; anchors kept)
-/scene status     # show project/global scenes + effective packages/skills
-/scene migrate    # convert a ≤0.6 legacy global scene into this project's scene
-/scene init       # scaffold scenes.json template + scene skill dirs
-/scene init --minimal   # common + one scene only
-/scene init --project   # write <cwd>/.pi/scenes.json (portable, committed)
-/scene presets    # list & merge missing presets without overwriting edits
-/scene export <name> --format json|dir|claude [--out <path>]
-/scene import <file|dir|url> [--as <name>] [--global]   # defaults to project layer
-/scene search [query]  # community presets (github.com/Feng-H/pi-scenes-presets)
-/scene add owner/repo  # install a scene straight from a repo
-/scene lock       # write scenes.lock (npm versions + git commits)
-/scene measure [name]  # budget comparison (default: common layer)
-/scene history    # recent switches
-/scene undo       # return to the previous scene
-/scene stats      # usage dashboard: sessions, tool calls, reflections (TUI panel)
-/scene update-assets # sync preset templates/skills from the package (edits kept, rest updated)
-/scene doctor     # diagnose config & state (duplicates, missing packages, broken paths, plaintext MCP secrets)
-/scene diff <name> # preview what a switch would add/remove (shared global extensions marked)
-/scene evolve     # generate & apply evolution proposals (confirm-first)
-/scene evolve auto # toggle auto-apply at session end (opt-in)
-/scene suggest    # scene-suggestion hints on/off (non-blocking; fires only when no scene is active)
+/scene                 # picker: all scenes, ● current project scene, ◐ global, ○ inactive
+/scene <Tab>           # scenes + the short level-1 list below (groups complete inline)
+/scene code-matt-pocock        # switch (project-scoped; --global for every project)
+/scene off             # common layer only
+/scene status          # active scene, effective resources, budget
+/scene undo            # return to the previous scene
+
+/scene info …          # doctor · diff <name> · measure [name] · stats · history
+/scene config …        # init [--minimal|--project] · presets · migrate · suggest · evolve · update-assets · lock
+/scene registry …      # search [query] · add owner/repo
+/scene share …         # export <name> · import <file|dir|url>
 ```
+
+Group details:
+
+```text
+/scene info doctor          # diagnose duplicates, missing packages, broken paths, plaintext secrets
+/scene info diff <name>     # preview what a switch would add/remove
+/scene info measure [name]  # budget comparison (default: common layer)
+/scene info stats           # usage dashboard (TUI panel)
+/scene info history         # recent switches
+
+/scene config init --minimal  # common + one scene only
+/scene config init --project  # write <cwd>/.pi/scenes.json (portable, committed)
+/scene config presets         # merge missing presets without overwriting edits
+/scene config migrate         # convert a ≤0.6 legacy global scene to this project
+/scene config suggest on|off  # scene-suggestion hints
+/scene config evolve [auto]   # usage-driven absorb/retire proposals (confirm-first)
+/scene config update-assets   # sync preset templates/skills (edits kept)
+/scene config lock            # write scenes.lock (npm versions + git commits)
+
+/scene registry search [query]  # community presets (Feng-H/pi-scenes-presets)
+/scene registry add owner/repo  # install a scene straight from a repo
+
+/scene share export <name> --format json|dir|claude [--out <path>]
+/scene share import <file|dir|url> [--as <name>] [--global]
+```
+
+> **Backward compatible:** the old flat commands (`/scene doctor`, `/scene export …`) still work as hidden aliases, and Tab completion offers them at their new grouped location (`doc<Tab>` → `info doctor`). Scene names always win over group names. `/scene help` prints this overview.
 
 First run of `/scene` offers to generate the template. It ships with **nine preset scenes + common** — a curated best-practice collection (all packages verified on npm/GitHub, 2026-09). v0.6.0 upgrades the presets with a full skill layer: git skill bundles install per scene with object-form resource filters, and research/writing ship vendored starter skills. Since v0.15 coding ships as two scenes: `code-matt-pocock` (Matt's grill→spec→tickets workflow) and `code-poteto` (pstack rigor engineering, poteto-mode + 22 principles):
 

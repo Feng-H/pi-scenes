@@ -40,6 +40,8 @@
 
   <img class="banner" src="banner.svg" alt="pi-scenes banner" width="1200" height="300" />
 
+  <!-- hero GIF: re-record after #43 fix (docs/demo/RECORDING.md), then restore
+       <img class="heroimg" src="hero.gif" …> — the CSS demo below is the fallback -->
   <div class="term" aria-hidden="true">
     <div class="term-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="term-title">pi</span></div>
     <div class="term-body">
@@ -62,7 +64,7 @@
     <ol class="steps">
       <li><code>pi install npm:pi-scenes</code></li>
       <li><code>/reload</code></li>
-      <li><code>/scene</code> → pick a scene (Tab completes everything)</li>
+      <li><code>/scene</code> → pick a scene (Tab completes scenes + groups)</li>
       <li><code>/scene status</code> → see what loaded and what it costs</li>
     </ol>
     <p class="dim">First run offers to scaffold <code>scenes.json</code> with nine curated presets + a common layer. Minimal start: <code>/scene init --minimal</code>. Committed per-repo scenes: <code>/scene init --project</code>.</p>
@@ -153,19 +155,12 @@
       <tbody>
         <tr><td><code>/scene</code></td><td>Picker: all scenes, ● project, ◐ global, ○ inactive</td></tr>
         <tr><td><code>/scene &lt;name&gt;</code></td><td>Switch (project scope; <code>--global</code> for all projects)</td></tr>
-        <tr><td><code>/scene off</code></td><td>Common layer only; anchors kept</td></tr>
-        <tr><td><code>/scene status</code></td><td>Active scene, effective resources, budget, package weight</td></tr>
-        <tr><td><code>/scene measure [name]</code></td><td>Budget comparison</td></tr>
-        <tr><td><code>/scene doctor</code></td><td>Diagnose duplicates, missing packages, broken paths, plaintext secrets</td></tr>
-        <tr><td><code>/scene diff &lt;name&gt;</code></td><td>Switch preview</td></tr>
-        <tr><td><code>/scene history</code> · <code>/scene undo</code></td><td>Recent switches · one-command rollback</td></tr>
-        <tr><td><code>/scene export</code> · <code>/scene import</code></td><td>Portable scene packages, Claude Plugin interop</td></tr>
-        <tr><td><code>/scene search</code> · <code>/scene add</code></td><td>Community registry discovery &amp; one-command install</td></tr>
-        <tr><td><code>/scene lock</code></td><td>Write <code>scenes.lock</code></td></tr>
-        <tr><td><code>/scene init</code></td><td>Scaffold (<code>--minimal</code>, <code>--project</code>)</td></tr>
-        <tr><td><code>/scene presets</code></td><td>Merge missing presets safely</td></tr>
-        <tr><td><code>/scene stats</code></td><td>Usage dashboard (scrollable TUI panel)</td></tr>
-        <tr><td><code>/scene evolve</code></td><td>Usage-driven absorb/retire proposals (confirm-first)</td></tr>
+        <tr><td><code>/scene off</code> · <code>status</code> · <code>undo</code></td><td>Level-1 hot path: common layer · live state · rollback</td></tr>
+        <tr><td><code>/scene info</code></td><td>doctor · diff &lt;name&gt; · measure [name] · stats · history</td></tr>
+        <tr><td><code>/scene config</code></td><td>init · presets · migrate · suggest · evolve · update-assets · lock</td></tr>
+        <tr><td><code>/scene registry</code></td><td>search · add owner/repo (community presets over HTTPS)</td></tr>
+        <tr><td><code>/scene share</code></td><td>export · import (scene packages &amp; Claude plugins)</td></tr>
+        <tr><td><code>/scene help</code></td><td>Grouped command overview (old flat names still work as aliases)</td></tr>
       </tbody>
     </table>
   </section>
