@@ -1,0 +1,50 @@
+name: Publish to npm
+
+# Trusted Publishing (OIDC): npmjs.com trusts this workflow file in
+# Feng-H/pi-scenes to publish the pi-scenes package. No NPM_TOKEN secret
+# exists anywhere — GitHub mints a short-lived OIDC token per run and
+# npm exchanges it for a publish credential (npm >= 11.5.1 required).
+# The trusted-publisher registration on npmjs.com stays "Pending
+# validation" until the first successful publish through this workflow.
+#
+# Release flow: bump the version in package.json (sync README/CHANGELOG/
+# ROADMAP per AGENTS.md), commit, then push a matching vX.Y.Z tag.
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write # required for npm trusted publishing (OIDC)
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259ae73b1d18a591444 # v5
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+      - name: Use an npm with trusted publishing support (>= 11.5.1)
+        run: npm install -g npm@latest
+      - name: Verify tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          pkg="v$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::Tag $tag does not match package.json version $pkg"
+            exit 1
+          fi
+      - name: Test before publishing
+        run: node --test "test/*.test.mjs"
+        env:
+          NODE_OPTIONS: --experimental-strip-types
+      - name: Publish to npmjs.com
+        run: npm publish --provenance --access public
