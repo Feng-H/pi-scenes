@@ -17,9 +17,8 @@
  *   - Seeded scenes: **code-matt-pocock（完整，含 mattpocock bundle）+ office（完整，含
  *     anthropics bundle 子集）**——分镜需要在两个场景间展示「换活儿换装备」的真实对比；
  *     code-poteto 仅保留条目（packages 置空，不上镜）以让启动迁移保持静默。
- *   - Pre-warm（网络操作，录制时在 Hide 段执行，不上镜）：npm 安装 pi-lens /
- *     pi-subagents / pi-docparser；git 浅克隆 mattpocock/skills + anthropics/skills
- *     到 agent npm|git store —— 切换/加载全程离线、秒级。见 RECORDING.md 的 Hide 块。
+ *   - Pre-warm（由 tape 的 Hide 段执行，不上镜）：把本机已有的 npm/git store
+ *     symlink 进 agent 目录——切换/加载全程离线、秒级。见 RECORDING.md 的 Hide 块。
  *   - Assets (dirs / vendored files / schema) are deliberately NOT created here so the
  *     in-tape init has something to scaffold.
  *   - All `~/.pi/agent/scenes/...` paths are rewritten to absolute seed paths

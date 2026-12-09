@@ -533,6 +533,20 @@ function shortLabel(k: string): string {
 	return k.split(path.sep).slice(-2).join("/");
 }
 
+/** v0.19.5 简易 glob 匹配（skills 白名单用）：** 跨段、* 单段；无通配符的字面量额外允许目录前缀 */
+export function globMatchPath(pattern: string, relPath: string): boolean {
+	const segs = pattern
+		.split("/")
+		.map((seg) => {
+			if (seg === "**") return "(?:[^/]+/)*[^/]+";
+			return seg.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*");
+		})
+		.join("/");
+	if (new RegExp(`^${segs}$`).test(relPath)) return true;
+	if (!pattern.includes("*")) return new RegExp(`^${segs}(?:/|$)`).test(relPath);
+	return false;
+}
+
 /** npm spec → {name, version}；scoped 包（@scope/name@ver）也正确解析。
  *  版本是 pin，不参与包身份。 */
 function parseNpmSpec(spec: string): { name: string; version?: string } | null {
@@ -1155,20 +1169,60 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	 * 优先用已配置包的最长根匹配（支持 git 子目录与本地路径），npm store 按
 	 * node_modules 结构解析（含 scoped），未配置的 git 包退回 host/owner/repo。
 	 */
+	/** realpath 对齐（store 可能被 symlink；macOS /var→/private/var 亦同） */
+	function resolveReal(p: string): string {
+		try {
+			return fs.realpathSync(path.resolve(expandHome(p)));
+		} catch {
+			return path.resolve(expandHome(p));
+		}
+	}
+
+	/**
+	 * v0.19.5：工具来源路径 → 包身份。双侧 realpath 兼容：store 可能被 symlink
+	 * （demo 录制环境），macOS /var→/private/var 亦同——原始与 realpath 形态都试。
+	 */
 	function toolSourcePackage(sourcePath: string, cfg?: ScenesFile): string | null {
-		const abs = path.resolve(expandHome(sourcePath));
-		const nm = path.join(paths.npmDir, "node_modules");
-		if (abs === nm || abs.startsWith(nm + path.sep)) {
-			const parts = path.relative(nm, abs).split(path.sep);
-			if (parts[0]?.startsWith("@") && parts[1]) return `${parts[0]}/${parts[1]}`;
-			if (parts[0]) return parts[0];
+		const absOrig = path.resolve(expandHome(sourcePath));
+		let absReal = absOrig;
+		try {
+			absReal = fs.realpathSync(absOrig);
+		} catch { /* 不存在的路径：保持原样 */ }
+		const nmOrig = path.join(paths.npmDir, "node_modules");
+		let nmReal = nmOrig;
+		try {
+			nmReal = fs.realpathSync(nmOrig);
+		} catch { /* store 未创建 */ }
+		const gitOrig = paths.gitRoot;
+		let gitReal = gitOrig;
+		try {
+			gitReal = fs.realpathSync(gitOrig);
+		} catch { /* git store 未创建 */ }
+		const fromStore = (abs: string, store: string): string | null => {
+			if (abs === store || abs.startsWith(store + path.sep)) {
+				const parts = path.relative(store, abs).split(path.sep);
+				if (parts[0]?.startsWith("@") && parts[1]) return `${parts[0]}/${parts[1]}`;
+				if (parts[0]) return parts[0];
+			}
+			return null;
+		};
+		for (const [abs, nm] of [
+			[absOrig, nmOrig],
+			[absReal, nmReal],
+		]) {
+			const hit = fromStore(abs, nm);
+			if (hit) return hit;
 		}
 		const conf = cfg ?? loadScenes();
-		const roots = allPackages(conf)
+		const entries: PackageEntry[] = [
+			...(conf.common?.packages ?? []),
+			...Object.values(conf.scenes ?? {}).flatMap((d) => d.packages ?? []),
+		];
+		const roots = entries
 			.map((e) => {
 				const loc = specLocation(typeof e === "string" ? e : e.source);
 				if (loc.kind === "git" && loc.gitDir) {
-					return { root: path.join(paths.gitRoot, loc.gitDir), id: gitIdentity(loc.gitDir) };
+					return { root: resolveReal(path.join(paths.gitRoot, loc.gitDir)), id: gitIdentity(loc.gitDir) };
 				}
 				if (loc.kind === "local" && loc.localPath) {
 					const root = path.resolve(expandHome(loc.localPath));
@@ -1179,11 +1233,15 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			.filter((x): x is { root: string; id: string } => x !== null)
 			.sort((a, b) => b.root.length - a.root.length);
 		for (const r of roots) {
-			if (abs === r.root || abs.startsWith(r.root + path.sep)) return r.id;
+			for (const abs of [absOrig, absReal]) {
+				if (abs === r.root || abs.startsWith(r.root + path.sep)) return r.id;
+			}
 		}
-		if (abs.startsWith(paths.gitRoot + path.sep)) {
-			const parts = path.relative(paths.gitRoot, abs).split(path.sep);
-			if (parts.length >= 3) return parts.slice(0, 3).join("/");
+		for (const g of [gitOrig, gitReal]) {
+			if (absOrig.startsWith(g + path.sep)) {
+				const parts = path.relative(g, absOrig).split(path.sep);
+				if (parts.length >= 3) return parts.slice(0, 3).join("/");
+			}
 		}
 		return null;
 	}
@@ -3446,6 +3504,73 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			const text = `${label} ${fm.description ?? fm.hint ?? ""}`.trim();
 			return { id: file, label, tokens: estimateTokens(text) };
 		});
+
+		// v0.19.5：git bundle 白名单技能也计入（object-form skills globs 匹配到的
+		// SKILL.md）——它们同样占上下文，此前估算器完全漏算（demo 里 20 个工程技能 → ~0）。
+		for (const e of target.packages) {
+			if (typeof e !== "object" || e === null || !Array.isArray((e as Record<string, unknown>).skills)) continue;
+			const spec = specOf(e);
+			const loc = specLocation(spec);
+			if (loc.kind !== "git" || !loc.gitDir) continue;
+			const bundleDir = resolveReal(path.join(paths.gitRoot, loc.gitDir));
+			if (!fs.existsSync(bundleDir)) continue;
+			const globs = (e as Record<string, unknown>).skills as string[];
+			const seenB = new Set<string>();
+			const globSegs = globs.map((g) => g.split("/"));
+			const segMatches = (pSeg: string, rSeg: string): boolean => {
+				if (pSeg === "**") return true;
+				return new RegExp(`^${pSeg.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")}$`).test(rSeg);
+			};
+			const mayContain = (rel: string): boolean => {
+				const relSegs = rel.split("/");
+				for (const segs of globSegs) {
+					let ok = true;
+					for (let i = 0; i < relSegs.length; i++) {
+						const pSeg = segs[i];
+						if (pSeg === undefined) {
+							ok = false;
+							break;
+						}
+						if (pSeg === "**") return true;
+						if (!segMatches(pSeg, relSegs[i])) {
+							ok = false;
+							break;
+						}
+					}
+					if (ok) return true;
+				}
+				return false;
+			};
+			const walk = (dir: string, rel: string, budget: { n: number }): void => {
+				if (budget.n <= 0) return;
+				let ents: fs.Dirent[];
+				try {
+					ents = fs.readdirSync(dir, { withFileTypes: true });
+				} catch {
+					return;
+				}
+				for (const ent of ents) {
+					if (budget.n <= 0) return;
+					const full = path.join(dir, ent.name);
+					const relFull = rel ? `${rel}/${ent.name}` : ent.name;
+					if (ent.isDirectory()) {
+						if (mayContain(relFull)) walk(full, relFull, budget);
+					} else if (/^SKILL\.md$/i.test(ent.name)) {
+						if (!globs.some((g) => globMatchPath(g, relFull))) continue;
+						const fm = frontmatterOf(full);
+						const label = fm.name ?? path.basename(path.dirname(full));
+						if (seenB.has(label) || seenB.has(full)) continue;
+						seenB.add(full);
+						skills.push({
+							id: full,
+							label,
+							tokens: estimateTokens(`${fm.name ?? label} ${fm.description ?? ""}`.trim()),
+						});
+					}
+				}
+			};
+			walk(bundleDir, "", { n: 400 });
+		}
 
 		const tools: BudgetItem[] = [];
 		const seen = new Set<string>();

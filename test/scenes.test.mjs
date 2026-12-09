@@ -1968,3 +1968,61 @@ test("v0.19.4 lang：applyLangFromConfig 应用持久化选择（优先于 env�
 	assert.equal(getLanguage(), "en", "无 lang 字段保持当前");
 	setLanguage(prev);
 });
+
+// ── v0.19.6：预算估算计入 git bundle 白名单技能 ──────────────────────
+test("v0.19.6 globMatchPath：** 跨段、* 单段、字面量目录前缀", async () => {
+	const { globMatchPath } = await import("../extensions/scenes.ts");
+	assert.equal(globMatchPath("skills/engineering/**", "skills/engineering/tdd/SKILL.md"), true);
+	assert.equal(globMatchPath("skills/engineering/**", "skills/productivity/grilling/SKILL.md"), false);
+	assert.equal(globMatchPath("skills/docx", "skills/docx/SKILL.md"), true, "字面量=目录前缀");
+	assert.equal(globMatchPath("skills/docx", "skills/docparser/SKILL.md"), false);
+	assert.equal(globMatchPath("skills/principle-*/**", "skills/principle-tdd/x.md"), true);
+	assert.equal(globMatchPath("skills/*", "skills/docx/SKILL.md"), false, "* 不跨段");
+});
+
+test("v0.19.6 estimateBudget：git bundle 白名单技能计入（此前漏算 → ~0）", () => {
+	const { core } = tmpBase();
+	// 预克隆 bundle：两个技能
+	const bundle = path.join(core.paths.gitRoot, "github.com", "acme", "skills");
+	fs.mkdirSync(path.join(bundle, "skills", "alpha"), { recursive: true });
+	fs.writeFileSync(
+		path.join(bundle, "skills", "alpha", "SKILL.md"),
+		"---\nname: alpha\ndescription: Alpha skill with a reasonably long description for estimation.\n---\n",
+	);
+	fs.mkdirSync(path.join(bundle, "skills", "beta"), { recursive: true });
+	fs.writeFileSync(
+		path.join(bundle, "skills", "beta", "SKILL.md"),
+		"---\nname: beta\ndescription: Beta skill description.\n---\n",
+	);
+	fs.mkdirSync(path.join(bundle, "skills", "ignored"), { recursive: true });
+	fs.writeFileSync(path.join(bundle, "skills", "ignored", "SKILL.md"), "---\nname: ignored\n---\n");
+
+	const cfg = {
+		scenes: {
+			s: {
+				packages: [{ source: "git:github.com/acme/skills", skills: ["skills/alpha/**", "skills/beta"] }],
+			},
+		},
+	};
+	const b = core.estimateBudget(cfg, "s");
+	const labels = b.skills.map((x) => x.label).sort();
+	assert.deepEqual(labels, ["alpha", "beta"], JSON.stringify(b.skills));
+	assert.ok(b.skillTokens > 0);
+	assert.ok(b.totalTokens >= b.skillTokens);
+});
+
+test("v0.19.6 toolSourcePackage：symlink store 用 realpath 对齐", async () => {
+	const { core } = tmpBase();
+	const real = path.join(core.paths.npmDir, "node_modules", "pi-real");
+	fs.mkdirSync(real, { recursive: true });
+	fs.writeFileSync(path.join(real, "package.json"), "{}");
+	fs.writeFileSync(path.join(real, "index.js"), "");
+	// symlink store：symlinkDir/npm/node_modules → core.paths.npmDir/node_modules
+	const symNpm = path.join(core.paths.baseDir, "symstore", "npm");
+	fs.mkdirSync(path.dirname(path.join(symNpm, "node_modules")), { recursive: true });
+	fs.symlinkSync(path.join(core.paths.npmDir, "node_modules"), path.join(symNpm, "node_modules"), "dir");
+	// 直接探测：sourcePath 经 symlink store 的路径也能归因
+	const symPath = path.join(symNpm, "node_modules", "pi-real", "index.js");
+	assert.ok(fs.existsSync(symPath), "symlink 生效");
+	assert.equal(core.toolSourcePackage(symPath), "pi-real", "realpath 归因");
+});

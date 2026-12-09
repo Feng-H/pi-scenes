@@ -21,13 +21,14 @@ Set Padding 18
 # default — keeps npm|git stores aligned for both pi and pi-scenes probes).
 # seed-demo.mjs seeds a legal scenes.json (curated coding + office intact;
 # code-poteto placeholder keeps the boot migration silent — issue #43).
-# Pre-warm (network, once, hidden): npm packages + shallow git clones, so every
-# switch on camera is instant and offline. Never touches the real ~/.pi/agent.
+# Pre-warm: symlink the local npm/git stores (instant, fully offline — no
+# downloads). Never touches the real ~/.pi/agent.
 Hide
-Type "A=$(mktemp -d); P=$(mktemp -d); D=$(mktemp -d); cp ~/.pi/agent/auth.json ~/.pi/agent/models.json $A/ 2>/dev/null; node docs/demo/seed-demo.mjs $A $P $A $PWD && npm install --prefix $A/npm --no-audit --no-fund pi-lens pi-subagents pi-docparser >/dev/null 2>&1; mkdir -p $A/git/github.com && git clone -q --depth 1 https://github.com/mattpocock/skills $A/git/github.com/mattpocock/skills 2>/dev/null; git clone -q --depth 1 https://github.com/anthropics/skills $A/git/github.com/anthropics/skills 2>/dev/null; cd $D && git init -q . && echo '# demo project' > README.md && export PI_CODING_AGENT_DIR=$A PI_SCENES_DIR=$A PI_SCENES_PROJECT_DIR=$P && pi"
+Type "docs/demo/demo.sh boot"
 Enter
-# warm-up downloads run off camera — keep ≥60s so Show never cuts into setup
-Sleep 60000ms
+# demo.sh boot: seed + symlink pre-warm + launch pi (instant, fully offline);
+# 20s is ample for warm-up + boot; hidden frames never reach the GIF
+Sleep 20000ms
 Show
 Sleep 500ms
 
@@ -50,16 +51,15 @@ Sleep 200ms
 Enter
 Sleep 4500ms
 
-# Shot 3 — PROOF: the scene's workflow template now exists (do not run it)
-Type "/pre"
-Sleep 900ms
-Escape
-Sleep 300ms
-Backspace
-Backspace
-Backspace
-Backspace
-Sleep 300ms
+# Shot 3 — PROOF: the workspace really changed. status now lists Skills (21)
+# and the scene's prompt-templates dir (vs Skills (1)/common in shot 1).
+# (pi's completion menu navigates on typed keys instead of filtering, so the
+# /pre-commit popup shot is unreliable — see RECORDING.md → Pitfalls.)
+Type "/scene status"
+Enter
+Sleep 200ms
+Enter
+Sleep 3600ms
 
 # Shot 4 — the contrast: office is the lighter workspace
 Type "/scene info measure office"
