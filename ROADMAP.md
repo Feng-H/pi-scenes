@@ -36,13 +36,21 @@ Level-1 `/scene` stays short: `<scene>`, `off`, `status`, `undo`, `help`; the re
 
 The session-start preset migration is now a no-op on fresh installs (no user `scenes.json`): it used to write a fake `scenes.json` (only `code-poteto`, no `common`) that pre-empted the first-run scaffold and broke `/scene init --minimal` → `/scene office` ([#43](https://github.com/Feng-H/pi-scenes/issues/43)). Upgrade behavior for existing users is unchanged.
 
+### v0.19.4 — Language command
+
+`/scene config lang [en|zh]` switches the UI language at runtime and persists it in `scenes.json`; built-in preset descriptions render in the active language at display time (custom descriptions untouched).
+
 ### v0.19.5 — Scope-flag fix
 
 `-g` / `--global` are now parsed as whole tokens only — the old unanchored regex stripped `-g` anywhere in the arguments, silently corrupting paths that contained it (surfaced by a CI `mkdtemp` flake). Leading `-g` and leading/trailing `--global` keep working.
 
-### v0.19.4 — Language command
+### v0.19.6 — Budget accuracy
 
-`/scene config lang [en|zh]` switches the UI language at runtime and persists it in `scenes.json`; built-in preset descriptions render in the active language at display time (custom descriptions untouched).
+Budget estimates now count the `SKILL.md` files matched by git-bundle `skills` globs (the curated presets' main skill source previously estimated as zero), and tool attribution resolves through symlinked stores. The hero demo was re-recorded with honest numbers.
+
+### v0.19.7 — Budget 2.0
+
+CJK-aware token estimation (Chinese descriptions were underestimated ~5×), context-window share and per-turn cost from the active model, and `--json` output for `/scene status` and `/scene measure`.
 
 ## Current focus
 
