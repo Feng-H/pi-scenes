@@ -20,7 +20,15 @@ Tests isolate through `PI_SCENES_DIR` and `PI_SCENES_PROJECT_DIR`; they never to
 ### Repository layout
 
 ```text
-extensions/scenes.ts     the extension (core + command layer)
+extensions/scenes.ts     pi entry: re-exports src/ and the default extension
+src/core.ts              makeCore — paths, settings, state, import/export, lock, diagnose, budget
+src/extension.ts         /scene command layer + default export
+src/types.ts             public types and payload shapes
+src/i18n.ts              runtime language state, preset descriptions
+src/util.ts              path/identity/glob/env helpers, staged fs writes
+src/scenes-config.ts     merge / normalize / denormalize
+src/evolve.ts            proposals and application
+src/presets.ts           curated presets + intent keywords
 assets/                  vendored starter skills, prompt templates, scenes.schema.json
 scripts/preset-health.mjs
 test/                    node:test suites

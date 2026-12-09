@@ -5,6 +5,19 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.20.0 (2026-12-09)
+
+- **Architecture split — zero behavior change.** `extensions/scenes.ts` went from 5,662 lines to a thin entry that re-exports `src/`; the implementation now lives in focused modules:
+  - `src/types.ts` — public types and payload shapes
+  - `src/i18n.ts` — runtime language state, preset descriptions
+  - `src/util.ts` — path/identity/glob/env helpers, staged fs writes
+  - `src/scenes-config.ts` — merge / normalize / denormalize
+  - `src/evolve.ts` — proposals and application
+  - `src/presets.ts` — curated presets + intent keywords
+  - `src/core.ts` — `makeCore` (paths, settings, state, import/export, lock, diagnose, budget)
+  - `src/extension.ts` — the `/scene` command layer and default export
+- The pi entry point (`extensions/scenes.ts`) and every named export are unchanged, so existing imports and presets keep working. All 142 tests pass unchanged (default + zh); CI stays Node 22/24.
+
 ### v0.19.7 (2026-12-09)
 
 - **Budget 2.0 — honest numbers**:

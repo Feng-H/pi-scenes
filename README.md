@@ -441,7 +441,7 @@ Tests isolate via the `PI_SCENES_DIR` env var — your real `~/.pi/agent` is nev
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.19.7**.
+See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.20.0**.
 
 ## Roadmap
 

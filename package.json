@@ -1,6 +1,6 @@
 {
   "name": "pi-scenes",
-  "version": "0.19.7",
+  "version": "0.20.0",
   "description": "Portable scene switcher for pi: scenes as code with a community registry (/scene search, /scene add), project overlay, export/import, lockfile, budget estimates, history/undo and a stats TUI.",
   "keywords": [
     "pi-package",
@@ -25,6 +25,7 @@
   "homepage": "https://feng-h.github.io/pi-scenes/",
   "files": [
     "extensions",
+    "src",
     "assets",
     "scripts",
     "README.md",

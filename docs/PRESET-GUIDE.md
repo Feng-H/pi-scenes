@@ -1,6 +1,6 @@
 # Preset guide
 
-A preset is a curated scene definition shipped in `extensions/scenes.ts` and scaffolded into `~/.pi/agent/scenes.json`. Presets are the product's opinionated catalog: keep them small, verified, and explainable.
+A preset is a curated scene definition shipped in `src/presets.ts` and scaffolded into `~/.pi/agent/scenes.json`. Presets are the product's opinionated catalog: keep them small, verified, and explainable.
 
 ## Scene definition
 
