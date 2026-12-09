@@ -496,11 +496,20 @@ const DUAL_CFG = {
 	},
 };
 
-// 把 <ROOT> 占位符替换为各测试自己的 baseDir（scenesRoot 依赖 baseDir）
+// 把 <ROOT> 占位符替换为各测试自己的 baseDir（scenesRoot 依赖 baseDir）。
+// 用 path.join 重建，避免 Windows 上出现 "C:\\.../scenes" 这种混合分隔符。
 function dualCfg(dir) {
-	// JSON.stringify(dir) 会转义 Windows 反斜杠；去掉外层引号后替换进模板再解析
-	const escaped = JSON.stringify(dir).slice(1, -1);
-	return JSON.parse(JSON.stringify(DUAL_CFG).replaceAll("<ROOT>", escaped));
+	const fix = (v) => {
+		if (typeof v === "string") {
+			const at = v.indexOf("<ROOT>");
+			if (at < 0) return v;
+			return path.join(dir, ...v.slice(at + "<ROOT>".length).split("/").filter(Boolean));
+		}
+		if (Array.isArray(v)) return v.map(fix);
+		if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fix(x)]));
+		return v;
+	};
+	return fix(DUAL_CFG);
 }
 
 test("v0.9 项目级切换：场景包(含裸 npm)→项目 delta + 全局零暴露锚点；common 留全局", () => {
