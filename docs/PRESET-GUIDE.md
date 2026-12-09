@@ -52,7 +52,7 @@ Before opening a preset issue or PR:
 
 ## Validate before you open a PR
 
-Run the same checks the registry CI uses:
+Run the same rules locally before opening a PR:
 
 ```bash
 /scene registry validate --remote          # every configured registry
@@ -62,7 +62,7 @@ Run the same checks the registry CI uses:
 
 Offline rules (always on): `name` matches `^[a-z0-9][a-z0-9-]*$` and is unique, `description` is required (error above 160 chars, warning above 100), `source` is `owner/repo` or `https://…` with no whitespace, `ref`/`path` stay relative and inside the repo, `keywords` is a string array, unknown keys warn. `--remote` additionally runs `git ls-remote --exit-code <source> HEAD` for each unique source.
 
-The registry repo runs the same rule set on every PR; a failing entry gets a per-issue annotation instead of landing on `main`.
+The companion registry repo plans to run the same rule set on PRs ([Feng-H/pi-scenes-presets#1](https://github.com/Feng-H/pi-scenes-presets/issues/1)); until that lands, this command is the pre-flight.
 
 ## Submitting
 

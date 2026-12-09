@@ -2292,6 +2292,16 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return { results, errors };
 	}
 
+	/** 注册表条目 → addFromRepo 可解析的规格（#ref 或 /tree/<ref>/<path>） */
+	function repoSpecOf(entry: { source: string; ref?: string; path?: string }): string {
+		const isUrl = /^https?:\/\//i.test(entry.source);
+		const base = entry.source.replace(/\.git$/i, "");
+		const repoUrl = isUrl ? base : `https://github.com/${base}`;
+		if (entry.path) return `${repoUrl}/tree/${entry.ref || "main"}/${entry.path.replace(/^\/+/, "")}`;
+		if (entry.ref) return isUrl ? `${repoUrl}/tree/${entry.ref}` : `${base}#${entry.ref}`;
+		return entry.source;
+	}
+
 	/** v0.20.2 搜索载荷：文本 / TUI / --json 共用的唯一数据源 */
 	async function searchPayload(cfg: ScenesFile, query: string | null, fetchImpl?: FetchImpl): Promise<SearchPayload> {
 		const { results, errors } = await searchRegistry(cfg, query, fetchImpl);
@@ -2307,6 +2317,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			path: entry.path,
 			builtin: entry.builtin,
 			installed: installed.has(entry.name),
+			spec: repoSpecOf(entry),
 		}));
 		return { query: query ?? null, rows, errors };
 	}
@@ -2381,7 +2392,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				issues.push(...validateRegistryIndex(presets));
 				for (const p of presets) {
 					if (!p?.name) continue;
-					if (seen.has(p.name)) issues.push({ level: "warning", code: "name-cross-registry", message: t(`"${p.name}" already defined in ${seen.get(p.name)}`, `「${p.name}」已在 ${seen.get(p.name)} 中定义`), name: p.name });
+					if (seen.has(p.name) && seen.get(p.name) !== registry) issues.push({ level: "warning", code: "name-cross-registry", message: t(`"${p.name}" already defined in ${seen.get(p.name)}`, `「${p.name}」已在 ${seen.get(p.name)} 中定义`), name: p.name });
 					else seen.set(p.name, registry);
 				}
 				if (opts?.remote) {

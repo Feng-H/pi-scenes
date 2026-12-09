@@ -14,17 +14,11 @@ export function filterSearchRows(rows: SearchRow[], filter: string): SearchRow[]
 	return rows.filter((r) => `${r.name} ${r.description ?? ""} ${(r.keywords ?? []).join(" ")}`.toLowerCase().includes(q));
 }
 
-export function searchSpecOf(row: SearchRow): string {
-	const ref = row.ref ? `#${row.ref}` : "";
-	const p = row.path ? `/tree/${row.ref || "main"}/${row.path}` : "";
-	return `${row.source}${ref}${p}`;
-}
-
 /** v0.20.2 交互式搜索面板：两栏列表 + 预览；Esc 关闭，Enter 两次安装 */
 export async function showSearchTui(
 	ctx: any,
 	payload: SearchPayload,
-	deps: { install: (spec: string, row: SearchRow) => Promise<void> },
+	deps: { install: (spec: string, row: SearchRow) => Promise<{ secretPaths?: string[] } | void> },
 ): Promise<boolean> {
 	let truncateToWidth: (s: string, w: number) => string = (s, w) => (s.length <= w ? s : s.slice(0, Math.max(0, w)));
 	let visibleWidth: (s: string) => number = (s) => s.replace(/\x1b\[[0-9;]*m/g, "").length;
@@ -57,15 +51,18 @@ export async function showSearchTui(
 				invalidate();
 			};
 			const install = async (row: SearchRow) => {
-				const spec = searchSpecOf(row);
+				const spec = row.spec;
 				busy = true;
 				status = t(`installing ${row.name}…`, `正在安装 ${row.name}…`);
 				invalidate();
 				tui.requestRender();
 				try {
-					await deps.install(spec, row);
+					const report = await deps.install(spec, row);
 					row.installed = true;
-					status = t(`✅ installed ${row.name}`, `✅ 已安装 ${row.name}`);
+					const secrets = report?.secretPaths ?? [];
+					status = secrets.length
+						? t(`✅ installed ${row.name} ⚠️ plaintext secrets: ${secrets.join(", ")}`, `✅ 已安装 ${row.name} ⚠️ 明文密钥：${secrets.join(", ")}`)
+						: t(`✅ installed ${row.name}`, `✅ 已安装 ${row.name}`);
 				} catch (err: any) {
 					status = `⚠️ ${err?.message ?? String(err)}`;
 				} finally {
@@ -79,10 +76,10 @@ export async function showSearchTui(
 				const lines = [
 					theme.fg("accent", row.name),
 					truncateToWidth(row.description ?? "", rightW),
-					theme.fg("dim", truncateToWidth(searchSpecOf(row), rightW)),
-					theme.fg("dim", truncateToWidth(`registry: ${row.registry}`, rightW)),
+					theme.fg("dim", truncateToWidth(row.spec, rightW)),
+					theme.fg("dim", truncateToWidth(t(`registry: ${row.registry}`, `注册表：${row.registry}`), rightW)),
 				];
-				if (row.keywords?.length) lines.push(theme.fg("dim", truncateToWidth(`keywords: ${row.keywords.join(", ")}`, rightW)));
+				if (row.keywords?.length) lines.push(theme.fg("dim", truncateToWidth(t(`keywords: ${row.keywords.join(", ")}`, `关键词：${row.keywords.join(", ")}`), rightW)));
 				if (row.builtin) lines.push(theme.fg("success", truncateToWidth(t(`built-in → /scene ${row.name}`, `内置 → /scene ${row.name}`), rightW)));
 				if (row.installed) lines.push(theme.fg("success", t("✓ installed", "✓ 已安装")));
 				return lines;
@@ -92,17 +89,21 @@ export async function showSearchTui(
 					if (cached && cachedWidth === width) return cached;
 					cachedWidth = width;
 					const maxOffset = Math.max(0, list.length - viewport);
-					offset = Math.min(offset, maxOffset);
 					if (list.length) selected = Math.min(selected, list.length - 1);
+					if (selected < offset) offset = selected;
+					else if (selected >= offset + viewport) offset = selected - viewport + 1;
+					offset = Math.max(0, Math.min(offset, maxOffset));
 					const twoPane = width >= 72;
 					const leftW = twoPane ? Math.min(34, Math.max(20, Math.floor(width * 0.4))) : width;
 					const rightW = Math.max(10, width - leftW - 3);
+					const previewW = twoPane ? rightW : width;
 					const out: string[] = [];
+					const q = payload.query ? t(`query: ${payload.query} · `, `查询：${payload.query} · `) : "";
 					const hint = filter ? t(`filter: ${filter}`, `过滤：${filter}`) : t("type to filter", "输入以过滤");
-					out.push(truncateToWidth(`${theme.fg("accent", "pi-scenes search")}${theme.fg("dim", `  ${hint} · ${list.length} ${t("result(s)", "条结果")}`)}`, width));
+					out.push(truncateToWidth(`${theme.fg("accent", "pi-scenes search")}${theme.fg("dim", `  ${q}${hint} · ${list.length} ${t("result(s)", "条结果")}`)}`, width));
 					const visible = list.slice(offset, offset + viewport);
 					const row = list[selected];
-					const preview = row ? previewLines(row, rightW) : [theme.fg("dim", t("no match", "没有匹配"))];
+					const preview = row ? previewLines(row, previewW) : [theme.fg("dim", t("no match", "没有匹配"))];
 					const height = twoPane ? Math.max(visible.length, preview.length) : visible.length;
 					for (let i = 0; i < height; i++) {
 						const r = visible[i];
@@ -122,6 +123,7 @@ export async function showSearchTui(
 					}
 					out.push(theme.fg("dim", truncateToWidth(status || t("↑/↓ move · Enter install · Esc close", "↑/↓ 移动 · Enter 安装 · Esc 关闭"), width)));
 					for (const e of payload.errors.slice(0, 2)) out.push(theme.fg("warning", truncateToWidth(`⚠️ ${e}`, width)));
+					if (payload.errors.length > 2) out.push(theme.fg("warning", truncateToWidth(t(`… +${payload.errors.length - 2} more error(s)`, `… 另有 ${payload.errors.length - 2} 条错误`), width)));
 					cached = out.map((l) => truncateToWidth(l, width));
 					return cached;
 				},
@@ -134,9 +136,15 @@ export async function showSearchTui(
 					} else if (keybindings.matches(data, "tui.select.confirm")) {
 						const row = list[selected];
 						if (!row) return;
-						const spec = searchSpecOf(row);
-						if (pending !== spec) {
-							pending = spec;
+						if (row.builtin) {
+							status = t(`built-in → /scene ${row.name}`, `内置 → /scene ${row.name}`);
+							invalidate();
+							tui.requestRender();
+							return;
+						}
+						const key = `${row.registry}:${row.name}`;
+						if (pending !== key) {
+							pending = key;
 							status = t(`Enter again to install ${row.name} · Esc cancels`, `再按 Enter 安装 ${row.name} · Esc 取消`);
 						} else {
 							void install(row);

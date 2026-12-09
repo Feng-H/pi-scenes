@@ -40,7 +40,7 @@ pi install npm:pi-scenes     # 安装
 | **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene doctor` |
 | **多语言** | 默认英文；`PI_SCENES_LANG=zh` 切中文 |
 | **平台** | macOS · Linux · Windows（CI 覆盖；Termux 未测试） |
-| **要求** | Node ≥ 22 · pi 1.8+ · 166 个测试 · MIT |
+| **要求** | Node ≥ 22 · pi 1.8+ · 172 个测试 · MIT |
 
 > **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene search`、`/scene add`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 
@@ -429,7 +429,7 @@ PI_SCENES_LANG=zh          # 环境变量
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，166 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + Windows spawn shim + 搜索载荷/面板 + 注册表校验 + command 层冒烟
+npm test          # node:test，172 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + Windows spawn shim + 搜索载荷/面板 + 注册表校验 + command 层冒烟
 npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
 npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```

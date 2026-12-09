@@ -210,6 +210,8 @@ export interface SearchRow {
 	path?: string;
 	builtin?: boolean;
 	installed: boolean;
+	/** 可直接交给 addFromRepo 的规格（#ref 或 /tree/<ref>/<path> 形式） */
+	spec: string;
 }
 
 export interface SearchPayload {

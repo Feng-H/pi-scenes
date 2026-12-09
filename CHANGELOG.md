@@ -11,7 +11,7 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 - **One search payload** — `searchPayload()` feeds the text output, the panel and `--json`, so they cannot drift. Rows carry `installed`, `builtin`, `registry` and the resolved source spec.
 - **`/scene registry validate`** — offline schema checks for one registry or `--all`: name pattern, duplicates (within and across registries), description length, source shape, `ref`/`path` safety, keyword types, unknown keys. `--remote` adds `git ls-remote` reachability through `spawnSafe`; `--json` for scripts.
 - **CI** — actions moved to Node 24 (`checkout` v5, `setup-node` v5, `configure-pages` v6), removing the Node 20 deprecation annotations.
-- 166 tests.
+- 172 tests.
 
 ### v0.20.1 (2026-12-09)
 

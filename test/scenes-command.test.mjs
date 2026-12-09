@@ -587,6 +587,68 @@ test("/scene search --json 输出可解析载荷", async () => {
 	}
 });
 
+test("/scene search 非 TUI 保持文本输出（含 spec 提示）", async () => {
+	const originalFetch = globalThis.fetch;
+	const index = { schemaVersion: 1, presets: [{ name: "sales", description: "sales workflow", source: "acme/presets", ref: "v1", path: "pkg" }] };
+	globalThis.fetch = async (url) => {
+		if (String(url).includes("pi-scenes-presets")) return { ok: true, status: 200, text: async () => JSON.stringify(index) };
+		return { ok: false, status: 404, text: async () => "" };
+	};
+	try {
+		const notes = [];
+		let handler = null;
+		scenesExtension({
+			registerCommand: (_n, def) => {
+				handler = def.handler;
+			},
+			registerTool: () => {},
+			on: () => {},
+		});
+		const ctx = { mode: "print", ui: { notify: (m) => notes.push(m), custom: async () => {} }, reload: async () => {} };
+		await handler("search", ctx);
+		const text = notes.join("\n");
+		assert.ok(text.includes("Registry search"), text);
+		assert.ok(text.includes("/scene add https://github.com/acme/presets/tree/v1/pkg"), text);
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
+});
+
+test("/scene search 在 TUI 模式打开面板", async () => {
+	const originalFetch = globalThis.fetch;
+	const index = { schemaVersion: 1, presets: [{ name: "sales", description: "sales workflow", source: "acme/presets" }] };
+	globalThis.fetch = async (url) => {
+		if (String(url).includes("pi-scenes-presets")) return { ok: true, status: 200, text: async () => JSON.stringify(index) };
+		return { ok: false, status: 404, text: async () => "" };
+	};
+	try {
+		let comp = null;
+		let handler = null;
+		scenesExtension({
+			registerCommand: (_n, def) => {
+				handler = def.handler;
+			},
+			registerTool: () => {},
+			on: () => {},
+		});
+		const ctx = {
+			mode: "tui",
+			ui: {
+				notify: () => {},
+				custom: async (factory) => {
+					comp = factory({ requestRender: () => {} }, { fg: (_c, s) => s }, { matches: () => false }, () => {});
+				},
+			},
+			reload: async () => {},
+		};
+		await handler("search", ctx);
+		assert.ok(comp, "应打开自定义面板");
+		assert.ok(comp.render(80).join("\n").includes("sales"));
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
+});
+
 test("/scene registry validate --json 输出校验载荷", async () => {
 	const originalFetch = globalThis.fetch;
 	const index = { schemaVersion: 1, presets: [{ name: "sales", description: "sales workflow", source: "acme/presets" }] };

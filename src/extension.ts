@@ -801,7 +801,7 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "search" || arg.startsWith("search ")) {
 				const query = arg.replace(/^search\s*/, "").trim() || null;
 				const cfg = core.loadScenes();
-				ctx.ui.notify(t("Searching registries…", "正在搜索注册表…"), "info");
+				if (!wantJson) ctx.ui.notify(t("Searching registries…", "正在搜索注册表…"), "info");
 				const payload = await core.searchPayload(cfg, query, (globalThis as any).fetch?.bind(globalThis));
 				if (wantJson) {
 					emitJson(ctx, payload);
@@ -809,9 +809,7 @@ export default function (pi: ExtensionAPI) {
 				}
 				if (ctx?.mode === "tui" && typeof ctx?.ui?.custom === "function") {
 					const ok = await showSearchTui(ctx, payload, {
-						install: async (spec) => {
-							await core.addFromRepo(spec, { scope: scope === "user" ? "global" : "project" });
-						},
+						install: (spec) => core.addFromRepo(spec, { scope: scope === "user" ? "global" : "project" }),
 					});
 					if (ok) return;
 				}
@@ -819,11 +817,9 @@ export default function (pi: ExtensionAPI) {
 				const DEFAULT_REGISTRY = "Feng-H/pi-scenes-presets";
 				for (const row of payload.rows.slice(0, 15)) {
 					const icon = row.icon ? `${row.icon} ` : "";
-					const addRef = row.ref ? `#${row.ref}` : "";
-					const addPath = row.path ? `/tree/${row.ref || "main"}/${row.path}` : "";
 					const builtIn = row.builtin
 						? t(` (built-in → /scene ${row.name})`, `（内置 → /scene ${row.name}）`)
-						: t(` → /scene add ${row.source}${addRef}${addPath}`, ` → /scene add ${row.source}${addRef}${addPath}`);
+						: t(` → /scene add ${row.spec}`, ` → /scene add ${row.spec}`);
 					const from = row.registry !== DEFAULT_REGISTRY ? t(` [from ${row.registry}]`, `（来自 ${row.registry}）`) : "";
 					lines.push(`${icon}${row.name} — ${row.description ?? ""}${builtIn}${from}`);
 				}

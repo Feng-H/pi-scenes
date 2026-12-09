@@ -1870,6 +1870,8 @@ test("v0.20.2 searchPayload：installed 标记 + errors 透传", async () => {
 	assert.equal(builtin.installed, false);
 	assert.equal(builtin.builtin, true);
 	assert.equal(builtin.icon, "🍖");
+	assert.equal(builtin.spec, "Feng-H/pi-scenes");
+	assert.equal(p.rows.find((r) => r.name === "sales").spec, "acme/presets");
 
 	const q = await core.searchPayload(core.loadScenes(), "CRM", f);
 	assert.deepEqual(q.rows.map((r) => r.name), ["sales"]);
@@ -1878,6 +1880,52 @@ test("v0.20.2 searchPayload：installed 标记 + errors 透传", async () => {
 	const bad = await core.searchPayload({ scenes: {} }, null, stubFetch({}));
 	assert.equal(bad.rows.length, 0);
 	assert.ok(bad.errors.length >= 1);
+});
+
+test("v0.20.2 searchPayload spec 可被 addFromRepo 解析（ref / path / URL）", async () => {
+	const { core, dir } = tmpBase();
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({
+			common: { packages: [], skills: [] },
+			scenes: {},
+			registries: ["acme/registry"],
+		}),
+	);
+	const index = {
+		schemaVersion: 1,
+		presets: [
+			{ name: "plain", description: "d", source: "acme/plain" },
+			{ name: "tagged", description: "d", source: "acme/tagged", ref: "v1" },
+			{ name: "pathed", description: "d", source: "acme/pathed", ref: "v1", path: "pkg" },
+			{ name: "urltag", description: "d", source: "https://github.com/acme/urltag", ref: "v1" },
+		],
+	};
+	const f = stubFetch({ "https://raw.githubusercontent.com/acme/registry/main/index.json": index });
+	const payload = await core.searchPayload(core.loadScenes(), null, f);
+	const spec = (name) => payload.rows.find((r) => r.name === name).spec;
+	assert.equal(spec("plain"), "acme/plain");
+	assert.equal(spec("tagged"), "acme/tagged#v1");
+	assert.equal(spec("pathed"), "https://github.com/acme/pathed/tree/v1/pkg");
+	assert.equal(spec("urltag"), "https://github.com/acme/urltag/tree/v1");
+
+	const calls = [];
+	const cloneImpl = (url, ref, dst) => {
+		calls.push({ url, ref });
+		for (const at of [dst, path.join(dst, "pkg")]) {
+			fs.mkdirSync(at, { recursive: true });
+			fs.writeFileSync(path.join(at, "scene.json"), JSON.stringify({ schemaVersion: 1, name: "x", description: "d" }));
+		}
+		return true;
+	};
+	await core.addFromRepo(spec("pathed"), { scope: "project", cloneImpl });
+	await core.addFromRepo(spec("tagged"), { scope: "project", cloneImpl });
+	await core.addFromRepo(spec("urltag"), { scope: "project", cloneImpl });
+	assert.deepEqual(calls, [
+		{ url: "https://github.com/acme/pathed", ref: "v1" },
+		{ url: "https://github.com/acme/tagged", ref: "v1" },
+		{ url: "https://github.com/acme/urltag", ref: "v1" },
+	]);
 });
 
 test("v0.20.2 validateRegistryIndex：schema / 命名 / 重复 / 来源 / ref / path", () => {

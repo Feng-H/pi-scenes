@@ -62,7 +62,7 @@ CJK-aware token estimation (Chinese descriptions were underestimated ~5×), cont
 
 ### v0.20.2 — Discovery
 
-`/scene search` is now an interactive two-pane picker in TUI mode (filter, preview, installed state, install in place) with the text and `--json` paths preserved. One `searchPayload()` feeds all three surfaces. `/scene registry validate` adds offline schema checks and opt-in `--remote` reachability, so a broken community index is caught before install. Registry CI in the companion repo tracks the same rules.
+`/scene search` is now an interactive two-pane picker in TUI mode (filter, preview, installed state, install in place) with the text and `--json` paths preserved. One `searchPayload()` feeds all three surfaces. `/scene registry validate` adds offline schema checks and opt-in `--remote` reachability, so a broken community index is caught before install. Registry CI in the companion repo is planned ([Feng-H/pi-scenes-presets#1](https://github.com/Feng-H/pi-scenes-presets/issues/1)) and will reuse the same rules.
 
 ## Current focus
 

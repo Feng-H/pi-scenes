@@ -87,3 +87,24 @@ test("zh：scaffold 预设描述为中文", () => {
 	assert.match(cfg.scenes.office.description, /办公/);
 	assert.match(cfg.common.description, /通用层/);
 });
+
+test("v0.20.2 搜索面板中文标签", async () => {
+	const rows = [
+		{ name: "sales", description: "销售流程", source: "acme/presets", registry: "acme/registry", keywords: ["crm"], installed: false, spec: "acme/presets" },
+	];
+	let comp = null;
+	const ctx = {
+		mode: "tui",
+		ui: {
+			notify: () => {},
+			custom: async (factory) => {
+				comp = factory({ requestRender: () => {} }, { fg: (_c, s) => s }, { matches: () => false }, () => {});
+			},
+		},
+	};
+	await mod.showSearchTui(ctx, { query: null, rows, errors: [] }, { install: async () => {} });
+	const out = comp.render(100).join("\n");
+	assert.ok(out.includes("注册表：acme/registry"), out);
+	assert.ok(out.includes("关键词：crm"), out);
+	assert.ok(out.includes("输入以过滤"), out);
+});

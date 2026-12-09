@@ -4,7 +4,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterSearchRows, searchSpecOf, showSearchTui } from "../extensions/scenes.ts";
+import { filterSearchRows, showSearchTui } from "../extensions/scenes.ts";
 
 const ROWS = [
 	{
@@ -16,6 +16,7 @@ const ROWS = [
 		registry: "Feng-H/pi-scenes-presets",
 		keywords: ["crm", "hubspot"],
 		installed: false,
+		spec: "https://github.com/acme/presets/tree/v1/pkg",
 	},
 	{
 		name: "research",
@@ -23,6 +24,7 @@ const ROWS = [
 		source: "acme/research",
 		registry: "acme/registry",
 		installed: true,
+		spec: "acme/research",
 	},
 ];
 
@@ -63,8 +65,8 @@ test("search-tui：80 列渲染列表 + 选中项预览", async () => {
 	assert.ok(out.some((l) => l.includes("sales")), out.join("\n"));
 	assert.ok(out.some((l) => l.includes("research")), out.join("\n"));
 	assert.ok(out.some((l) => l.includes("sales workflow with crm")), out.join("\n"));
-	assert.ok(out.some((l) => l.includes("acme/presets#v1/tree/v1/pkg")), out.join("\n"));
-	assert.ok(out.some((l) => l.includes("keywords: crm, hubspot")), out.join("\n"));
+	assert.ok(out.some((l) => l.includes("https://github.com/acme/presets/tree/v1/pkg")), out.join("\n"));
+	assert.ok(out.some((l) => l.includes("crm, hubspot")), out.join("\n"));
 });
 
 test("search-tui：40 列不超宽，降级为单栏", async () => {
@@ -73,6 +75,7 @@ test("search-tui：40 列不超宽，降级为单栏", async () => {
 	const out = plain(state.comp.render(40));
 	for (const line of out) assert.ok(line.length <= 40, `${line.length}: ${line}`);
 	assert.ok(!out.some((l) => l.includes(" │ ")), "窄屏不应有分栏");
+	assert.ok(out.some((l) => l.includes("sales workflow with crm")), "窄屏预览仍可读");
 });
 
 test("search-tui：已安装标记 + 注册表错误可见", async () => {
@@ -98,7 +101,7 @@ test("search-tui：Enter 两次安装一次，spec 含 ref/path", async () => {
 	assert.deepEqual(state.installs, [], "第一次 Enter 只进入确认态");
 	state.comp.handleInput("ENTER");
 	await new Promise((r) => setTimeout(r, 0));
-	assert.deepEqual(state.installs, [{ spec: "acme/presets#v1/tree/v1/pkg", name: "sales" }]);
+	assert.deepEqual(state.installs, [{ spec: "https://github.com/acme/presets/tree/v1/pkg", name: "sales" }]);
 	assert.equal(state.closed, false, "安装后面板保持打开");
 });
 
@@ -130,5 +133,32 @@ test("search-tui：filterSearchRows 大小写不敏感，覆盖 name/description
 	assert.deepEqual(filterSearchRows(ROWS, "deep").map((r) => r.name), ["research"]);
 	assert.deepEqual(filterSearchRows(ROWS, "RESEARCH").map((r) => r.name), ["research"]);
 	assert.equal(filterSearchRows(ROWS, "").length, 2);
-	assert.equal(searchSpecOf(ROWS[1]), "acme/research");
+});
+
+test("search-tui：长列表滚动，选中项始终可见", async () => {
+	const rows = Array.from({ length: 12 }, (_, i) => ({
+		name: `r${String(i + 1).padStart(2, "0")}`,
+		description: `row ${i + 1}`,
+		source: "acme/x",
+		registry: "acme/x",
+		installed: false,
+		spec: "acme/x",
+	}));
+	const { ctx, state, deps } = harness();
+	await showSearchTui(ctx, { query: null, rows, errors: [] }, deps);
+	for (let i = 0; i < 11; i++) state.comp.handleInput("DOWN");
+	const out = plain(state.comp.render(80));
+	const marker = out.find((l) => l.trimStart().startsWith("› "));
+	assert.ok(marker && marker.includes("r12"), out.join("\n"));
+});
+
+test("search-tui：builtin 行不安装，只提示内置命令", async () => {
+	const rows = [{ name: "office", description: "docs", source: "Feng-H/pi-scenes", registry: "Feng-H/pi-scenes-presets", builtin: true, installed: false, spec: "Feng-H/pi-scenes" }];
+	const { ctx, state, deps } = harness();
+	await showSearchTui(ctx, { query: null, rows, errors: [] }, deps);
+	state.comp.handleInput("ENTER");
+	state.comp.handleInput("ENTER");
+	await new Promise((r) => setTimeout(r, 0));
+	assert.deepEqual(state.installs, []);
+	assert.ok(plain(state.comp.render(80)).join("\n").includes("/scene office"), plain(state.comp.render(80)).join("\n"));
 });
