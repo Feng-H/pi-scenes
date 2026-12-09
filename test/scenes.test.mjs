@@ -1880,6 +1880,58 @@ test("v0.20.2 searchPayload：installed 标记 + errors 透传", async () => {
 	assert.ok(bad.errors.length >= 1);
 });
 
+test("v0.20.2 validateRegistryIndex：schema / 命名 / 重复 / 来源 / ref / path", () => {
+	const { core } = tmpBase();
+	const base = () => ({ name: "sales", description: "sales workflow", source: "acme/presets" });
+	const codes = (p) => core.validateRegistryIndex([p]).map((i) => i.code);
+	assert.deepEqual(codes(base()), []);
+	assert.deepEqual(core.validateRegistryIndex({ presets: [] })[0].code, "presets-not-array");
+	assert.deepEqual(codes({ ...base(), name: "" }), ["name-missing"]);
+	assert.deepEqual(codes({ ...base(), name: "Bad_Name" }), ["name-pattern"]);
+	assert.deepEqual(codes({ ...base(), description: "" }), ["description-missing"]);
+	assert.deepEqual(codes({ ...base(), description: "x".repeat(170) }), ["description-too-long"]);
+	assert.deepEqual(codes({ ...base(), description: "x".repeat(120) }), ["description-long"]);
+	assert.deepEqual(codes({ ...base(), source: "" }), ["source-missing"]);
+	assert.deepEqual(codes({ ...base(), source: "a b/c" }), ["source-whitespace"]);
+	assert.deepEqual(codes({ ...base(), source: "not-a-repo" }), ["source-shape"]);
+	assert.deepEqual(codes({ ...base(), ref: "/main" }), ["ref-shape"]);
+	assert.deepEqual(codes({ ...base(), path: "../x" }), ["path-shape"]);
+	assert.deepEqual(codes({ ...base(), keywords: "crm" }), ["keywords-type"]);
+	assert.deepEqual(codes({ ...base(), extra: 1 }), ["unknown-key"]);
+	assert.deepEqual(core.validateRegistryIndex([base(), { ...base() }]).map((i) => i.code), ["name-duplicate"]);
+	assert.deepEqual(core.validateRegistryIndex([base(), { ...base(), name: "research", source: "https://example.com/x" }]), []);
+});
+
+test("v0.20.2 validateRegistries：跨注册表重复 warning + remote 可达性", async () => {
+	const { core } = tmpBase();
+	const idx = (name, source) => ({ schemaVersion: 1, presets: [{ name, description: "d", source }] });
+	const f = stubFetch({
+		"https://raw.githubusercontent.com/acme/one/main/index.json": idx("sales", "acme/sales"),
+		"https://raw.githubusercontent.com/acme/two/main/index.json": idx("sales", "acme/two-sales"),
+	});
+	const checked = [];
+	const ok = await core.validateRegistries(["acme/one", "acme/two"], {
+		fetchImpl: f,
+		remote: true,
+		lsRemote: (url) => {
+			checked.push(url);
+			return true;
+		},
+	});
+	assert.equal(ok.ok, true);
+	assert.deepEqual(checked.sort(), ["https://github.com/acme/sales", "https://github.com/acme/two-sales"]);
+	const cross = ok.registries[1].issues.find((i) => i.code === "name-cross-registry");
+	assert.ok(cross && cross.level === "warning");
+
+	const bad = await core.validateRegistries(["acme/one"], { fetchImpl: f, remote: true, lsRemote: () => false });
+	assert.equal(bad.ok, false);
+	assert.ok(bad.registries[0].issues.some((i) => i.code === "source-unreachable"));
+
+	const unreachable = await core.validateRegistries(["nope/none"], { fetchImpl: stubFetch({}) });
+	assert.equal(unreachable.ok, false);
+	assert.equal(unreachable.registries[0].issues[0].code, "registry-unreachable");
+});
+
 test("v0.19.1 add：cloneImpl 物化仓库 → 导入场景包 + skills 复制", async () => {
 	const { core } = tmpBase();
 	const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "preset-repo-"));

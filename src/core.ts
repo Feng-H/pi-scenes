@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import type { ApplyResult, BudgetContextInfo, BudgetItem, BudgetPayload, CorePaths, DiagnosisFinding, ImportReport, LockDrift, LockEntry, LockFile, MeasurePayload, ModelBudgetContext, PackageEntry, PackageWeight, RegistryEntry, SceneBudget, SceneDef, SceneDiff, SceneExportReport, SceneImportReport, ScenePackage, SceneSession, SceneState, SceneStatusPayload, ScenesFile, SearchPayload, SearchResult, SearchRow, SwitchRecord, ToolMeta, UsageFile } from "./types.ts";
+import type { ApplyResult, BudgetContextInfo, BudgetItem, BudgetPayload, CorePaths, DiagnosisFinding, ImportReport, LockDrift, LockEntry, LockFile, MeasurePayload, ModelBudgetContext, PackageEntry, PackageWeight, RegistryEntry, SceneBudget, SceneDef, SceneDiff, SceneExportReport, SceneImportReport, ScenePackage, SceneSession, SceneState, SceneStatusPayload, ScenesFile, RegistryIssue, RegistryValidation, SearchPayload, SearchResult, SearchRow, SwitchRecord, ValidatePayload, ToolMeta, UsageFile } from "./types.ts";
 import { t } from "./i18n.ts";
 import type { StagedWrite } from "./util.ts";
 import { ENV_PATTERN, allPackages, canonical, collectJsFiles, commitStaged, dedupeByIdentity, describePackage, expandEnvPlaceholders, expandHome, gitIdentity, globMatchPath, listSkillChildren, packageIdentity, packageNameOf, readJson, remapProjectPackages, removeFrom, sameEntry, sameResource, shortLabel, spawnSafe, specLocation, specOf, stageJson, writeJson } from "./util.ts";
@@ -2311,6 +2311,94 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return { query: query ?? null, rows, errors };
 	}
 
+	const REGISTRY_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
+	const REGISTRY_SOURCE_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+	/** v0.20.2 注册表条目规则（纯函数）：schema / 命名 / 重复 / 来源 / ref / path */
+	function validateRegistryIndex(presets: unknown): RegistryIssue[] {
+		if (!Array.isArray(presets)) {
+			return [{ level: "error", code: "presets-not-array", message: t("index.presets must be an array", "index.presets 必须是数组") }];
+		}
+		const issues: RegistryIssue[] = [];
+		const seen = new Map<string, number>();
+		const known = new Set(["name", "description", "source", "ref", "path", "keywords", "icon", "builtin"]);
+		presets.forEach((raw, index) => {
+			if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+				issues.push({ level: "error", code: "entry-not-object", message: t(`#${index}: entry must be an object`, `#${index}：条目必须是对象`), index });
+				return;
+			}
+			const p = raw as Record<string, unknown>;
+			const name = typeof p.name === "string" ? p.name.trim() : "";
+			if (!name) issues.push({ level: "error", code: "name-missing", message: t(`#${index}: name is required`, `#${index}：缺少 name`), index });
+			else if (!REGISTRY_NAME_RE.test(name)) issues.push({ level: "error", code: "name-pattern", message: t(`#${index}: name "${name}" must match ${REGISTRY_NAME_RE}`, `#${index}：name「${name}」不符合 ${REGISTRY_NAME_RE}`), index, name });
+			else if (seen.has(name)) issues.push({ level: "error", code: "name-duplicate", message: t(`#${index}: duplicate name "${name}" (first at #${seen.get(name)})`, `#${index}：name「${name}」重复（首次出现在 #${seen.get(name)}）`), index, name });
+			else seen.set(name, index);
+
+			const description = typeof p.description === "string" ? p.description.trim() : "";
+			if (!description) issues.push({ level: "error", code: "description-missing", message: t(`#${index}: description is required`, `#${index}：缺少 description`), index, name });
+			else if (description.length > 160) issues.push({ level: "error", code: "description-too-long", message: t(`#${index}: description is ${description.length} chars (max 160)`, `#${index}：description ${description.length} 字符（上限 160）`), index, name });
+			else if (description.length > 100) issues.push({ level: "warning", code: "description-long", message: t(`#${index}: description is ${description.length} chars (recommended ≤100)`, `#${index}：description ${description.length} 字符（建议 ≤100）`), index, name });
+
+			const source = typeof p.source === "string" ? p.source.trim() : "";
+			if (!source) issues.push({ level: "error", code: "source-missing", message: t(`#${index}: source is required`, `#${index}：缺少 source`), index, name });
+			else if (/\s/.test(source)) issues.push({ level: "error", code: "source-whitespace", message: t(`#${index}: source contains whitespace`, `#${index}：source 含空白字符`), index, name });
+			else if (!/^https?:\/\/\S+$/.test(source) && !REGISTRY_SOURCE_RE.test(source)) issues.push({ level: "error", code: "source-shape", message: t(`#${index}: source "${source}" must be owner/repo or https://…`, `#${index}：source「${source}」必须是 owner/repo 或 https://…`), index, name });
+
+			for (const key of ["ref", "path"] as const) {
+				const value = p[key];
+				if (value === undefined) continue;
+				if (typeof value !== "string") issues.push({ level: "error", code: `${key}-type`, message: t(`#${index}: ${key} must be a string`, `#${index}：${key} 必须是字符串`), index, name });
+				else if (value.startsWith("/") || value.split("/").includes("..")) issues.push({ level: "error", code: `${key}-shape`, message: t(`#${index}: ${key} must be relative and stay inside the repo`, `#${index}：${key} 必须是仓库内相对路径`), index, name });
+			}
+			if (p.keywords !== undefined) {
+				const kw = p.keywords;
+				if (!Array.isArray(kw) || kw.some((k) => typeof k !== "string")) issues.push({ level: "error", code: "keywords-type", message: t(`#${index}: keywords must be a string array`, `#${index}：keywords 必须是字符串数组`), index, name });
+			}
+			for (const key of Object.keys(p)) {
+				if (!known.has(key)) issues.push({ level: "warning", code: "unknown-key", message: t(`#${index}: unknown key "${key}"`, `#${index}：未知字段「${key}」`), index, name });
+			}
+		});
+		return issues;
+	}
+
+	/** v0.20.2 校验一个或多个注册表；remote 时用 git ls-remote 探测来源可达性 */
+	async function validateRegistries(
+		registries: string[],
+		opts?: { remote?: boolean; fetchImpl?: FetchImpl; lsRemote?: (url: string) => boolean },
+	): Promise<ValidatePayload> {
+		const f = opts?.fetchImpl ?? defaultFetch();
+		const lsRemote =
+			opts?.lsRemote ??
+			((url: string) => spawnSafe("git", ["ls-remote", "--exit-code", url, "HEAD"], { encoding: "utf8", timeout: 30_000 }).status === 0);
+		const out: RegistryValidation[] = [];
+		const seen = new Map<string, string>();
+		for (const registry of registries) {
+			let count = 0;
+			const issues: RegistryIssue[] = [];
+			try {
+				const presets = await fetchRawIndex(registry, f);
+				count = presets.length;
+				issues.push(...validateRegistryIndex(presets));
+				for (const p of presets) {
+					if (!p?.name) continue;
+					if (seen.has(p.name)) issues.push({ level: "warning", code: "name-cross-registry", message: t(`"${p.name}" already defined in ${seen.get(p.name)}`, `「${p.name}」已在 ${seen.get(p.name)} 中定义`), name: p.name });
+					else seen.set(p.name, registry);
+				}
+				if (opts?.remote) {
+					const sources = [...new Set(presets.map((p) => p?.source).filter((s): s is string => typeof s === "string" && s.length > 0))];
+					for (const source of sources) {
+						const url = /^https?:\/\//.test(source) ? source : `https://github.com/${source}`;
+						if (!lsRemote(url)) issues.push({ level: "error", code: "source-unreachable", message: t(`source unreachable: ${source}`, `来源不可达：${source}`) });
+					}
+				}
+			} catch (err: any) {
+				issues.push({ level: "error", code: "registry-unreachable", message: err?.message ?? String(err) });
+			}
+			out.push({ registry, ok: !issues.some((i) => i.level === "error"), count, issues });
+		}
+		return { ok: out.every((r) => r.ok), registries: out };
+	}
+
 	function splitRepoSpec(source: string): { repoUrl: string; ref?: string; subPath?: string } {
 		let s = source.trim();
 		let ref: string | undefined;
@@ -2923,6 +3011,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		measurePayload,
 		searchRegistry,
 		searchPayload,
+		validateRegistryIndex,
+		validateRegistries,
 		addFromRepo,
 		registryList,
 		remapProjectPackages,

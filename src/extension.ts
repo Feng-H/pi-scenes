@@ -58,6 +58,7 @@ function getCommandGroups(): Array<{
 			commands: [
 				{ name: "search", args: "[query] [--json]", description: t("search community presets", "搜索社区预置") },
 				{ name: "add", args: "<owner/repo>", description: t("install a scene from a repo", "从仓库安装场景") },
+				{ name: "validate", args: "[registry|--all] [--remote] [--json]", description: t("validate a registry index", "校验注册表索引") },
 			],
 		},
 		{
@@ -835,6 +836,31 @@ export default function (pi: ExtensionAPI) {
 					payload.errors.length && payload.rows.length === 0 ? "error" : "info",
 				);
 				if (lines.length) ctx.ui.notify(lines.join("\n"), payload.errors.length && payload.rows.length === 0 ? "error" : "info");
+				return;
+			}
+
+			if (arg === "validate" || arg.startsWith("validate ")) {
+				const remoteFlag = takeFlag(arg, "--remote");
+				let rest = remoteFlag.rest.replace(/(?:^|\s)--all(?:\s|$)/g, " ").trim();
+				rest = rest.replace(/^validate\s*/, "").trim();
+				const cfg = core.loadScenes();
+				const registries = rest ? [rest] : core.registryList(cfg);
+				const payload = await core.validateRegistries(registries, {
+					remote: remoteFlag.found,
+					fetchImpl: (globalThis as any).fetch?.bind(globalThis),
+				});
+				if (wantJson) {
+					emitJson(ctx, payload);
+					return;
+				}
+				const lines: string[] = [];
+				for (const r of payload.registries) {
+					const head = r.ok ? "✅" : "❌";
+					const issues = r.issues.length ? `, ${r.issues.length} ${t("issue(s)", "个问题")}` : "";
+					lines.push(`${head} ${r.registry} — ${r.count} ${t("preset(s)", "个预置")}${issues}`);
+					for (const i of r.issues) lines.push(`  ${i.level === "error" ? "✖" : "⚠"} ${i.code}: ${i.message}`);
+				}
+				ctx.ui.notify(lines.join("\n"), payload.ok ? "info" : "error");
 				return;
 			}
 

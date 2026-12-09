@@ -218,6 +218,27 @@ export interface SearchPayload {
 	errors: string[];
 }
 
+/** v0.20.2 注册表校验 */
+export interface RegistryIssue {
+	level: "error" | "warning";
+	code: string;
+	message: string;
+	index?: number;
+	name?: string;
+}
+
+export interface RegistryValidation {
+	registry: string;
+	ok: boolean;
+	count: number;
+	issues: RegistryIssue[];
+}
+
+export interface ValidatePayload {
+	ok: boolean;
+	registries: RegistryValidation[];
+}
+
 /** v0.18 运行时工具元数据（用于 token 估算） */
 export interface ToolMeta {
 	name: string;
