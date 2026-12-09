@@ -52,7 +52,8 @@ Paste the printed launch line (it exports `PI_CODING_AGENT_DIR`, `PI_SCENES_DIR`
 the npm/git stores pi reads are the same ones pi-scenes probes. The seeded
 `scenes.json` has the curated `code-matt-pocock` + `office` scenes (plus a
 `code-poteto` placeholder that only keeps the boot migration silent). Everything the
-switch needs is pre-warmed in the hidden setup — on camera it is instant and offline.
+switch needs is pre-warmed in the hidden setup (symlinked from your local stores) —
+on camera it is instant and offline.
 
 ## 1. Record with vhs (recommended, produces the GIF directly)
 
@@ -76,10 +77,10 @@ Set Padding 18
 
 # Hidden setup (see Storyboard): seed + pre-warm npm/git stores, then boot.
 Hide
-Type "A=$(mktemp -d); P=$(mktemp -d); D=$(mktemp -d); cp ~/.pi/agent/auth.json ~/.pi/agent/models.json $A/ 2>/dev/null; node docs/demo/seed-demo.mjs $A $P $A $PWD && npm install --prefix $A/npm --no-audit --no-fund pi-lens pi-subagents pi-docparser >/dev/null 2>&1; mkdir -p $A/git/github.com && git clone -q --depth 1 https://github.com/mattpocock/skills $A/git/github.com/mattpocock/skills 2>/dev/null; git clone -q --depth 1 https://github.com/anthropics/skills $A/git/github.com/anthropics/skills 2>/dev/null; cd $D && git init -q . && echo '# demo project' > README.md && export PI_CODING_AGENT_DIR=$A PI_SCENES_DIR=$A PI_SCENES_PROJECT_DIR=$P && pi"
+Type "A=$(mktemp -d); P=$(mktemp -d); D=$(mktemp -d); cp ~/.pi/agent/auth.json ~/.pi/agent/models.json $A/ 2>/dev/null; node docs/demo/seed-demo.mjs $A $P $A $PWD && mkdir -p $A/npm && ln -s \"$HOME/.pi/agent/npm/node_modules\" $A/npm/node_modules && ln -s \"$HOME/.pi/agent/git\" $A/git && cd $D && git init -q . && echo '# demo project' > README.md && export PI_CODING_AGENT_DIR=$A PI_SCENES_DIR=$A PI_SCENES_PROJECT_DIR=$P && pi"
 Enter
-# warm-up downloads run off camera — keep ≥60s so Show never cuts into setup
-Sleep 60000ms
+# pre-warm symlinks the local npm/git stores (instant, fully offline)
+Sleep 20000ms
 Show
 Sleep 500ms
 
@@ -142,20 +143,20 @@ run — the shot table above is the rubric):
 
 ```bash
 ffprobe -v error -show_entries format=duration -of default=nw=1 docs/demo/hero.gif
-mkdir -p /tmp/hero-frames && for t in 62 67 69.5 72.5 77 79.5; do
+mkdir -p /tmp/hero-frames && for t in 22 27 29.3 31.5 36 39; do
   ffmpeg -v error -ss $t -i docs/demo/hero.gif -frames:v 1 /tmp/hero-frames/f$t.png -y
 done
-# f62   → baseline status (common only, small budget)
-# f67   → 🍖 badge + coding receipt (+skills, +tokens)
-# f69.5 → /pre popup showing /pre-commit          ← the keystone frame
-# f72.5 → measure receipt (matt → office delta)
-# f77   → 📄 badge + office receipt (-skills, -tokens)
-# f79.5 → badge cleared after off
+# f22   → baseline status (common only, small budget)
+# f27   → 🍖 badge + coding receipt (+skills, +tokens)
+# f29.3 → /pre popup showing /pre-commit          ← the keystone frame
+# f31.5 → measure receipt (matt → office delta)
+# f36   → 📄 badge + office receipt (-skills, -tokens)
+# f39   → badge cleared after off
 # zero error lines anywhere
 ```
 
-(The timestamps assume the 60 s hidden warm-up; if your machine pre-warms faster or
-slower, slide the frame times by the difference — the shown section is ~20 s.)
+(The timestamps assume the 20 s hidden warm-up; slide them if your machine boots
+slower — the shown section is ~23 s.)
 
 ## Pitfalls (each of these bit a real recording)
 
@@ -167,9 +168,12 @@ slower, slide the frame times by the difference — the shown section is ~20 s.)
 - **Popup state after Shot 3.** `Escape` closes the `/pre` popup; the four
   `Backspace`s clear the line so `/pre` is never submitted (submitting would start an
   agent turn on camera).
-- **Hidden warm-up budget.** The `Hide` block installs npm packages and clones two
-  bundles; keep `Sleep 60000ms` so `Show` never cuts into setup. If your network is
-  slow, raise it — the GIF only records the shown section.
+- **Never type during the hidden warm-up.** Keystrokes land in the pty while the
+  foreground command runs: the TTY echoes them immediately and buffers them for the
+  shell — the first recording leaked every later command into plain `zsh` because
+  the old warm-up (real npm installs + git clones) outran its 60 s budget. The
+  pre-warm now symlinks the local stores (instant, offline) and `Show` starts after
+  20 s — nothing typed until pi is on screen.
 - **`PI_SCENES_DIR` must equal `PI_CODING_AGENT_DIR`.** Splitting them misaligns the
   npm/git stores pi loads from versus the stores pi-scenes probes, and you get
   on-camera install prompts.

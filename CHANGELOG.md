@@ -5,6 +5,12 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.19.6 (2026-12-09)
+
+- **Fix: budget estimates now count git-bundle skills** — object-form entries with `skills` globs (the curated presets' main skill source) contributed `~0` to `/scene status` estimates because the estimator only counted scene skill *directories*. It now enumerates `SKILL.md` files matched by the globs inside the cloned bundle, so a 20-skill coding scene no longer estimates as zero.
+- **Fix: tool attribution through symlinked stores** — tool source paths resolve through `fs.realpathSync` on both sides, so demo/recorded environments that symlink the npm/git stores attribute correctly.
+- **Demo**: storyboard re-record assets — `demo.sh boot` (seed + symlink pre-warm + launch pi in one command), glob semantics fixed for the new estimator.
+
 ### v0.19.5 (2026-12-09)
 
 - **Fix: scope-flag parsing no longer corrupts paths containing `-g`** — the `-g` shorthand was stripped with an unanchored regex, so any argument containing `-g` (e.g. a directory named `cmd-gtk7mp`) was silently mangled. `-g` is now recognized only as a whole leading token and `--global` as a whole leading/trailing token; interior text is never touched ([#51](https://github.com/Feng-H/pi-scenes/issues/51)). Surfaced by a CI flake where `mkdtemp` produced a `-g…` suffix on one matrix leg only.

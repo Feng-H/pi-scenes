@@ -35,7 +35,7 @@ pi install npm:pi-scenes     # 安装
 | **可见** | token 预算估算、切换回执、历史 + undo、stats TUI |
 | **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene doctor` |
 | **多语言** | 默认英文；`PI_SCENES_LANG=zh` 切中文 |
-| **要求** | Node ≥ 22 · pi 1.8+ · 132 个测试 · MIT |
+| **要求** | Node ≥ 22 · pi 1.8+ · 135 个测试 · MIT |
 
 > **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene search`、`/scene add`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 
