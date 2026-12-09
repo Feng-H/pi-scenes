@@ -1,7 +1,46 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { spawnSync } from "node:child_process";
 import type { PackageEntry, ScenesFile } from "./types.ts";
+
+// ── 跨平台子进程 ────────────────────────────────────────────
+// Windows 的 pi / npm 是 .cmd shim，CreateProcess 不做 PATHEXT 解析，
+// 直接 spawnSync("pi") 会 ENOENT。这类命令交给 cmd.exe /d /s /c。
+
+const WIN_SHIM_COMMANDS = new Set(["pi", "npm", "npx", "pnpm", "yarn"]);
+const CMD_QUOTE_RE = /[\s"&|<>^()]/;
+
+/** 按 cmd.exe 规则给单个参数加引号（空参数 → ""） */
+export function quoteWindowsArg(arg: string): string {
+	if (arg === "") return '""';
+	if (!CMD_QUOTE_RE.test(arg)) return arg;
+	return `"${arg.replace(/"/g, '\\"')}"`;
+}
+
+/** 纯函数：决定一条命令在当前平台该怎么 spawn（可注入 platform 以便在 macOS 上测 win32） */
+export function resolveSpawn(
+	cmd: string,
+	args: string[],
+	platform: NodeJS.Platform = process.platform,
+	comspec: string = process.env.ComSpec ?? "cmd.exe",
+): { file: string; args: string[]; windowsVerbatimArguments?: boolean } {
+	if (platform !== "win32") return { file: cmd, args };
+	const base = cmd.toLowerCase();
+	const needsShell = WIN_SHIM_COMMANDS.has(base) || base.endsWith(".cmd") || base.endsWith(".bat");
+	if (!needsShell) return { file: cmd, args };
+	const line = [cmd, ...args].map(quoteWindowsArg).join(" ");
+	return { file: comspec, args: ["/d", "/s", "/c", `"${line}"`], windowsVerbatimArguments: true };
+}
+
+/** spawnSync 的跨平台入口：POSIX 行为与直接调用完全一致 */
+export function spawnSafe(cmd: string, args: string[], opts?: Parameters<typeof spawnSync>[2]) {
+	const r = resolveSpawn(cmd, args);
+	return spawnSync(r.file, r.args, {
+		...opts,
+		...(r.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+	});
+}
 
 // ── 工具函数 ────────────────────────────────────────────────
 
