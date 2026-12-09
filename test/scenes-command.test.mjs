@@ -554,6 +554,39 @@ test("/scene stats 在 TUI 模式调用 custom 面板", async () => {
 	assert.ok(rendered.some((l) => String(l).includes("pi-scenes stats")), JSON.stringify(rendered));
 });
 
+test("/scene search --json 输出可解析载荷", async () => {
+	const originalFetch = globalThis.fetch;
+	const index = { schemaVersion: 1, presets: [{ name: "sales", description: "sales workflow", source: "acme/presets" }] };
+	globalThis.fetch = async (url) => {
+		if (String(url).includes("pi-scenes-presets")) return { ok: true, status: 200, text: async () => JSON.stringify(index) };
+		return { ok: false, status: 404, text: async () => "" };
+	};
+	try {
+		const notes = [];
+		let handler = null;
+		scenesExtension({
+			registerCommand: (_n, def) => {
+				handler = def.handler;
+			},
+			registerTool: () => {},
+			on: () => {},
+		});
+		const ctx = {
+			mode: "tui",
+			ui: { notify: (m) => notes.push(m), custom: async () => {} },
+			reload: async () => {},
+		};
+		await handler("search --json", ctx);
+		const payload = JSON.parse(notes.at(-1));
+		assert.equal(payload.query, null);
+		assert.equal(payload.rows[0].name, "sales");
+		assert.equal(payload.rows[0].installed, false);
+		assert.deepEqual(payload.errors, []);
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
+});
+
 test("/scene 分组：场景名优先于组名（info 既是场景也是组名时切换场景）", async () => {
 	fs.writeFileSync(
 		path.join(dir, "scenes.json"),

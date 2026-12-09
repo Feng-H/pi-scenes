@@ -1843,6 +1843,43 @@ test("v0.19.1 search：额外注册表与不可达错误", async () => {
 	assert.ok(bad.errors.length >= 1);
 });
 
+test("v0.20.2 searchPayload：installed 标记 + errors 透传", async () => {
+	const { core, dir } = tmpBase();
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({
+			common: { packages: [], skills: [] },
+			scenes: { sales: { packages: [], skills: [] } },
+			registries: ["acme/registry"],
+		}),
+	);
+	const index = {
+		schemaVersion: 1,
+		presets: [
+			{ name: "sales", description: "sales workflow", source: "acme/presets", keywords: ["crm"] },
+			{ name: "code-matt-pocock", description: "built-in coding", builtin: true, source: "Feng-H/pi-scenes", icon: "🍖" },
+		],
+	};
+	const f = stubFetch({ "https://raw.githubusercontent.com/acme/registry/main/index.json": index });
+	const p = await core.searchPayload(core.loadScenes(), null, f);
+	assert.equal(p.query, null);
+	assert.equal(p.rows.length, 2);
+	assert.equal(p.rows[0].registry, "acme/registry");
+	assert.equal(p.rows.find((r) => r.name === "sales").installed, true);
+	const builtin = p.rows.find((r) => r.name === "code-matt-pocock");
+	assert.equal(builtin.installed, false);
+	assert.equal(builtin.builtin, true);
+	assert.equal(builtin.icon, "🍖");
+
+	const q = await core.searchPayload(core.loadScenes(), "CRM", f);
+	assert.deepEqual(q.rows.map((r) => r.name), ["sales"]);
+	assert.equal(q.query, "CRM");
+
+	const bad = await core.searchPayload({ scenes: {} }, null, stubFetch({}));
+	assert.equal(bad.rows.length, 0);
+	assert.ok(bad.errors.length >= 1);
+});
+
 test("v0.19.1 add：cloneImpl 物化仓库 → 导入场景包 + skills 复制", async () => {
 	const { core } = tmpBase();
 	const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "preset-repo-"));

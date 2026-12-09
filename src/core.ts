@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import type { ApplyResult, BudgetContextInfo, BudgetItem, BudgetPayload, CorePaths, DiagnosisFinding, ImportReport, LockDrift, LockEntry, LockFile, MeasurePayload, ModelBudgetContext, PackageEntry, PackageWeight, RegistryEntry, SceneBudget, SceneDef, SceneDiff, SceneExportReport, SceneImportReport, ScenePackage, SceneSession, SceneState, SceneStatusPayload, ScenesFile, SearchResult, SwitchRecord, ToolMeta, UsageFile } from "./types.ts";
+import type { ApplyResult, BudgetContextInfo, BudgetItem, BudgetPayload, CorePaths, DiagnosisFinding, ImportReport, LockDrift, LockEntry, LockFile, MeasurePayload, ModelBudgetContext, PackageEntry, PackageWeight, RegistryEntry, SceneBudget, SceneDef, SceneDiff, SceneExportReport, SceneImportReport, ScenePackage, SceneSession, SceneState, SceneStatusPayload, ScenesFile, SearchPayload, SearchResult, SearchRow, SwitchRecord, ToolMeta, UsageFile } from "./types.ts";
 import { t } from "./i18n.ts";
 import type { StagedWrite } from "./util.ts";
 import { ENV_PATTERN, allPackages, canonical, collectJsFiles, commitStaged, dedupeByIdentity, describePackage, expandEnvPlaceholders, expandHome, gitIdentity, globMatchPath, listSkillChildren, packageIdentity, packageNameOf, readJson, remapProjectPackages, removeFrom, sameEntry, sameResource, shortLabel, spawnSafe, specLocation, specOf, stageJson, writeJson } from "./util.ts";
@@ -2292,6 +2292,25 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return { results, errors };
 	}
 
+	/** v0.20.2 搜索载荷：文本 / TUI / --json 共用的唯一数据源 */
+	async function searchPayload(cfg: ScenesFile, query: string | null, fetchImpl?: FetchImpl): Promise<SearchPayload> {
+		const { results, errors } = await searchRegistry(cfg, query, fetchImpl);
+		const installed = new Set(Object.keys(cfg.scenes ?? {}));
+		const rows: SearchRow[] = results.map(({ entry, registry }) => ({
+			name: entry.name,
+			description: entry.description,
+			icon: entry.icon,
+			keywords: entry.keywords,
+			registry,
+			source: entry.source,
+			ref: entry.ref,
+			path: entry.path,
+			builtin: entry.builtin,
+			installed: installed.has(entry.name),
+		}));
+		return { query: query ?? null, rows, errors };
+	}
+
 	function splitRepoSpec(source: string): { repoUrl: string; ref?: string; subPath?: string } {
 		let s = source.trim();
 		let ref: string | undefined;
@@ -2903,6 +2922,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		statusPayload,
 		measurePayload,
 		searchRegistry,
+		searchPayload,
 		addFromRepo,
 		registryList,
 		remapProjectPackages,
