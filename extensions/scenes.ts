@@ -399,6 +399,59 @@ export interface BudgetDelta {
 	toolDelta: number;
 }
 
+/** v0.19.7 模型预算上下文（由命令层从 ctx.model 注入） */
+export interface ModelBudgetContext {
+	contextWindow?: number;
+	/** 每百万输入 token 的价格（美元） */
+	inputCostPerMillion?: number;
+}
+
+export interface BudgetContextInfo {
+	contextPercent: number | null;
+	costPerTurn: number | null;
+}
+
+/** v0.19.7 可序列化预算（human 与 --json 共用同一份数据） */
+export interface BudgetPayload {
+	scene: string | null;
+	skillTokens: number;
+	promptTokens: number;
+	toolTokens: number;
+	totalTokens: number;
+	approximate: boolean;
+	contextPercent: number | null;
+	costPerTurn: number | null;
+	counts: { skills: number; prompts: number; tools: number };
+	packages: PackageWeight[];
+	mcpServers: string[];
+}
+
+export interface SceneStatusPayload {
+	projectSceneFile: string | null;
+	projectScene: string | null;
+	globalScene: string | null;
+	effectiveScene: string | null;
+	/** 激活场景已从 scenes.json 删除（stale state） */
+	activeMissing: boolean;
+	scope: "project" | "user";
+	packages: string[];
+	skills: string[];
+	prompts: string[];
+	mcpServers: string[];
+	budget: BudgetPayload;
+	availableScenes: string[];
+	anchors: string[];
+	collisions: Array<{ id: string; entries: Array<{ where: string; spec: string }> }>;
+}
+
+export interface MeasurePayload {
+	current: BudgetPayload;
+	target: BudgetPayload;
+	delta: { tokens: number; percent: number | null; tools: number };
+	currentMissing: boolean;
+	targetMissing: boolean;
+}
+
 export interface SwitchRecord {
 	at: string;
 	from: string | null;
@@ -3368,16 +3421,30 @@ export function makeCore(baseDir: string, projectDir?: string) {
 
 	const TOOL_TOKEN_FALLBACK = 250;
 
+	/** v0.19.7 CJK-aware：CJK 码点按 1 token，其余按 1/4，向上取整（最小 1）。
+	 *  旧实现 chars÷4 对中文低估约 5 倍（15 字 → 3 而非 ~15）。 */
 	function estimateTokens(text: string): number {
-		return Math.max(1, Math.ceil(text.length / 4));
+		let cjk = 0;
+		let other = 0;
+		for (const ch of text) {
+			const cp = ch.codePointAt(0) ?? 0;
+			const isCjk =
+				(cp >= 0x3400 && cp <= 0x4dbf) ||
+				(cp >= 0x4e00 && cp <= 0x9fff) ||
+				(cp >= 0x3040 && cp <= 0x30ff) ||
+				(cp >= 0xac00 && cp <= 0xd7af) ||
+				(cp >= 0xf900 && cp <= 0xfaff) ||
+				(cp >= 0x3000 && cp <= 0x303f) || // CJK punctuation
+				(cp >= 0xff00 && cp <= 0xffef) || // fullwidth forms
+				(cp >= 0x20000 && cp <= 0x2ffff);
+			if (isCjk) cjk++;
+			else other++;
+		}
+		return Math.max(1, Math.ceil(cjk + other / 4));
 	}
 
 	function formatTokens(n: number): string {
 		return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
-	}
-
-	function formatBudget(b: SceneBudget): string {
-		return `~${formatTokens(b.totalTokens)}（skills ${formatTokens(b.skillTokens)} · prompts ${formatTokens(b.promptTokens)} · tools ${formatTokens(b.toolTokens)}${b.approximate ? "，估算" : ""}）`;
 	}
 
 	function frontmatterOf(file: string): { name?: string; description?: string; hint?: string } {
@@ -3615,21 +3682,96 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		};
 	}
 
-	function diffBudget(
-		from: string | null,
-		to: string | null,
+	/** v0.19.7 模型上下文/成本：占比与每轮输入成本（字段缺失 → null） */
+	function budgetContext(budget: SceneBudget, model?: ModelBudgetContext): BudgetContextInfo {
+		const win = typeof model?.contextWindow === "number" && model.contextWindow > 0 ? model.contextWindow : undefined;
+		const price = typeof model?.inputCostPerMillion === "number" ? model.inputCostPerMillion : undefined;
+		return {
+			contextPercent: win ? (budget.totalTokens / win) * 100 : null,
+			costPerTurn: price !== undefined ? (budget.totalTokens / 1_000_000) * price : null,
+		};
+	}
+
+	function formatPercent(p: number | null): string | null {
+		if (p === null) return null;
+		return p < 1 ? `${p.toFixed(2)}%` : `${p.toFixed(1)}%`;
+	}
+
+	function formatCost(c: number | null): string | null {
+		if (c === null) return null;
+		return c < 0.01 ? `$${c.toFixed(4)}` : `$${c.toFixed(3)}`;
+	}
+
+	function toBudgetPayload(b: SceneBudget, model?: ModelBudgetContext): BudgetPayload {
+		const c = budgetContext(b, model);
+		return {
+			scene: b.scene,
+			skillTokens: b.skillTokens,
+			promptTokens: b.promptTokens,
+			toolTokens: b.toolTokens,
+			totalTokens: b.totalTokens,
+			approximate: b.approximate,
+			contextPercent: c.contextPercent,
+			costPerTurn: c.costPerTurn,
+			counts: { skills: b.skills.length, prompts: b.prompts.length, tools: b.tools.length },
+			packages: b.packages,
+			mcpServers: b.mcpServers,
+		};
+	}
+
+	/** v0.19.7 状态数据（human 渲染与 --json 共用） */
+	function statusPayload(
 		cfg: ScenesFile,
-		opts?: { tools?: ToolMeta[] },
-	): BudgetDelta {
-		const a = estimateBudget(cfg, from, opts);
-		const b = estimateBudget(cfg, to, opts);
+		active: string | null,
+		opts?: { tools?: ToolMeta[]; model?: ModelBudgetContext },
+	): SceneStatusPayload {
+		const proj = loadProjectState();
+		const user = loadUserState();
+		// 陈旧 state（激活场景已删除）不能让只读命令崩溃：按仅通用层体检
+		const safeActive = active && cfg.scenes?.[active] ? active : null;
+		const target = computeTarget(safeActive, cfg);
+		const budget = estimateBudget(cfg, safeActive, { tools: opts?.tools });
+		return {
+			projectSceneFile: fs.existsSync(paths.projectScenesFile) ? paths.projectScenesFile : null,
+			projectScene: proj.active,
+			globalScene: user.active,
+			effectiveScene: active,
+			activeMissing: Boolean(active && !cfg.scenes?.[active]),
+			scope: effectiveScope(),
+			packages: target.packages.map(specOf),
+			skills: target.skills,
+			prompts: target.prompts,
+			mcpServers: Object.keys(target.mcpServers),
+			budget: toBudgetPayload(budget, opts?.model),
+			availableScenes: Object.keys(cfg.scenes ?? {}),
+			anchors: (user.anchors ?? []).map(specOf),
+			collisions: findSpecCollisions(cfg),
+		};
+	}
+
+	/** v0.19.7 对比数据（human 渲染与 --json 共用） */
+	function measurePayload(
+		current: string | null,
+		target: string | null,
+		cfg: ScenesFile,
+		opts?: { tools?: ToolMeta[]; model?: ModelBudgetContext },
+	): MeasurePayload {
+		const safe = (n: string | null) => (n && cfg.scenes?.[n] ? n : null);
+		const a = estimateBudget(cfg, safe(current), { tools: opts?.tools });
+		const b = estimateBudget(cfg, safe(target), { tools: opts?.tools });
+		a.scene = current;
+		b.scene = target;
 		const tokenDelta = b.totalTokens - a.totalTokens;
 		return {
-			from: a,
-			to: b,
-			tokenDelta,
-			tokenPercent: a.totalTokens > 0 ? Math.round((tokenDelta / a.totalTokens) * 100) : null,
-			toolDelta: b.tools.length - a.tools.length,
+			current: toBudgetPayload(a, opts?.model),
+			target: toBudgetPayload(b, opts?.model),
+			currentMissing: Boolean(current && !cfg.scenes?.[current]),
+			targetMissing: Boolean(target && !cfg.scenes?.[target]),
+			delta: {
+				tokens: tokenDelta,
+				percent: a.totalTokens > 0 ? Math.round((tokenDelta / a.totalTokens) * 100) : null,
+				tools: b.tools.length - a.tools.length,
+			},
 		};
 	}
 
@@ -3810,10 +3952,14 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		readLock,
 		writeLock,
 		lockDrift,
+		estimateTokens,
 		estimateBudget,
-		diffBudget,
 		formatTokens,
-		formatBudget,
+		budgetContext,
+		formatPercent,
+		formatCost,
+		statusPayload,
+		measurePayload,
 		searchRegistry,
 		addFromRepo,
 		registryList,
@@ -3894,7 +4040,7 @@ function getCommandGroups(): Array<{
 			commands: [
 				{ name: "doctor", description: t("diagnose config & state", "体检配置与状态") },
 				{ name: "diff", args: "<scene>", description: t("switch preview", "切换预览") },
-				{ name: "measure", args: "[scene]", description: t("budget comparison", "预算对比") },
+				{ name: "measure", args: "[scene] [--json]", description: t("budget comparison", "预算对比") },
 				{ name: "stats", description: t("usage dashboard", "用量仪表盘") },
 				{ name: "history", description: t("recent switches", "最近切换") },
 			],
@@ -4114,9 +4260,16 @@ export default function (pi: ExtensionAPI) {
 			const toBudget = core.estimateBudget(cfg, name, name === from ? { tools: runtimeToolsForBudget() } : undefined);
 			const tokenDelta = toBudget.totalTokens - fromBudget.totalTokens;
 			const toolDelta = toBudget.tools.length - fromBudget.tools.length;
+			const ctxInfo = core.budgetContext(toBudget, modelBudgetContext(ctx));
+			const pct = core.formatPercent(ctxInfo.contextPercent);
+			const cost = core.formatCost(ctxInfo.costPerTurn);
+			const ctxSuffix = [pct ? t(`≈${pct} ctx`, `≈${pct} 上下文`) : "", cost ? t(`≈${cost}/turn`, `≈${cost}/轮`) : ""]
+				.filter(Boolean)
+				.join(" · ");
+			const ctxSuffixText = ctxSuffix ? ` · ${ctxSuffix}` : "";
 			receipt = t(
-				`\n  est. tokens: ~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)} (${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}) · tools ${signOf(toolDelta)}${Math.abs(toolDelta)}`,
-				`\n  估算 tokens：~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)}（${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}）· tools ${signOf(toolDelta)}${Math.abs(toolDelta)}`,
+				`\n  est. tokens: ~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)} (${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}) · tools ${signOf(toolDelta)}${Math.abs(toolDelta)}${ctxSuffixText}`,
+				`\n  估算 tokens：~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)}（${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}）· tools ${signOf(toolDelta)}${Math.abs(toolDelta)}${ctxSuffixText}`,
 			);
 		} catch { /* 估算失败不阻断切换 */ }
 		ctx.ui.notify(
@@ -4200,7 +4353,7 @@ export default function (pi: ExtensionAPI) {
 		// 热路径一级
 		const hot: Array<[string, string]> = [
 			["off", t("common layer only (scenes off)", "仅通用层（关闭场景）")],
-			["status", t("active scene, effective resources, budget", "当前场景与生效资源、预算")],
+			["status", t("active scene, effective resources, budget (--json)", "当前场景与生效资源、预算（--json）")],
 			["undo", t("undo the last switch", "撤销上一次切换")],
 			["help", t("grouped command overview", "分组命令总览")],
 		];
@@ -4321,6 +4474,11 @@ export default function (pi: ExtensionAPI) {
 				}
 			}
 
+			// v0.19.7 --json 标志：从参数中剥离，供 status/measure 输出机器可读数据
+			const jsonFlag = takeFlag(arg, "--json");
+			const wantJson = jsonFlag.found;
+			if (wantJson) arg = jsonFlag.rest;
+
 			if (arg === "help") {
 				const lines = getCommandGroups().map((g) => {
 					const cmds = g.commands.map((c) => c.name + (c.args ? ` ${c.args}` : "")).join(" · ");
@@ -4398,83 +4556,93 @@ export default function (pi: ExtensionAPI) {
 
 			if (arg === "status") {
 				const cfg = core.loadScenes();
-			const proj = core.loadProjectState();
-			const user = core.loadUserState();
-			const active = core.effectiveActive();
-				const target = core.computeTarget(active, cfg);
-				const budget = core.estimateBudget(cfg, active, { tools: runtimeToolsForBudget() });
-				const collisions = core.findSpecCollisions(cfg);
+				const active = core.effectiveActive();
+				const payload = core.statusPayload(cfg, active, {
+					tools: runtimeToolsForBudget(),
+					model: modelBudgetContext(ctx),
+				});
+				if (wantJson) {
+					emitJson(ctx, payload);
+					return;
+				}
+				const icon = (n: string | null) => (n ? `${cfg.scenes?.[n]?.icon?.trim() || "◆"} ${n}` : t("(none)", "（无）"));
+				const b = payload.budget;
 				const lines = [
+					...(payload.activeMissing
+						? [
+								t(
+									`⚠️ Active scene "${payload.effectiveScene}" is not in scenes.json — showing the common layer`,
+									`⚠️ 激活场景「${payload.effectiveScene}」不在 scenes.json 中——按仅通用层显示`,
+								),
+							]
+						: []),
 					t(
-						`Project scene file: ${fs.existsSync(core.paths.projectScenesFile) ? core.paths.projectScenesFile : "(none, global only)"}`,
-						`项目场景文件：${fs.existsSync(core.paths.projectScenesFile) ? core.paths.projectScenesFile : "（无，仅全局层）"}`,
+						`Project scene file: ${payload.projectSceneFile ?? "(none, global only)"}`,
+						`项目场景文件：${payload.projectSceneFile ?? "（无，仅全局层）"}`,
 					),
 					t(
-						`Project scene (${core.paths.projectDir}): ${proj.active ? `${cfg.scenes?.[proj.active]?.icon?.trim() || "◆"} ${proj.active}` : "(none)"}`,
-						`项目场景（${core.paths.projectDir}）：${proj.active ? `${cfg.scenes?.[proj.active]?.icon?.trim() || "◆"} ${proj.active}` : "（无）"}`,
+						`Project scene (${core.paths.projectDir}): ${icon(payload.projectScene)}`,
+						`项目场景（${core.paths.projectDir}）：${icon(payload.projectScene)}`,
 					),
 					t(
-						`Global scene (--global): ${user.active ? `${cfg.scenes?.[user.active]?.icon?.trim() || "◇"} ${user.active}` : "(none)"}`,
-						`全局场景（--global）：${user.active ? `${cfg.scenes?.[user.active]?.icon?.trim() || "◇"} ${user.active}` : "（无）"}`,
+						`Global scene (--global): ${payload.globalScene ? `${cfg.scenes?.[payload.globalScene]?.icon?.trim() || "◇"} ${payload.globalScene}` : "(none)"}`,
+						`全局场景（--global）：${payload.globalScene ? `${cfg.scenes?.[payload.globalScene]?.icon?.trim() || "◇"} ${payload.globalScene}` : "（无）"}`,
 					),
 					t(
-						`Effective scene: ${active ? `${cfg.scenes?.[active]?.icon?.trim() || "◆"} ${active}` : "(none, common layer only)"}`,
-						`生效场景：${active ? `${cfg.scenes?.[active]?.icon?.trim() || "◆"} ${active}` : "（无，仅通用层）"}`,
+						`Effective scene: ${payload.effectiveScene ? icon(payload.effectiveScene) : "(none, common layer only)"}`,
+						`生效场景：${payload.effectiveScene ? icon(payload.effectiveScene) : "（无，仅通用层）"}`,
 					),
 					t(
-						`Packages (${target.packages.length}): ${target.packages.map(specOf).join(", ") || "—"}`,
-						`生效 packages（${target.packages.length}）：${target.packages.map(specOf).join(", ") || "—"}`,
+						`Packages (${payload.packages.length}): ${payload.packages.join(", ") || "—"}`,
+						`生效 packages（${payload.packages.length}）：${payload.packages.join(", ") || "—"}`,
 					),
 					t(
-						`Skills (${target.skills.length}): ${target.skills.join(", ") || "—"}`,
-						`生效 skills（${target.skills.length}）：${target.skills.join(", ") || "—"}`,
+						`Skills (${payload.skills.length}): ${payload.skills.join(", ") || "—"}`,
+						`生效 skills（${payload.skills.length}）：${payload.skills.join(", ") || "—"}`,
 					),
 					t(
-						`Prompt templates (${target.prompts.length}, via resources_discover): ${target.prompts.join(", ") || "—"}`,
-						`生效 prompt 模板（${target.prompts.length}，resources_discover 注入）：${target.prompts.join(", ") || "—"}`,
+						`Prompt templates (${payload.prompts.length}, via resources_discover): ${payload.prompts.join(", ") || "—"}`,
+						`生效 prompt 模板（${payload.prompts.length}，resources_discover 注入）：${payload.prompts.join(", ") || "—"}`,
 					),
 					t(
-						`MCP servers (${Object.keys(target.mcpServers).length}): ${Object.keys(target.mcpServers).join(", ") || "—"}`,
-						`生效 MCP servers（${Object.keys(target.mcpServers).length}）：${Object.keys(target.mcpServers).join(", ") || "—"}`,
+						`MCP servers (${payload.mcpServers.length}): ${payload.mcpServers.join(", ") || "—"}`,
+						`生效 MCP servers（${payload.mcpServers.length}）：${payload.mcpServers.join(", ") || "—"}`,
 					),
-					t(
-						`Estimated prompt tokens: ~${core.formatTokens(budget.totalTokens)} (skills ~${core.formatTokens(budget.skillTokens)} · prompts ~${core.formatTokens(budget.promptTokens)} · tools ~${core.formatTokens(budget.toolTokens)}${budget.approximate ? ", tools estimated statically" : ""})`,
-						`估算 prompt tokens：~${core.formatTokens(budget.totalTokens)}（skills ~${core.formatTokens(budget.skillTokens)} · prompts ~${core.formatTokens(budget.promptTokens)} · tools ~${core.formatTokens(budget.toolTokens)}${budget.approximate ? "，tools 静态估算" : ""}）`,
-					),
-					budget.packages.length
+					budgetLine(b),
+					b.packages.length
 						? t(
-								`Packages: ${budget.packages
+								`Packages: ${b.packages
 									.map(
 										(p) =>
 											`${p.spec}${p.version ? `@${p.version}` : ""}${p.installed ? "" : t(" (not installed)", "（未安装）")}${p.sizeBytes ? ` ${(p.sizeBytes / 1048576).toFixed(1)}MB` : ""}${p.shared ? ` [${t("shared", "共享")}]` : ""}${p.project ? ` [${t("project", "项目")}]` : ""}`,
 									)
 									.join(" · ")}`,
-								`包重量：${budget.packages
+								`包重量：${b.packages
 									.map(
 										(p) =>
-											`${p.spec}${p.version ? `@${p.version}` : ""}${p.installed ? "" : "（未安装）"}${p.sizeBytes ? ` ${(p.sizeBytes / 1048576).toFixed(1)}MB` : ""}${p.shared ? " [共享]" : ""}`,
+											`${p.spec}${p.version ? `@${p.version}` : ""}${p.installed ? "" : "（未安装）"}${p.sizeBytes ? ` ${(p.sizeBytes / 1048576).toFixed(1)}MB` : ""}${p.shared ? " [共享]" : ""}${p.project ? " [项目]" : ""}`,
 									)
 									.join(" · ")}`,
 							)
 						: t("Packages: —", "包重量：—"),
 					t(
-						`Available scenes: ${Object.keys(cfg.scenes ?? {}).join(", ") || "—"}`,
-						`可用场景：${Object.keys(cfg.scenes ?? {}).join(", ") || "—"}`,
+						`Available scenes: ${payload.availableScenes.join(", ") || "—"}`,
+						`可用场景：${payload.availableScenes.join(", ") || "—"}`,
 					),
 				];
-				if ((user.anchors?.length ?? 0) > 0) {
+				if (payload.anchors.length > 0) {
 					lines.push(
 						t(
-							`Asset anchors (zero-exposure, shared global cache): ${user.anchors!.map(specOf).join(", ")}`,
-							`资产锚点（零暴露，全局缓存共享）：${user.anchors!.map(specOf).join(", ")}`,
+							`Asset anchors (zero-exposure, shared global cache): ${payload.anchors.join(", ")}`,
+							`资产锚点（零暴露，全局缓存共享）：${payload.anchors.join(", ")}`,
 						),
 					);
 				}
-				if (collisions.length > 0) {
+				if (payload.collisions.length > 0) {
 					lines.push(
 						t(
-							`⚠️ same package, multiple spellings (first wins): ${collisions.map((c) => `${c.id}(${c.entries.map((e) => e.spec).join("|")})`).join(", ")}`,
-							`⚠️ 同包多种写法（已按首个生效）：${collisions.map((c) => `${c.id}(${c.entries.map((e) => e.spec).join("|")})`).join("、")}`,
+							`⚠️ same package, multiple spellings (first wins): ${payload.collisions.map((c) => `${c.id}(${c.entries.map((e) => e.spec).join("|")})`).join(", ")}`,
+							`⚠️ 同包多种写法（已按首个生效）：${payload.collisions.map((c) => `${c.id}(${c.entries.map((e) => e.spec).join("|")})`).join("、")}`,
 						),
 					);
 				}
@@ -4729,21 +4897,40 @@ export default function (pi: ExtensionAPI) {
 					return;
 				}
 				const current = core.effectiveActive();
-				const d = core.diffBudget(current, target, cfg, { tools: runtimeToolsForBudget() });
-				const pct = d.tokenPercent === null ? "" : ` (${d.tokenPercent >= 0 ? "+" : ""}${d.tokenPercent}%)`;
+				const payload = core.measurePayload(current, target, cfg, {
+					tools: runtimeToolsForBudget(),
+					model: modelBudgetContext(ctx),
+				});
+				if (wantJson) {
+					emitJson(ctx, payload);
+					return;
+				}
+				const pct = payload.delta.percent === null ? "" : ` (${payload.delta.percent >= 0 ? "+" : ""}${payload.delta.percent}%)`;
+				const cur = payload.current;
+				const nxt = payload.target;
+				const stale = [
+					...(payload.currentMissing
+						? [t(`⚠️ current scene "${current}" is not in scenes.json — compared as common layer`, `⚠️ 当前场景「${current}」不在 scenes.json 中——按仅通用层对比`)]
+						: []),
+					...(payload.targetMissing
+						? [t(`⚠️ target scene "${target}" is not in scenes.json`, `⚠️ 目标场景「${target}」不在 scenes.json 中`)]
+						: []),
+				];
 				ctx.ui.notify(
 					t(
 						[
-							`Current: ${current ?? "common layer only"} ${core.formatBudget(d.from)}`,
-							`Target: ${target ?? "common layer only"} ${core.formatBudget(d.to)}`,
-							`Delta: ${signOf(d.tokenDelta)}${core.formatTokens(Math.abs(d.tokenDelta))} tokens${pct} · tools ${signOf(d.toolDelta)}${Math.abs(d.toolDelta)}`,
-							"(characters ÷ 4 estimate; tools prefer the runtime registry)",
+							...stale,
+							`Current: ${current ?? "common layer only"} ${budgetLine(cur)}`,
+							`Target: ${target ?? "common layer only"} ${budgetLine(nxt)}`,
+							`Delta: ${signOf(payload.delta.tokens)}${core.formatTokens(Math.abs(payload.delta.tokens))} tokens${pct} · tools ${signOf(payload.delta.tools)}${Math.abs(payload.delta.tools)}`,
+							"(CJK-aware estimate; tools prefer the runtime registry)",
 						].join("\n"),
 						[
-							`当前：${current ?? "仅通用层"} ${core.formatBudget(d.from)}`,
-							`目标：${target ?? "仅通用层"} ${core.formatBudget(d.to)}`,
-							`差值：${signOf(d.tokenDelta)}${core.formatTokens(Math.abs(d.tokenDelta))} tokens${pct} · tools ${signOf(d.toolDelta)}${Math.abs(d.toolDelta)}`,
-							"（字符数 ÷ 4 估算；tools 优先用运行时注册表）",
+							...stale,
+							`当前：${current ?? "仅通用层"} ${budgetLine(cur)}`,
+							`目标：${target ?? "仅通用层"} ${budgetLine(nxt)}`,
+							`差值：${signOf(payload.delta.tokens)}${core.formatTokens(Math.abs(payload.delta.tokens))} tokens${pct} · tools ${signOf(payload.delta.tools)}${Math.abs(payload.delta.tools)}`,
+							"（中文按 1 token/字估算；tools 优先用运行时注册表）",
 						].join("\n"),
 					),
 					"info",
@@ -4976,6 +5163,49 @@ export default function (pi: ExtensionAPI) {
 	let toolMapCache: { at: number; value: { tools: Map<string, string>; commands: Map<string, string> } } | null = null;
 	// v0.16：运行时工具注册表归因（比静态扫描可靠；静态扫描仅作 command/降级兜底）
 	let runtimeToolMap: Map<string, string> | null = null;
+	/** v0.19.7 从 ctx.model 提取预算上下文（缺失字段不传） */
+	function modelBudgetContext(ctx: any): ModelBudgetContext | undefined {
+		const m = ctx?.model;
+		if (!m) return undefined;
+		return {
+			contextWindow: typeof m.contextWindow === "number" ? m.contextWindow : undefined,
+			inputCostPerMillion: typeof m?.cost?.input === "number" ? m.cost.input : undefined,
+		};
+	}
+
+	/** 整词 flag 剥离（#51 教训：绝不触碰参数内部文本） */
+	function takeFlag(input: string, flag: string): { rest: string; found: boolean } {
+		const tokens = input.split(/\s+/).filter(Boolean);
+		if (!tokens.includes(flag)) return { rest: input, found: false };
+		return { rest: input.replace(new RegExp(`(?:^|\\s)${flag}(?:\\s|$)`, "g"), " ").trim(), found: true };
+	}
+
+	/** v0.19.7 --json 输出：非 TUI 模式写 stdout，TUI 给一行可复制通知 */
+	function emitJson(ctx: any, payload: unknown): void {
+		const text = JSON.stringify(payload);
+		const mode = ctx?.mode;
+		if (mode === "print" || mode === "rpc" || mode === "json") {
+			console.log(text);
+			return;
+		}
+		ctx.ui.notify(text, "info");
+	}
+
+	/** v0.19.7 预算行（含上下文占比与每轮成本，human 输出用） */
+	function budgetLine(
+		b: Pick<BudgetPayload, "totalTokens" | "skillTokens" | "promptTokens" | "toolTokens" | "approximate" | "contextPercent" | "costPerTurn">,
+	): string {
+		const pct = core.formatPercent(b.contextPercent);
+		const cost = core.formatCost(b.costPerTurn);
+		const extra = [pct ? t(`≈${pct} of context`, `≈${pct} 上下文`) : "", cost ? t(`≈${cost}/turn`, `≈${cost}/轮`) : ""]
+			.filter(Boolean)
+			.join(" · ");
+		return t(
+			`Estimated prompt tokens: ~${core.formatTokens(b.totalTokens)} (skills ~${core.formatTokens(b.skillTokens)} · prompts ~${core.formatTokens(b.promptTokens)} · tools ~${core.formatTokens(b.toolTokens)}${b.approximate ? ", tools estimated statically" : ""})${extra ? ` · ${extra}` : ""}`,
+			`估算 prompt tokens：~${core.formatTokens(b.totalTokens)}（skills ~${core.formatTokens(b.skillTokens)} · prompts ~${core.formatTokens(b.promptTokens)} · tools ~${core.formatTokens(b.toolTokens)}${b.approximate ? "，tools 静态估算" : ""}）${extra ? ` · ${extra}` : ""}`,
+		);
+	}
+
 	function getRuntimeToolMap(): Map<string, string> {
 		if (runtimeToolMap) return runtimeToolMap;
 		runtimeToolMap = new Map();

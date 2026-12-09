@@ -5,6 +5,15 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.19.7 (2026-12-09)
+
+- **Budget 2.0 — honest numbers**:
+  - **CJK-aware estimation** — CJK code points (Han, kana, Hangul, CJK punctuation/fullwidth forms) count as 1 token each, everything else as 1/4. Chinese descriptions were underestimated ~5× by the old `characters ÷ 4` formula; Latin results are unchanged.
+  - **Context share and per-turn cost** — status, measure and the switch receipt read `ctx.model.contextWindow` and `ctx.model.cost.input` and show `≈X% of context` and `≈$Y/turn` when available.
+  - **`--json`** — `/scene status --json` and `/scene measure [name] --json` emit one JSON payload (stdout in print/RPC/JSON modes, a copyable one-line notification in TUI). Human and JSON output derive from the same payload.
+  - **Stale state is safe** — status/measure no longer crash when the active scene was removed from `scenes.json`; they fall back to the common layer and warn.
+  - Docs: release version and test count corrected, roadmap ordered, budget section updated.
+
 ### v0.19.6 (2026-12-09)
 
 - **Fix: budget estimates now count git-bundle skills** — object-form entries with `skills` globs (the curated presets' main skill source) contributed `~0` to `/scene status` estimates because the estimator only counted scene skill *directories*. It now enumerates `SKILL.md` files matched by the globs inside the cloned bundle, so a 20-skill coding scene no longer estimates as zero.

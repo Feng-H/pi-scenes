@@ -1659,16 +1659,16 @@ test("v0.18 budget：运行时工具元数据优先，approximate=false", () => 
 	assert.equal(b.approximate, false);
 });
 
-test("v0.18 budget：diffBudget 计算 token 差值", () => {
+test("v0.18/v0.19.7 budget：measurePayload 计算 token 差值", () => {
 	const { core } = tmpBase();
 	const skillDir = path.join(core.paths.scenesRoot, "office", "skills");
 	fs.mkdirSync(path.join(skillDir, "demo"), { recursive: true });
 	fs.writeFileSync(path.join(skillDir, "demo", "SKILL.md"), "---\nname: demo\ndescription: x\n---\n");
 	core.saveScenes({ scenes: { office: { skills: [skillDir] }, writing: {} } });
-	const d = core.diffBudget("office", "writing", core.loadScenes());
-	assert.ok(d.tokenDelta < 0, "writing 更轻");
-	assert.equal(d.toolDelta, 0);
-	assert.ok(d.tokenPercent !== null);
+	const d = core.measurePayload("office", "writing", core.loadScenes());
+	assert.ok(d.delta.tokens < 0, "writing 更轻");
+	assert.equal(d.delta.tools, 0);
+	assert.ok(d.delta.percent !== null);
 });
 
 // ── v0.18 T3：切换历史 ─────────────────────────────────────────────────
@@ -2025,4 +2025,50 @@ test("v0.19.6 toolSourcePackage：symlink store 用 realpath 对齐", async () =
 	const symPath = path.join(symNpm, "node_modules", "pi-real", "index.js");
 	assert.ok(fs.existsSync(symPath), "symlink 生效");
 	assert.equal(core.toolSourcePackage(symPath), "pi-real", "realpath 归因");
+});
+
+// ── v0.19.7：CJK 估算 / 上下文占比 / 成本 ─────────────────────────────
+test("v0.19.7 estimateTokens：CJK 按 1 token/字，拉丁 1/4，混合相加", () => {
+	const { core } = tmpBase();
+	const zh = "办公：文档解析与生成、内部沟通"; // 15 个码点
+	assert.equal(core.estimateTokens(zh), 15, "中文不再被 4 除");
+	const en = "Office: document parsing & generation, internal comms"; // 53 chars
+	assert.equal(core.estimateTokens(en), Math.ceil(en.length / 4));
+	const mixed = "abc中文";
+	assert.equal(core.estimateTokens(mixed), Math.ceil(2 + 3 / 4));
+	assert.equal(core.estimateTokens(""), 1, "空串至少 1");
+});
+
+test("v0.19.7 budgetContext：占比与每轮成本，字段缺失为 null", () => {
+	const { core } = tmpBase();
+	const budget = { totalTokens: 929 };
+	const withModel = core.budgetContext(budget, { contextWindow: 200000, inputCostPerMillion: 3 });
+	assert.ok(Math.abs((withModel.contextPercent ?? 0) - 0.4645) < 0.001, JSON.stringify(withModel));
+	assert.ok(Math.abs((withModel.costPerTurn ?? 0) - 0.002787) < 1e-6, JSON.stringify(withModel));
+	const noModel = core.budgetContext(budget, undefined);
+	assert.equal(noModel.contextPercent, null);
+	assert.equal(noModel.costPerTurn, null);
+	const partial = core.budgetContext(budget, { contextWindow: 128000 });
+	assert.ok(partial.contextPercent !== null);
+	assert.equal(partial.costPerTurn, null);
+});
+
+test("v0.19.7 statusPayload / measurePayload：可序列化且字段齐全", () => {
+	const { core } = tmpBase();
+	core.saveScenes({
+		common: { packages: [] },
+		scenes: { office: { description: "o", packages: [], skills: [] }, writing: { description: "w", packages: [], skills: [] } },
+	});
+	const status = core.statusPayload(core.loadScenes(), "office", { model: { contextWindow: 100000, inputCostPerMillion: 1 } });
+	assert.equal(status.effectiveScene, "office");
+	assert.ok(Array.isArray(status.availableScenes));
+	assert.equal(typeof status.budget.totalTokens, "number");
+	assert.ok(status.budget.contextPercent !== null);
+	JSON.stringify(status); // 可序列化
+
+	const m = core.measurePayload("office", "writing", core.loadScenes());
+	assert.equal(m.current.scene, "office");
+	assert.equal(m.target.scene, "writing");
+	assert.equal(typeof m.delta.tokens, "number");
+	JSON.stringify(m);
 });

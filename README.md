@@ -39,7 +39,7 @@ pi install npm:pi-scenes     # install
 | **Visible** | Token budget estimates, switch receipts, history + undo, stats TUI |
 | **Safe** | Only touches entries it injected; transactional writes; `/scene undo`; `/scene doctor` |
 | **i18n** | English default; `PI_SCENES_LANG=zh` for Chinese |
-| **Requires** | Node ≥ 22 · pi 1.8+ · 135 tests, MIT |
+| **Requires** | Node ≥ 22 · pi 1.8+ · 142 tests, MIT |
 
 > **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene search`, `/scene add`), `scenes.lock`, approximate token budget per scene (`/scene status`, `/scene measure`), switch history with undo, usage-driven self-evolution, and a `doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
 
@@ -211,8 +211,10 @@ Scenes can live in the repo, not just on your machine.
 
 The point of scenes is saved context; v0.18 makes it visible.
 
-- **Estimate** — `/scene status` shows `~X tokens` for the active scene, split into skills (SKILL.md name + description), prompts (command name + description) and tools (runtime registry JSON when active, static fallback otherwise). The formula is characters ÷ 4, rounded up, and is labelled approximate.
+- **Estimate** — `/scene status` shows `~X tokens` for the active scene, split into skills (SKILL.md name + description), prompts (command name + description) and tools (runtime registry JSON when active, static fallback otherwise). The formula is **CJK-aware**: CJK code points count as 1 token, other characters as ¼, rounded up, and is labelled approximate.
 - **Compare** — `/scene measure [name]` compares the current scene with a target scene, or with the common layer when no name is given. It reports absolute and percentage token delta plus tool delta.
+- **Context and cost** — when the active model exposes a context window and input price, status/measure/receipt also show `≈X% of context` and `≈$Y/turn`.
+- **`--json`** — `/scene status --json` and `/scene measure [name] --json` emit one JSON payload (stdout in print/RPC/JSON modes; a copyable line in TUI) for scripts and AI agents.
 - **Receipt** — every switch reports `估算 tokens: 5.1k → 3.4k (-1.7k) · tools -4`, so you can tell whether the switch helped.
 - **History** — `/scene history` lists recent switches; `/scene undo` returns to the previous scene with the original scope (project/global).
 - **Stats panel** — `/scene stats` opens a scrollable TUI panel with scene sessions, top resources, reflection hit rate, suggestion cooldown and recent switches. Outside TUI mode it falls back to a text notification.
@@ -430,7 +432,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, and [docs/PRESET-GUIDE.
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 124 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, command-layer smoke
+npm test          # node:test, 142 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, command-layer smoke
 npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
 npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
@@ -439,7 +441,7 @@ Tests isolate via the `PI_SCENES_DIR` env var — your real `~/.pi/agent` is nev
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.19.1**.
+See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.19.7**.
 
 ## Roadmap
 

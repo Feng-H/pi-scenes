@@ -39,7 +39,7 @@ pi install npm:pi-scenes     # 安装
 | **可见** | token 预算估算、切换回执、历史 + undo、stats TUI |
 | **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene doctor` |
 | **多语言** | 默认英文；`PI_SCENES_LANG=zh` 切中文 |
-| **要求** | Node ≥ 22 · pi 1.8+ · 135 个测试 · MIT |
+| **要求** | Node ≥ 22 · pi 1.8+ · 142 个测试 · MIT |
 
 > **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene search`、`/scene add`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 
@@ -240,8 +240,10 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 
 场景的价值是省上下文；v0.18 把它变成看得见的数字。
 
-- **估算**——`/scene status` 显示当前场景的 `~X tokens`，拆成 skills（SKILL.md 的 name + description）、prompts（命令名 + description）与 tools（激活时用运行时注册表 JSON，否则静态回退）。公式是字符数 ÷ 4 向上取整，明确标注为估算。
+- **估算**——`/scene status` 显示当前场景的 `~X tokens`，拆成 skills（SKILL.md 的 name + description）、prompts（命令名 + description）与 tools（激活时用运行时注册表 JSON，否则静态回退）。公式 **CJK-aware**：中日韩码点按 1 token、其余按 ¼，向上取整，明确标注为估算（中文不再被低估约 5 倍）。
 - **对比**——`/scene measure [名]` 对比当前场景与目标场景；不带参数时对比仅通用层。报告绝对/百分比 token 差值与 tool 差值。
+- **上下文与成本**——当活动模型暴露上下文窗口与输入价格时，status/measure/回执额外显示 `≈X% 上下文` 与 `≈$Y/轮`。
+- **`--json`**——`/scene status --json`、`/scene measure [名] --json` 输出单份 JSON（print/RPC/JSON 模式走 stdout；TUI 给一行可复制内容），供脚本与 AI 消费。
 - **切换回执**——每次切换显示 `估算 tokens：5.1k → 3.4k（-1.7k）· tools -4`，一眼看出切换是否更轻。
 - **历史**——`/scene history` 列出最近切换；`/scene undo` 按原作用域（项目/全局）回到上一个场景。
 - **统计面板**——`/scene stats` 打开可滚动 TUI 面板：场景会话、资源调用 Top、反思命中率、提示冷却与最近切换；非 TUI 模式自动降级为文本通知。
@@ -425,7 +427,7 @@ PI_SCENES_LANG=zh          # 环境变量
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，124 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
+npm test          # node:test，142 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + command 层冒烟
 npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
 npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```
@@ -437,7 +439,7 @@ npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 MIT
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.19.1**。
+见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.19.7**。
 
 ## 路线图
 
