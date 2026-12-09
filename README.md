@@ -40,7 +40,7 @@ pi install npm:pi-scenes     # install
 | **Safe** | Only touches entries it injected; transactional writes; `/scene undo`; `/scene doctor` |
 | **i18n** | English default; `PI_SCENES_LANG=zh` for Chinese |
 | **Platforms** | macOS · Linux · Windows (CI-tested; Termux untested) |
-| **Requires** | Node ≥ 22 · pi 1.8+ · 153 tests, MIT |
+| **Requires** | Node ≥ 22 · pi 1.8+ · 172 tests, MIT |
 
 > **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene search`, `/scene add`), `scenes.lock`, approximate token budget per scene (`/scene status`, `/scene measure`), switch history with undo, usage-driven self-evolution, and a `doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
 
@@ -91,7 +91,7 @@ Then `/reload` and `/scene` is live.
 
 /scene info …          # doctor · diff <name> · measure [name] · stats · history
 /scene config …        # init [--minimal|--project] · presets · migrate · suggest · evolve · update-assets · lock · lang
-/scene registry …      # search [query] · add owner/repo
+/scene registry …      # search [query] · add owner/repo · validate
 /scene share …         # export <name> · import <file|dir|url>
 ```
 
@@ -114,7 +114,7 @@ Group details:
 /scene config lock            # write scenes.lock (npm versions + git commits)
 /scene config lang zh         # switch UI language (persisted; en to switch back)
 
-/scene registry search [query]  # community presets (Feng-H/pi-scenes-presets)
+/scene registry search [query]  # community presets (interactive picker in TUI)
 /scene registry add owner/repo  # install a scene straight from a repo
 
 /scene share export <name> --format json|dir|claude [--out <path>]
@@ -388,6 +388,7 @@ Scenes are discoverable and installable from GitHub — plain HTTPS, no accounts
 - **`/scene search [query]`** — lists presets from [`Feng-H/pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) (name, icon, description; matched across keywords). Built-in entries print their built-in name instead.
 - **`/scene add owner/repo`** — installs a scene straight from a repository. Resolution tries `scene.json` → `scenes.json` → Claude plugin on `main` (then `master`); `owner/repo#ref` pins the ref, and GitHub `tree/<ref>/<subdir>` URLs work too. Defaults to the project layer; `--global` and `--as` behave as in `/scene import`.
 - **Extra registries** — add `"registries": ["owner/registry-repo"]` to `scenes.json` to search additional indexes.
+- **`/scene registry validate [registry|--all] [--remote]`** — pre-flight an index before submitting or trusting it: name pattern, duplicates, description length, source shape, `ref`/`path` safety. `--remote` also probes each source with `git ls-remote`; `--json` for scripts.
 
 Submit your own via a PR to the registry repo — see [`docs/PRESET-GUIDE.md`](docs/PRESET-GUIDE.md).
 
@@ -432,7 +433,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, and [docs/PRESET-GUIDE.
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 153 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, Windows spawn shims, command-layer smoke
+npm test          # node:test, 172 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, Windows spawn shims, search payload/panel, registry validation, command-layer smoke
 npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
 npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
@@ -441,7 +442,7 @@ Tests isolate via the `PI_SCENES_DIR` env var — your real `~/.pi/agent` is nev
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.20.1**.
+See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.20.2**.
 
 ## Roadmap
 

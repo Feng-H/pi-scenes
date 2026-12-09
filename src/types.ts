@@ -198,6 +198,49 @@ export interface SearchResult {
 	registry: string;
 }
 
+/** v0.20.2 搜索行：注册表条目 + 派生状态（文本/TUI/--json 共用） */
+export interface SearchRow {
+	name: string;
+	description?: string;
+	icon?: string;
+	keywords?: string[];
+	registry: string;
+	source: string;
+	ref?: string;
+	path?: string;
+	builtin?: boolean;
+	installed: boolean;
+	/** 可直接交给 addFromRepo 的规格（#ref 或 /tree/<ref>/<path> 形式） */
+	spec: string;
+}
+
+export interface SearchPayload {
+	query: string | null;
+	rows: SearchRow[];
+	errors: string[];
+}
+
+/** v0.20.2 注册表校验 */
+export interface RegistryIssue {
+	level: "error" | "warning";
+	code: string;
+	message: string;
+	index?: number;
+	name?: string;
+}
+
+export interface RegistryValidation {
+	registry: string;
+	ok: boolean;
+	count: number;
+	issues: RegistryIssue[];
+}
+
+export interface ValidatePayload {
+	ok: boolean;
+	registries: RegistryValidation[];
+}
+
 /** v0.18 运行时工具元数据（用于 token 估算） */
 export interface ToolMeta {
 	name: string;

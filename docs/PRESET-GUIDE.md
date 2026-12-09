@@ -50,6 +50,20 @@ Before opening a preset issue or PR:
 - [ ] Description is English by default and has a Chinese variant.
 - [ ] No plaintext secrets in `mcpServers`.
 
+## Validate before you open a PR
+
+Run the same rules locally before opening a PR:
+
+```bash
+/scene registry validate --remote          # every configured registry
+/scene registry validate owner/repo#main   # one index
+/scene registry validate --all --json      # machine-readable
+```
+
+Offline rules (always on): `name` matches `^[a-z0-9][a-z0-9-]*$` and is unique, `description` is required (error above 160 chars, warning above 100), `source` is `owner/repo` or `https://…` with no whitespace, `ref`/`path` stay relative and inside the repo, `keywords` is a string array, unknown keys warn. `--remote` additionally runs `git ls-remote --exit-code <source> HEAD` for each unique source.
+
+The companion registry repo plans to run the same rule set on PRs ([Feng-H/pi-scenes-presets#1](https://github.com/Feng-H/pi-scenes-presets/issues/1)); until that lands, this command is the pre-flight.
+
 ## Submitting
 
 Open a **Preset submission** issue with:

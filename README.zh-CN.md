@@ -40,7 +40,7 @@ pi install npm:pi-scenes     # 安装
 | **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene doctor` |
 | **多语言** | 默认英文；`PI_SCENES_LANG=zh` 切中文 |
 | **平台** | macOS · Linux · Windows（CI 覆盖；Termux 未测试） |
-| **要求** | Node ≥ 22 · pi 1.8+ · 153 个测试 · MIT |
+| **要求** | Node ≥ 22 · pi 1.8+ · 172 个测试 · MIT |
 
 > **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene search`、`/scene add`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 
@@ -94,7 +94,7 @@ pi install git:github.com/Feng-H/pi-scenes
 
 /scene info …          # doctor · diff <名> · measure [名] · stats · history
 /scene config …        # init · presets · migrate · suggest · evolve · update-assets · lock · lang
-/scene registry …      # search [关键词] · add owner/repo
+/scene registry …      # search [关键词] · add owner/repo · validate
 /scene share …         # export <名> · import <文件|目录|URL>
 ```
 
@@ -117,7 +117,7 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene config lock            # 写 scenes.lock（npm 版本 + git commit）
 /scene config lang zh         # 切换界面语言（持久化，en 切回）
 
-/scene registry search [关键词]  # 搜索社区预置（Feng-H/pi-scenes-presets）
+/scene registry search [关键词]  # 搜索社区预置（TUI 下为交互面板）
 /scene registry add owner/repo   # 从仓库直接安装场景
 
 /scene share export <名> --format json|dir|claude [--out <路径>]
@@ -384,6 +384,7 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 - **`/scene search [关键词]`**——列出 [`Feng-H/pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) 里的预置（名称/图标/描述，含关键词匹配）；内置条目会提示直接用内置名字。
 - **`/scene add owner/repo`**——从仓库直接安装场景。解析顺序 `scene.json` → `scenes.json` → Claude 插件，分支先 `main` 后 `master`；`owner/repo#ref` 可固定分支，GitHub 的 `tree/<ref>/<子目录>` URL 也支持。默认装到项目层；`--global` / `--as` 与 `/scene import` 一致。
 - **额外注册表**——在 `scenes.json` 加 `"registries": ["owner/registry-repo"]` 即可搜索更多索引。
+- **`/scene registry validate [registry|--all] [--remote]`**——提交或信任一个索引前先自检：命名规则、重名、描述长度、来源格式、`ref`/`path` 安全。`--remote` 额外用 `git ls-remote` 探测每个来源；`--json` 供脚本消费。
 
 提交自己的预置：往注册表仓库提 PR——见 [`docs/PRESET-GUIDE.md`](docs/PRESET-GUIDE.md)。
 
@@ -428,7 +429,7 @@ PI_SCENES_LANG=zh          # 环境变量
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，153 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + Windows spawn shim + command 层冒烟
+npm test          # node:test，172 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + Windows spawn shim + 搜索载荷/面板 + 注册表校验 + command 层冒烟
 npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
 npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```
@@ -440,7 +441,7 @@ npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 MIT
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.20.1**。
+见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.20.2**。
 
 ## 路线图
 

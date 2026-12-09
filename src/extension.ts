@@ -7,6 +7,7 @@ import { applyLangFromConfig, displaySceneDescription, getLanguage, setLanguage,
 import { canonical, extractText, listSkillChildren, packageIdentity, parseJsonLoose, readJson, signOf, spawnSafe, specOf } from "./util.ts";
 import { applyProposals, computeProposals } from "./evolve.ts";
 import { makeCore } from "./core.ts";
+import { showSearchTui } from "./search-tui.ts";
 
 // ── 扩展入口 ────────────────────────────────────────────────
 
@@ -55,8 +56,9 @@ function getCommandGroups(): Array<{
 			label: t("🌍 registry", "🌍 registry"),
 			description: t("community presets", "社区预置"),
 			commands: [
-				{ name: "search", args: "[query]", description: t("search community presets", "搜索社区预置") },
+				{ name: "search", args: "[query] [--json]", description: t("search community presets", "搜索社区预置") },
 				{ name: "add", args: "<owner/repo>", description: t("install a scene from a repo", "从仓库安装场景") },
+				{ name: "validate", args: "[registry|--all] [--remote] [--json]", description: t("validate a registry index", "校验注册表索引") },
 			],
 		},
 		{
@@ -799,29 +801,62 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "search" || arg.startsWith("search ")) {
 				const query = arg.replace(/^search\s*/, "").trim() || null;
 				const cfg = core.loadScenes();
-				ctx.ui.notify(t("Searching registries…", "正在搜索注册表…"), "info");
-				const { results, errors } = await core.searchRegistry(cfg, query, (globalThis as any).fetch?.bind(globalThis));
+				if (!wantJson) ctx.ui.notify(t("Searching registries…", "正在搜索注册表…"), "info");
+				const payload = await core.searchPayload(cfg, query, (globalThis as any).fetch?.bind(globalThis));
+				if (wantJson) {
+					emitJson(ctx, payload);
+					return;
+				}
+				if (ctx?.mode === "tui" && typeof ctx?.ui?.custom === "function") {
+					const ok = await showSearchTui(ctx, payload, {
+						install: (spec) => core.addFromRepo(spec, { scope: scope === "user" ? "global" : "project" }),
+					});
+					if (ok) return;
+				}
 				const lines: string[] = [];
 				const DEFAULT_REGISTRY = "Feng-H/pi-scenes-presets";
-				for (const { entry, registry } of results.slice(0, 15)) {
-					const icon = entry.icon ? `${entry.icon} ` : "";
-					const addRef = entry.ref ? `#${entry.ref}` : "";
-					const addPath = entry.path ? `/tree/${entry.ref || "main"}/${entry.path}` : "";
-					const builtIn = entry.builtin
-						? t(` (built-in → /scene ${entry.name})`, `（内置 → /scene ${entry.name}）`)
-						: t(` → /scene add ${entry.source}${addRef}${addPath}`, ` → /scene add ${entry.source}${addRef}${addPath}`);
-					const from = registry !== DEFAULT_REGISTRY ? t(` [from ${registry}]`, `（来自 ${registry}）`) : "";
-					lines.push(`${icon}${entry.name} — ${entry.description ?? ""}${builtIn}${from}`);
+				for (const row of payload.rows.slice(0, 15)) {
+					const icon = row.icon ? `${row.icon} ` : "";
+					const builtIn = row.builtin
+						? t(` (built-in → /scene ${row.name})`, `（内置 → /scene ${row.name}）`)
+						: t(` → /scene add ${row.spec}`, ` → /scene add ${row.spec}`);
+					const from = row.registry !== DEFAULT_REGISTRY ? t(` [from ${row.registry}]`, `（来自 ${row.registry}）`) : "";
+					lines.push(`${icon}${row.name} — ${row.description ?? ""}${builtIn}${from}`);
 				}
-				if (results.length === 0 && errors.length === 0) {
+				if (payload.rows.length === 0 && payload.errors.length === 0) {
 					lines.push(t("No matching presets", "没有匹配的预置场景"));
 				}
-				for (const e of errors) lines.push(`⚠️ ${e}`);
+				for (const e of payload.errors) lines.push(`⚠️ ${e}`);
 				ctx.ui.notify(
-					t(`Registry search${query ? `: "${query}"` : ""} — ${results.length} result(s)`, `注册表搜索${query ? `：“${query}”` : ""} — ${results.length} 条结果`),
-					errors.length && results.length === 0 ? "error" : "info",
+					t(`Registry search${query ? `: "${query}"` : ""} — ${payload.rows.length} result(s)`, `注册表搜索${query ? `：“${query}”` : ""} — ${payload.rows.length} 条结果`),
+					payload.errors.length && payload.rows.length === 0 ? "error" : "info",
 				);
-				if (lines.length) ctx.ui.notify(lines.join("\n"), errors.length && results.length === 0 ? "error" : "info");
+				if (lines.length) ctx.ui.notify(lines.join("\n"), payload.errors.length && payload.rows.length === 0 ? "error" : "info");
+				return;
+			}
+
+			if (arg === "validate" || arg.startsWith("validate ")) {
+				const remoteFlag = takeFlag(arg, "--remote");
+				let rest = remoteFlag.rest.replace(/(?:^|\s)--all(?:\s|$)/g, " ").trim();
+				rest = rest.replace(/^validate\s*/, "").trim();
+				const cfg = core.loadScenes();
+				const registries = rest ? [rest] : core.registryList(cfg);
+				const payload = await core.validateRegistries(registries, {
+					remote: remoteFlag.found,
+					fetchImpl: (globalThis as any).fetch?.bind(globalThis),
+				});
+				if (wantJson) {
+					emitJson(ctx, payload);
+					return;
+				}
+				const lines: string[] = [];
+				for (const r of payload.registries) {
+					const head = r.ok ? "✅" : "❌";
+					const issues = r.issues.length ? `, ${r.issues.length} ${t("issue(s)", "个问题")}` : "";
+					lines.push(`${head} ${r.registry} — ${r.count} ${t("preset(s)", "个预置")}${issues}`);
+					for (const i of r.issues) lines.push(`  ${i.level === "error" ? "✖" : "⚠"} ${i.code}: ${i.message}`);
+				}
+				ctx.ui.notify(lines.join("\n"), payload.ok ? "info" : "error");
 				return;
 			}
 

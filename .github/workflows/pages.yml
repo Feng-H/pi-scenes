@@ -22,19 +22,19 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # actions/checkout@v4.2.2
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      # actions/configure-pages@v5 (enablement: self-provision Pages)
+      # actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      # actions/configure-pages@v6 (enablement: self-provision Pages)
       - uses: >-
-          actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
+          actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
         with:
           enablement: true
-      # actions/upload-pages-artifact@v3
+      # actions/upload-pages-artifact@v5
       - uses: >-
           actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         with:
           path: site
-      # actions/deploy-pages@v4
+      # actions/deploy-pages@v5
       - id: deployment
         uses: >-
           actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

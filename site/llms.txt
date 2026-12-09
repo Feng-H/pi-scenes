@@ -24,7 +24,8 @@ A scene bundles extensions, skills, prompt templates and MCP servers. Switching 
 - Scene switching with hot reload and a status-bar badge
 - Project-level `scenes.json` overlay committed per repo (scenes as code)
 - `/scene export` / `/scene import` — portable scene packages; imports and exports Claude Code / Cowork plugins
-- `/scene search` / `/scene add` — community preset registry over plain HTTPS (github.com/Feng-H/pi-scenes-presets)
+- `/scene search` / `/scene add` — community preset registry over plain HTTPS (github.com/Feng-H/pi-scenes-presets); TUI mode opens an interactive picker, `--json` for scripts
+- `/scene registry validate` — index schema/naming/duplicate checks; `--remote` probes source reachability
 - `scenes.lock` — npm versions + git commits with drift detection via `/scene doctor`
 - `/scene status` / `/scene measure` — approximate prompt-token budget per scene
 - `/scene history` / `/scene undo` — switch history and rollback
