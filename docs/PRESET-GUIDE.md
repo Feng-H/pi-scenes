@@ -50,6 +50,20 @@ Before opening a preset issue or PR:
 - [ ] Description is English by default and has a Chinese variant.
 - [ ] No plaintext secrets in `mcpServers`.
 
+## Validate before you open a PR
+
+Run the same checks the registry CI uses:
+
+```bash
+/scene registry validate --remote          # every configured registry
+/scene registry validate owner/repo#main   # one index
+/scene registry validate --all --json      # machine-readable
+```
+
+Offline rules (always on): `name` matches `^[a-z0-9][a-z0-9-]*$` and is unique, `description` is required (error above 160 chars, warning above 100), `source` is `owner/repo` or `https://…` with no whitespace, `ref`/`path` stay relative and inside the repo, `keywords` is a string array, unknown keys warn. `--remote` additionally runs `git ls-remote --exit-code <source> HEAD` for each unique source.
+
+The registry repo runs the same rule set on every PR; a failing entry gets a per-issue annotation instead of landing on `main`.
+
 ## Submitting
 
 Open a **Preset submission** issue with:

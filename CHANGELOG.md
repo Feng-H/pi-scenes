@@ -5,6 +5,14 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.20.2 (2026-12-09)
+
+- **Interactive `/scene search`** — in TUI mode the command opens a two-pane picker: a filterable list on the left, a preview on the right (description, keywords, source, registry, installed state). `↑`/`↓` move, typing filters, `Enter` twice installs through the existing `addFromRepo` pipeline (the panel stays open and marks the row installed), `Esc` cancels/closes. Non-TUI keeps the previous text output; `--json` emits the payload.
+- **One search payload** — `searchPayload()` feeds the text output, the panel and `--json`, so they cannot drift. Rows carry `installed`, `builtin`, `registry` and the resolved source spec.
+- **`/scene registry validate`** — offline schema checks for one registry or `--all`: name pattern, duplicates (within and across registries), description length, source shape, `ref`/`path` safety, keyword types, unknown keys. `--remote` adds `git ls-remote` reachability through `spawnSafe`; `--json` for scripts.
+- **CI** — actions moved to Node 24 (`checkout` v5, `setup-node` v5, `configure-pages` v6), removing the Node 20 deprecation annotations.
+- 166 tests.
+
 ### v0.20.1 (2026-12-09)
 
 - **Windows install flows fixed** — `pi install` and project-local `npm install --prefix` used `spawnSync("pi"/"npm")`; on Windows those are `.cmd` shims and `CreateProcess` does not resolve `PATHEXT`, so both failed with `ENOENT`. New `resolveSpawn()` / `spawnSafe()` in `src/util.ts` route known shims through `cmd.exe /d /s /c` with per-argument quoting; `git` and absolute `.exe` paths keep the direct spawn. POSIX invocations are byte-identical.

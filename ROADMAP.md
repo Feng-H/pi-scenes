@@ -2,7 +2,7 @@
 
 Public roadmap for pi-scenes. Shipped milestones first, then candidate directions.
 
-- **Current release:** v0.20.1 — see [CHANGELOG.md](CHANGELOG.md)
+- **Current release:** v0.20.2 — see [CHANGELOG.md](CHANGELOG.md)
 - **Cadence:** 0.x semver — minor bumps may change behavior, patches do not
 - **Proposing work:** open a [feature request](https://github.com/Feng-H/pi-scenes/issues/new?template=feature_request.md); preset submissions use the [preset template](https://github.com/Feng-H/pi-scenes/issues/new?template=preset_submission.md)
 
@@ -60,6 +60,10 @@ CJK-aware token estimation (Chinese descriptions were underestimated ~5×), cont
 
 `pi` / `npm` install flows now resolve the Windows `.cmd` shims through `cmd.exe`, so `/scene add` and project-local installs work on Windows. CI covers `ubuntu-latest` + `windows-latest` on Node 22/24. Termux remains untested (Linux/ARM, no platform branch).
 
+### v0.20.2 — Discovery
+
+`/scene search` is now an interactive two-pane picker in TUI mode (filter, preview, installed state, install in place) with the text and `--json` paths preserved. One `searchPayload()` feeds all three surfaces. `/scene registry validate` adds offline schema checks and opt-in `--remote` reachability, so a broken community index is caught before install. Registry CI in the companion repo tracks the same rules.
+
 ## Current focus
 
 - Adoption: docs site content, community presets in the registry, spreading the word.
@@ -71,8 +75,6 @@ Ranked by interest; nothing here is scheduled. Open or +1 an issue to influence 
 | Candidate | Why | Risk |
 |---|---|---|
 | Exact token counting | Replace chars ÷ 4 with a real tokenizer; per-model pricing view | Low |
-| Interactive `/scene search` panel | Full-screen picker with previews instead of a text list | Low |
-| Registry CI validation | Lint community-registry PRs automatically (index schema, repo resolvable) | Low |
 | Registry popularity | Usage/download signals in `/scene search` ranking | Medium |
 | Graduate project install | Promote `install: "project"` from experimental; lockfile integration for local installs | Medium-High |
 
