@@ -82,4 +82,5 @@ export * from "../src/presets.ts";
 export * from "../src/scenes-config.ts";
 export * from "../src/evolve.ts";
 export * from "../src/core.ts";
+export * from "../src/search-tui.ts";
 export { default } from "../src/extension.ts";

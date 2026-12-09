@@ -7,6 +7,7 @@ import { applyLangFromConfig, displaySceneDescription, getLanguage, setLanguage,
 import { canonical, extractText, listSkillChildren, packageIdentity, parseJsonLoose, readJson, signOf, spawnSafe, specOf } from "./util.ts";
 import { applyProposals, computeProposals } from "./evolve.ts";
 import { makeCore } from "./core.ts";
+import { showSearchTui } from "./search-tui.ts";
 
 // ── 扩展入口 ────────────────────────────────────────────────
 
@@ -804,6 +805,14 @@ export default function (pi: ExtensionAPI) {
 				if (wantJson) {
 					emitJson(ctx, payload);
 					return;
+				}
+				if (ctx?.mode === "tui" && typeof ctx?.ui?.custom === "function") {
+					const ok = await showSearchTui(ctx, payload, {
+						install: async (spec) => {
+							await core.addFromRepo(spec, { scope: scope === "user" ? "global" : "project" });
+						},
+					});
+					if (ok) return;
 				}
 				const lines: string[] = [];
 				const DEFAULT_REGISTRY = "Feng-H/pi-scenes-presets";
