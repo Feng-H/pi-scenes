@@ -26,7 +26,11 @@ jobs:
         run: node --test "test/*.test.mjs"
         env:
           NODE_OPTIONS: --experimental-strip-types
-      - name: Preset health (offline structure + online upstream)
+      - name: Preset health (offline structure)
+        run: node scripts/preset-health.mjs
+        env:
+          NODE_OPTIONS: --experimental-strip-types
+      - name: Preset health (online upstream)
         if: runner.os == 'Linux'
         run: node scripts/preset-health.mjs --online
         env:

@@ -8,9 +8,9 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 ### v0.20.1 (2026-12-09)
 
 - **Windows install flows fixed** — `pi install` and project-local `npm install --prefix` used `spawnSync("pi"/"npm")`; on Windows those are `.cmd` shims and `CreateProcess` does not resolve `PATHEXT`, so both failed with `ENOENT`. New `resolveSpawn()` / `spawnSafe()` in `src/util.ts` route known shims through `cmd.exe /d /s /c` with per-argument quoting; `git` and absolute `.exe` paths keep the direct spawn. POSIX invocations are byte-identical.
-- **Windows CI** — the test matrix now covers `ubuntu-latest` and `windows-latest` on Node 22/24; `npm test` uses `node --test test/` so Windows shells do not need glob expansion. Online preset health stays on Linux.
+- **Windows CI** — the test matrix now covers `ubuntu-latest` and `windows-latest` on Node 22/24; the test command is the quoted glob `node --test "test/*.test.mjs"`, which Node expands itself, so no shell globbing is involved. The offline preset-health check runs on every OS; the online upstream check stays on Linux. `scripts/preset-health.mjs` uses the same `spawnSafe` helper.
 - **Scope** — Termux is not separately supported or tested: it is Linux/ARM and the code has no platform branch.
-- 7 new `spawn` tests (149 total, default + zh).
+- 11 `spawn` tests, including real `.cmd` execution on Windows (153 total).
 
 ### v0.20.0 (2026-12-09)
 

@@ -87,7 +87,7 @@ test("computeTarget：通用层 ∪ 场景，~ 展开，去重", () => {
 });
 
 function expand(p) {
-	return p.replace(/^~(?=\/|$)/, os.homedir());
+	return p === "~" ? os.homedir() : p.startsWith("~/") ? path.join(os.homedir(), p.slice(2)) : p;
 }
 
 test("resolveScene：extends 链 union + 环检测", () => {
@@ -498,7 +498,9 @@ const DUAL_CFG = {
 
 // 把 <ROOT> 占位符替换为各测试自己的 baseDir（scenesRoot 依赖 baseDir）
 function dualCfg(dir) {
-	return JSON.parse(JSON.stringify(DUAL_CFG).replaceAll("<ROOT>", dir));
+	// JSON.stringify(dir) 会转义 Windows 反斜杠；去掉外层引号后替换进模板再解析
+	const escaped = JSON.stringify(dir).slice(1, -1);
+	return JSON.parse(JSON.stringify(DUAL_CFG).replaceAll("<ROOT>", escaped));
 }
 
 test("v0.9 项目级切换：场景包(含裸 npm)→项目 delta + 全局零暴露锚点；common 留全局", () => {
@@ -669,17 +671,17 @@ test("v0.8 computeTarget：prompts 通用层 ∪ 场景，~ 展开，去重", ()
 	};
 	const t = core.computeTarget("coding", cfg);
 	assert.deepEqual(t.prompts, [
-		`${os.homedir()}/prompts-common`,
+		path.join(os.homedir(), "prompts-common"),
 		"/abs/tpl.md",
-		`${os.homedir()}/.pi/agent/scenes/coding/prompts`,
+		path.join(os.homedir(), ".pi/agent/scenes/coding/prompts"),
 	]);
 	// extends 链 union：子场景含父场景 prompts
 	const t2 = core.computeTarget("coding-debug", cfg);
-	assert.ok(t2.prompts.includes(`${os.homedir()}/prompts-debug`));
-	assert.ok(t2.prompts.includes(`${os.homedir()}/.pi/agent/scenes/coding/prompts`));
+	assert.ok(t2.prompts.includes(path.join(os.homedir(), "prompts-debug")));
+	assert.ok(t2.prompts.includes(path.join(os.homedir(), ".pi/agent/scenes/coding/prompts")));
 	// 仅通用层
 	const t0 = core.computeTarget(null, cfg);
-	assert.deepEqual(t0.prompts, [`${os.homedir()}/prompts-common`, "/abs/tpl.md"]);
+	assert.deepEqual(t0.prompts, [path.join(os.homedir(), "prompts-common"), "/abs/tpl.md"]);
 });
 
 test("v0.8 resolveScene：prompts 沿 extends 链 union", () => {
@@ -736,7 +738,7 @@ test("v0.8 resources_discover 语义：prompts 不写 settings，切走零残留
 	assert.ok(Array.isArray(user.packages) && user.packages.some((e) => e === "npm:pi-lens" || e?.source === "npm:pi-lens"), "包条目正常落 settings（仅 prompts 走动态注入）");
 	// 动态注入源 = computeTarget(active).prompts（切走后 effectiveActive 变化 → 路径自动消失）
 	const active = core.computeTarget(core.effectiveActive(), core.loadScenes());
-	assert.deepEqual(active.prompts, [`${os.homedir()}/my-templates`]);
+	assert.deepEqual(active.prompts, [path.join(os.homedir(), "my-templates")]);
 });
 
 // ── v0.10：vendored 资产指纹与安全更新 ─────────────────────
@@ -2020,7 +2022,13 @@ test("v0.19.6 toolSourcePackage：symlink store 用 realpath 对齐", async () =
 	// symlink store：symlinkDir/npm/node_modules → core.paths.npmDir/node_modules
 	const symNpm = path.join(core.paths.baseDir, "symstore", "npm");
 	fs.mkdirSync(path.dirname(path.join(symNpm, "node_modules")), { recursive: true });
-	fs.symlinkSync(path.join(core.paths.npmDir, "node_modules"), path.join(symNpm, "node_modules"), "dir");
+	try {
+		fs.symlinkSync(path.join(core.paths.npmDir, "node_modules"), path.join(symNpm, "node_modules"), "dir");
+	} catch (e) {
+		// Windows 无 Developer Mode / SeCreateSymbolicLinkPrivilege 时 EPERM
+		if (e && e.code === "EPERM") return t.skip("symlink privilege unavailable");
+		throw e;
+	}
 	// 直接探测：sourcePath 经 symlink store 的路径也能归因
 	const symPath = path.join(symNpm, "node_modules", "pi-real", "index.js");
 	assert.ok(fs.existsSync(symPath), "symlink 生效");

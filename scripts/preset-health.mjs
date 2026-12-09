@@ -20,9 +20,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { makeCore } from "../extensions/scenes.ts";
+import { makeCore, spawnSafe } from "../extensions/scenes.ts";
 
 const online = process.argv.includes("--online");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -175,7 +174,7 @@ if (online) {
 			if (!spec) continue;
 			if (spec.startsWith("npm:")) {
 				const pkg = npmName(spec);
-				const r = spawnSync("npm", ["view", pkg, "version"], { encoding: "utf8", timeout: 30_000 });
+				const r = spawnSafe("npm", ["view", pkg, "version"], { encoding: "utf8", timeout: 30_000 });
 				if (r.status !== 0) failures.push(`${name}: npm package not found: ${pkg}`);
 			} else if (spec.startsWith("git:")) {
 				const url = gitUrl(spec);
@@ -183,7 +182,7 @@ if (online) {
 					failures.push(`${name}: cannot derive git url from ${spec}`);
 					continue;
 				}
-				const r = spawnSync("git", ["ls-remote", "--exit-code", url, "HEAD"], { encoding: "utf8", timeout: 30_000 });
+				const r = spawnSafe("git", ["ls-remote", "--exit-code", url, "HEAD"], { encoding: "utf8", timeout: 30_000 });
 				if (r.status !== 0) failures.push(`${name}: git repo not reachable: ${url}`);
 			}
 		}
@@ -200,7 +199,7 @@ if (online) {
 			if (!url) continue;
 			const dir = path.join(clones, `${name}-${path.basename(url)}`);
 			fs.rmSync(dir, { recursive: true, force: true });
-			const clone = spawnSync(
+			const clone = spawnSafe(
 				"git",
 				["clone", "--depth", "1", "--filter=blob:none", "--no-checkout", url, dir],
 				{ encoding: "utf8", timeout: 120_000 },
@@ -209,7 +208,7 @@ if (online) {
 				failures.push(`${name}: clone failed for ${url}`);
 				continue;
 			}
-			const ls = spawnSync("git", ["-C", dir, "ls-tree", "-r", "--name-only", "HEAD"], {
+			const ls = spawnSafe("git", ["-C", dir, "ls-tree", "-r", "--name-only", "HEAD"], {
 				encoding: "utf8",
 				timeout: 60_000,
 			});

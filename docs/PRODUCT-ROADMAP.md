@@ -184,4 +184,4 @@
 
 ## 10. 版本节奏建议
 
-以 [ROADMAP.md](../../ROADMAP.md) 为准：0.x 节奏，minor 可改行为，patch 只修 bug。每个版本发布前：`node --test test/*.test.mjs` 全过 → `npm pack --dry-run` → 真机验证 → 用户终端 publish（AI 无 TTY 不代发）。
+以 [ROADMAP.md](../../ROADMAP.md) 为准：0.x 节奏，minor 可改行为，patch 只修 bug。每个版本发布前：`node --test "test/*.test.mjs"` 全过 → `npm pack --dry-run` → 真机验证 → 用户终端 publish（AI 无 TTY 不代发）。

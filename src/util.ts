@@ -11,11 +11,17 @@ import type { PackageEntry, ScenesFile } from "./types.ts";
 const WIN_SHIM_COMMANDS = new Set(["pi", "npm", "npx", "pnpm", "yarn"]);
 const CMD_QUOTE_RE = /[\s"&|<>^()]/;
 
-/** 按 cmd.exe 规则给单个参数加引号（空参数 → ""） */
-export function quoteWindowsArg(arg: string): string {
+/** 按 cmd.exe 规则给单个参数加引号（空参数 → ""）
+ *  CRT 规则：引号前与末尾的反斜杠要成对，否则末尾 `\` 会把闭引号吃掉。
+ *  已知局限：cmd 对 `%VAR%` 即使在引号内也会展开，没有可移植的转义；
+ *  现有调用点只传包 spec / 路径，不会出现 `%`。 */
+function quoteWindowsArg(arg: string): string {
 	if (arg === "") return '""';
 	if (!CMD_QUOTE_RE.test(arg)) return arg;
-	return `"${arg.replace(/"/g, '\\"')}"`;
+	const escaped = arg
+		.replace(/(\\*)"/g, (_m, bs: string) => `${bs}${bs}\\"`)
+		.replace(/(\\+)$/, (_m, bs: string) => `${bs}${bs}`);
+	return `"${escaped}"`;
 }
 
 /** 纯函数：决定一条命令在当前平台该怎么 spawn（可注入 platform 以便在 macOS 上测 win32） */
@@ -387,7 +393,7 @@ export function specLocation(spec: string): { kind: "npm" | "git" | "local"; npm
 		if (parts.length >= 3) return { kind: "git", gitDir: path.join(parts[0], ...parts.slice(1)) };
 		return { kind: "npm", npmName: noRef };
 	}
-	if (spec.startsWith("/") || spec.startsWith("./") || spec.startsWith("../")) {
+	if (path.isAbsolute(spec) || /^\.\.?[\\/]/.test(spec)) {
 		return { kind: "local", localPath: spec };
 	}
 	// 裸名视为 npm 包（settings 示例支持 "pi-skills" 这种写法）
