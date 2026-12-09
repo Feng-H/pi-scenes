@@ -39,7 +39,7 @@ pi install npm:pi-scenes     # install
 | **Visible** | Token budget estimates, switch receipts, history + undo, stats TUI |
 | **Safe** | Only touches entries it injected; transactional writes; `/scene undo`; `/scene doctor` |
 | **i18n** | English default; `PI_SCENES_LANG=zh` for Chinese |
-| **Requires** | Node ≥ 22 · pi 1.8+ · 141 tests, MIT |
+| **Requires** | Node ≥ 22 · pi 1.8+ · 142 tests, MIT |
 
 > **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene search`, `/scene add`), `scenes.lock`, approximate token budget per scene (`/scene status`, `/scene measure`), switch history with undo, usage-driven self-evolution, and a `doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
 
@@ -432,7 +432,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, and [docs/PRESET-GUIDE.
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 141 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, command-layer smoke
+npm test          # node:test, 142 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, command-layer smoke
 npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
 npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```

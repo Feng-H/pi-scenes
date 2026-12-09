@@ -448,6 +448,8 @@ export interface MeasurePayload {
 	current: BudgetPayload;
 	target: BudgetPayload;
 	delta: { tokens: number; percent: number | null; tools: number };
+	currentMissing: boolean;
+	targetMissing: boolean;
 }
 
 export interface SwitchRecord {
@@ -3445,10 +3447,6 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 	}
 
-	function formatBudget(b: SceneBudget): string {
-		return `~${formatTokens(b.totalTokens)}（skills ${formatTokens(b.skillTokens)} · prompts ${formatTokens(b.promptTokens)} · tools ${formatTokens(b.toolTokens)}${b.approximate ? "，估算" : ""}）`;
-	}
-
 	function frontmatterOf(file: string): { name?: string; description?: string; hint?: string } {
 		try {
 			const head = fs.readFileSync(file, "utf8").slice(0, 2500);
@@ -3767,29 +3765,13 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return {
 			current: toBudgetPayload(a, opts?.model),
 			target: toBudgetPayload(b, opts?.model),
+			currentMissing: Boolean(current && !cfg.scenes?.[current]),
+			targetMissing: Boolean(target && !cfg.scenes?.[target]),
 			delta: {
 				tokens: tokenDelta,
 				percent: a.totalTokens > 0 ? Math.round((tokenDelta / a.totalTokens) * 100) : null,
 				tools: b.tools.length - a.tools.length,
 			},
-		};
-	}
-
-	function diffBudget(
-		from: string | null,
-		to: string | null,
-		cfg: ScenesFile,
-		opts?: { tools?: ToolMeta[] },
-	): BudgetDelta {
-		const a = estimateBudget(cfg, from, opts);
-		const b = estimateBudget(cfg, to, opts);
-		const tokenDelta = b.totalTokens - a.totalTokens;
-		return {
-			from: a,
-			to: b,
-			tokenDelta,
-			tokenPercent: a.totalTokens > 0 ? Math.round((tokenDelta / a.totalTokens) * 100) : null,
-			toolDelta: b.tools.length - a.tools.length,
 		};
 	}
 
@@ -3972,9 +3954,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		lockDrift,
 		estimateTokens,
 		estimateBudget,
-		diffBudget,
 		formatTokens,
-		formatBudget,
 		budgetContext,
 		formatPercent,
 		formatCost,
@@ -4060,7 +4040,7 @@ function getCommandGroups(): Array<{
 			commands: [
 				{ name: "doctor", description: t("diagnose config & state", "体检配置与状态") },
 				{ name: "diff", args: "<scene>", description: t("switch preview", "切换预览") },
-				{ name: "measure", args: "[scene]", description: t("budget comparison", "预算对比") },
+				{ name: "measure", args: "[scene] [--json]", description: t("budget comparison", "预算对比") },
 				{ name: "stats", description: t("usage dashboard", "用量仪表盘") },
 				{ name: "history", description: t("recent switches", "最近切换") },
 			],
@@ -4282,10 +4262,14 @@ export default function (pi: ExtensionAPI) {
 			const toolDelta = toBudget.tools.length - fromBudget.tools.length;
 			const ctxInfo = core.budgetContext(toBudget, modelBudgetContext(ctx));
 			const pct = core.formatPercent(ctxInfo.contextPercent);
-			const ctxSuffix = pct ? t(` · ≈${pct} ctx`, ` · ≈${pct} 上下文`) : "";
+			const cost = core.formatCost(ctxInfo.costPerTurn);
+			const ctxSuffix = [pct ? t(`≈${pct} ctx`, `≈${pct} 上下文`) : "", cost ? t(`≈${cost}/turn`, `≈${cost}/轮`) : ""]
+				.filter(Boolean)
+				.join(" · ");
+			const ctxSuffixText = ctxSuffix ? ` · ${ctxSuffix}` : "";
 			receipt = t(
-				`\n  est. tokens: ~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)} (${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}) · tools ${signOf(toolDelta)}${Math.abs(toolDelta)}${ctxSuffix}`,
-				`\n  估算 tokens：~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)}（${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}）· tools ${signOf(toolDelta)}${Math.abs(toolDelta)}${ctxSuffix}`,
+				`\n  est. tokens: ~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)} (${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}) · tools ${signOf(toolDelta)}${Math.abs(toolDelta)}${ctxSuffixText}`,
+				`\n  估算 tokens：~${core.formatTokens(fromBudget.totalTokens)} → ~${core.formatTokens(toBudget.totalTokens)}（${signOf(tokenDelta)}${core.formatTokens(Math.abs(tokenDelta))}）· tools ${signOf(toolDelta)}${Math.abs(toolDelta)}${ctxSuffixText}`,
 			);
 		} catch { /* 估算失败不阻断切换 */ }
 		ctx.ui.notify(
@@ -4369,7 +4353,7 @@ export default function (pi: ExtensionAPI) {
 		// 热路径一级
 		const hot: Array<[string, string]> = [
 			["off", t("common layer only (scenes off)", "仅通用层（关闭场景）")],
-			["status", t("active scene, effective resources, budget", "当前场景与生效资源、预算")],
+			["status", t("active scene, effective resources, budget (--json)", "当前场景与生效资源、预算（--json）")],
 			["undo", t("undo the last switch", "撤销上一次切换")],
 			["help", t("grouped command overview", "分组命令总览")],
 		];
@@ -4491,8 +4475,9 @@ export default function (pi: ExtensionAPI) {
 			}
 
 			// v0.19.7 --json 标志：从参数中剥离，供 status/measure 输出机器可读数据
-			const wantJson = /(?:^|\s)--json(?:\s|$)/.test(arg);
-			if (wantJson) arg = arg.replace(/(?:^|\s)--json(?:\s|$)/g, " ").trim();
+			const jsonFlag = takeFlag(arg, "--json");
+			const wantJson = jsonFlag.found;
+			if (wantJson) arg = jsonFlag.rest;
 
 			if (arg === "help") {
 				const lines = getCommandGroups().map((g) => {
@@ -4923,15 +4908,25 @@ export default function (pi: ExtensionAPI) {
 				const pct = payload.delta.percent === null ? "" : ` (${payload.delta.percent >= 0 ? "+" : ""}${payload.delta.percent}%)`;
 				const cur = payload.current;
 				const nxt = payload.target;
+				const stale = [
+					...(payload.currentMissing
+						? [t(`⚠️ current scene "${current}" is not in scenes.json — compared as common layer`, `⚠️ 当前场景「${current}」不在 scenes.json 中——按仅通用层对比`)]
+						: []),
+					...(payload.targetMissing
+						? [t(`⚠️ target scene "${target}" is not in scenes.json`, `⚠️ 目标场景「${target}」不在 scenes.json 中`)]
+						: []),
+				];
 				ctx.ui.notify(
 					t(
 						[
+							...stale,
 							`Current: ${current ?? "common layer only"} ${budgetLine(cur)}`,
 							`Target: ${target ?? "common layer only"} ${budgetLine(nxt)}`,
 							`Delta: ${signOf(payload.delta.tokens)}${core.formatTokens(Math.abs(payload.delta.tokens))} tokens${pct} · tools ${signOf(payload.delta.tools)}${Math.abs(payload.delta.tools)}`,
 							"(CJK-aware estimate; tools prefer the runtime registry)",
 						].join("\n"),
 						[
+							...stale,
 							`当前：${current ?? "仅通用层"} ${budgetLine(cur)}`,
 							`目标：${target ?? "仅通用层"} ${budgetLine(nxt)}`,
 							`差值：${signOf(payload.delta.tokens)}${core.formatTokens(Math.abs(payload.delta.tokens))} tokens${pct} · tools ${signOf(payload.delta.tools)}${Math.abs(payload.delta.tools)}`,
@@ -5169,13 +5164,20 @@ export default function (pi: ExtensionAPI) {
 	// v0.16：运行时工具注册表归因（比静态扫描可靠；静态扫描仅作 command/降级兜底）
 	let runtimeToolMap: Map<string, string> | null = null;
 	/** v0.19.7 从 ctx.model 提取预算上下文（缺失字段不传） */
-	function modelBudgetContext(ctx: any): { contextWindow?: number; inputCostPerMillion?: number } | undefined {
+	function modelBudgetContext(ctx: any): ModelBudgetContext | undefined {
 		const m = ctx?.model;
 		if (!m) return undefined;
 		return {
 			contextWindow: typeof m.contextWindow === "number" ? m.contextWindow : undefined,
 			inputCostPerMillion: typeof m?.cost?.input === "number" ? m.cost.input : undefined,
 		};
+	}
+
+	/** 整词 flag 剥离（#51 教训：绝不触碰参数内部文本） */
+	function takeFlag(input: string, flag: string): { rest: string; found: boolean } {
+		const tokens = input.split(/\s+/).filter(Boolean);
+		if (!tokens.includes(flag)) return { rest: input, found: false };
+		return { rest: input.replace(new RegExp(`(?:^|\\s)${flag}(?:\\s|$)`, "g"), " ").trim(), found: true };
 	}
 
 	/** v0.19.7 --json 输出：非 TUI 模式写 stdout，TUI 给一行可复制通知 */
@@ -5190,15 +5192,9 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	/** v0.19.7 预算行（含上下文占比与每轮成本，human 输出用） */
-	function budgetLine(b: {
-		totalTokens: number;
-		skillTokens: number;
-		promptTokens: number;
-		toolTokens: number;
-		approximate: boolean;
-		contextPercent: number | null;
-		costPerTurn: number | null;
-	}): string {
+	function budgetLine(
+		b: Pick<BudgetPayload, "totalTokens" | "skillTokens" | "promptTokens" | "toolTokens" | "approximate" | "contextPercent" | "costPerTurn">,
+	): string {
 		const pct = core.formatPercent(b.contextPercent);
 		const cost = core.formatCost(b.costPerTurn);
 		const extra = [pct ? t(`≈${pct} of context`, `≈${pct} 上下文`) : "", cost ? t(`≈${cost}/turn`, `≈${cost}/轮`) : ""]

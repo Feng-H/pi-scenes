@@ -1659,16 +1659,16 @@ test("v0.18 budget：运行时工具元数据优先，approximate=false", () => 
 	assert.equal(b.approximate, false);
 });
 
-test("v0.18 budget：diffBudget 计算 token 差值", () => {
+test("v0.18/v0.19.7 budget：measurePayload 计算 token 差值", () => {
 	const { core } = tmpBase();
 	const skillDir = path.join(core.paths.scenesRoot, "office", "skills");
 	fs.mkdirSync(path.join(skillDir, "demo"), { recursive: true });
 	fs.writeFileSync(path.join(skillDir, "demo", "SKILL.md"), "---\nname: demo\ndescription: x\n---\n");
 	core.saveScenes({ scenes: { office: { skills: [skillDir] }, writing: {} } });
-	const d = core.diffBudget("office", "writing", core.loadScenes());
-	assert.ok(d.tokenDelta < 0, "writing 更轻");
-	assert.equal(d.toolDelta, 0);
-	assert.ok(d.tokenPercent !== null);
+	const d = core.measurePayload("office", "writing", core.loadScenes());
+	assert.ok(d.delta.tokens < 0, "writing 更轻");
+	assert.equal(d.delta.tools, 0);
+	assert.ok(d.delta.percent !== null);
 });
 
 // ── v0.18 T3：切换历史 ─────────────────────────────────────────────────

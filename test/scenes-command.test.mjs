@@ -767,10 +767,10 @@ test("/scene status --json 输出可解析 JSON（含预算字段）", async () 
 	fs.mkdirSync(path.join(dir, "proj"), { recursive: true });
 	fs.writeFileSync(path.join(dir, "proj", "settings.json"), JSON.stringify({ packages: [], skills: [] }));
 
-		fs.rmSync(path.join(dir, "scenes-state.json"), { force: true });
+	fs.rmSync(path.join(dir, "scenes-state.json"), { force: true });
 	fs.rmSync(path.join(dir, "proj", "scenes-state.json"), { recursive: true, force: true });
 
-const notes = [];
+	const notes = [];
 	let handler = null;
 	scenesExtension({
 		registerCommand: (_n, def) => {
@@ -850,4 +850,40 @@ test("/scene status 人类输出含上下文占比与成本（模型可用时）
 	const text = notes.map(([m]) => String(m)).join("\n");
 	assert.ok(/of context|上下文/.test(text), text);
 	assert.ok(/\/turn|\/轮/.test(text), text);
+});
+
+test("/scene status --json 在 print 模式写 stdout", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({ common: { packages: [], skills: [] }, scenes: { office: { description: "o", packages: [], skills: [] } } }),
+	);
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+	fs.mkdirSync(path.join(dir, "proj"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "proj", "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+	fs.rmSync(path.join(dir, "scenes-state.json"), { force: true });
+	fs.rmSync(path.join(dir, "proj", "scenes-state.json"), { recursive: true, force: true });
+
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const logs = [];
+	const original = console.log;
+	console.log = (v) => logs.push(String(v));
+	try {
+		await handler("status --json", {
+			mode: "print",
+			ui: { notify: () => {}, confirm: async () => true, select: async () => null },
+			reload: async () => {},
+		});
+	} finally {
+		console.log = original;
+	}
+	assert.ok(logs.length > 0, "print 模式应写 stdout");
+	const payload = JSON.parse(logs[0]);
+	assert.equal(typeof payload.budget.totalTokens, "number");
 });
