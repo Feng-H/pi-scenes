@@ -20,7 +20,15 @@ Tests isolate through `PI_SCENES_DIR` and `PI_SCENES_PROJECT_DIR`; they never to
 ### Repository layout
 
 ```text
-extensions/scenes.ts     the extension (core + command layer)
+extensions/scenes.ts     pi entry: re-exports src/ and the default extension
+src/core.ts              makeCore — paths, settings, state, import/export, lock, diagnose, budget
+src/extension.ts         /scene command layer + default export
+src/types.ts             public types and payload shapes
+src/i18n.ts              runtime language state, preset descriptions
+src/util.ts              path/identity/glob/env helpers, staged fs writes
+src/scenes-config.ts     merge / normalize / denormalize
+src/evolve.ts            proposals and application
+src/presets.ts           curated presets + intent keywords
 assets/                  vendored starter skills, prompt templates, scenes.schema.json
 scripts/preset-health.mjs
 test/                    node:test suites
@@ -30,7 +38,7 @@ docs/                    roadmap, agent config, preset guide
 
 ## Rules
 
-- **Scenes are package changes.** A scene change updates `extensions/scenes.ts`, tests, `README.md` (EN) + `README.zh-CN.md` (ZH), `CHANGELOG.md`, and `ROADMAP.md` together, and bumps the version in the same change.
+- **Scenes are package changes.** A scene change updates `src/` (the `extensions/scenes.ts` facade only re-exports), tests, `README.md` (EN) + `README.zh-CN.md` (ZH), `CHANGELOG.md`, and `ROADMAP.md` together, and bumps the version in the same change.
 - **Stay on 0.x.** Do not jump to 1.0. Milestones use 0.19, 0.20, and so on.
 - **Tests are the runtime authority.** `node --test test/*.test.mjs` must pass before a PR is ready.
 - **Never amend a pushed commit.** Add a new commit instead.

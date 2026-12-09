@@ -52,6 +52,10 @@ Budget estimates now count the `SKILL.md` files matched by git-bundle `skills` g
 
 CJK-aware token estimation (Chinese descriptions were underestimated ~5×), context-window share and per-turn cost from the active model, and `--json` output for `/scene status` and `/scene measure`.
 
+### v0.20.0 — Architecture split
+
+`extensions/scenes.ts` was 5,662 lines and one 2,800-line closure. It is now a thin pi entry that re-exports `src/`: types, i18n, util, scenes-config, evolve, presets, core and the command layer. Pure refactor — public API, behavior and all 142 tests unchanged.
+
 ## Current focus
 
 - Adoption: docs site content, community presets in the registry, spreading the word.
