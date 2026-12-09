@@ -670,3 +670,90 @@ test("/scene config lang：切换 + 持久化 + 当前查询", async () => {
 	await handler("config lang fr", ctx);
 	assert.ok(notes.some(([, l]) => l === "error"), JSON.stringify(notes));
 });
+
+// ── v0.19.5：scope flag 整词解析（issue #51 回归）─────────────────────
+test("#51 回归：含 -g 的路径不受 scope flag 剥离影响（--project 尾参）", async () => {
+	// CI run 48191529671 的真实现场：mkdtemp 后缀以 g 开头 → 路径含 "-g"
+	const gDir = path.join(os.tmpdir(), "pi-scenes-cmd-gtk7mp");
+	fs.rmSync(gDir, { recursive: true, force: true });
+	const pkgDir = path.join(gDir, "import-demo");
+	fs.mkdirSync(path.join(pkgDir, "skills", "demo"), { recursive: true });
+	fs.writeFileSync(
+		path.join(pkgDir, "scene.json"),
+		JSON.stringify({ schemaVersion: 1, name: "demo", description: "demo", skills: ["./skills"] }),
+	);
+	fs.writeFileSync(path.join(pkgDir, "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: demo\n---\n# Demo\n");
+
+	fs.writeFileSync(path.join(dir, "scenes.json"), JSON.stringify({ common: { packages: [], skills: [] } }));
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+	fs.mkdirSync(path.join(dir, "proj"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "proj", "settings.json"), JSON.stringify({ packages: [], skills: [] }));
+	fs.rmSync(path.join(dir, "proj", "scenes-state.json"), { recursive: true, force: true });
+
+	const notes = [];
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
+		reload: async () => {},
+	};
+
+	await handler(`import ${pkgDir} --project`, ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("Imported") || String(m).includes("已导入")), JSON.stringify(notes));
+	const proj = JSON.parse(fs.readFileSync(path.join(dir, "proj", "scenes.json"), "utf8"));
+	assert.ok(proj.scenes.demo, JSON.stringify(proj.scenes));
+	assert.deepEqual(proj.scenes.demo.skills, ["./scenes/demo/skills"], "路径含 -g 不得被剥坏");
+	fs.rmSync(gDir, { recursive: true, force: true });
+});
+
+test("#51 回归：-g 首 token 与 --global 尾 token 仍可全局切换", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({
+			common: { packages: ["npm:pi-scenes"], skills: [] },
+			scenes: { office: { description: "办公", packages: ["npm:pi-scenes"], skills: [] } },
+		}),
+	);
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: ["npm:pi-scenes"], skills: [] }));
+	fs.rmSync(path.join(dir, "scenes-state.json"), { recursive: true, force: true });
+
+	const mkCtx = (notes) => ({
+		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null, setStatus: () => {} },
+		reload: async () => {},
+	});
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+
+	// 首 token -g
+	let notes = [];
+	await handler("-g office", mkCtx(notes));
+	assert.ok(notes.some(([m]) => String(m).includes("(global") || String(m).includes("全局")), JSON.stringify(notes));
+	assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "scenes-state.json"), "utf8")).active, "office");
+
+	// 尾 token --global（切到另一场景再验）
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({
+			common: { packages: ["npm:pi-scenes"], skills: [] },
+			scenes: {
+				office: { description: "办公", packages: ["npm:pi-scenes"], skills: [] },
+				pm: { description: "产品", packages: ["npm:pi-scenes"], skills: [] },
+			},
+		}),
+	);
+	notes = [];
+	await handler("pm --global", mkCtx(notes));
+	assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "scenes-state.json"), "utf8")).active, "pm");
+});

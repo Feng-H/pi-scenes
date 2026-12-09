@@ -36,6 +36,10 @@ Level-1 `/scene` stays short: `<scene>`, `off`, `status`, `undo`, `help`; the re
 
 The session-start preset migration is now a no-op on fresh installs (no user `scenes.json`): it used to write a fake `scenes.json` (only `code-poteto`, no `common`) that pre-empted the first-run scaffold and broke `/scene init --minimal` → `/scene office` ([#43](https://github.com/Feng-H/pi-scenes/issues/43)). Upgrade behavior for existing users is unchanged.
 
+### v0.19.5 — Scope-flag fix
+
+`-g` / `--global` are now parsed as whole tokens only — the old unanchored regex stripped `-g` anywhere in the arguments, silently corrupting paths that contained it (surfaced by a CI `mkdtemp` flake). Leading `-g` and leading/trailing `--global` keep working.
+
 ### v0.19.4 — Language command
 
 `/scene config lang [en|zh]` switches the UI language at runtime and persists it in `scenes.json`; built-in preset descriptions render in the active language at display time (custom descriptions untouched).

@@ -5,6 +5,10 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.19.5 (2026-12-09)
+
+- **Fix: scope-flag parsing no longer corrupts paths containing `-g`** — the `-g` shorthand was stripped with an unanchored regex, so any argument containing `-g` (e.g. a directory named `cmd-gtk7mp`) was silently mangled. `-g` is now recognized only as a whole leading token and `--global` as a whole leading/trailing token; interior text is never touched ([#51](https://github.com/Feng-H/pi-scenes/issues/51)). Surfaced by a CI flake where `mkdtemp` produced a `-g…` suffix on one matrix leg only.
+
 ### v0.19.4 (2026-12-09)
 
 - **UI language switch command + unified descriptions**:
