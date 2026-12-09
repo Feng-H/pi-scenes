@@ -1,7 +1,7 @@
 /**
  * v0.19 i18n：PI_SCENES_LANG=zh 时输出中文（独立进程：node --test 每文件一进程，
  * env 在动态 import 之前设置）。
- *   node --test test/
+ *   node --test "test/*.test.mjs"
  */
 import test from "node:test";
 import assert from "node:assert/strict";

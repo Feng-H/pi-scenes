@@ -2,7 +2,7 @@
 
 Public roadmap for pi-scenes. Shipped milestones first, then candidate directions.
 
-- **Current release:** v0.19.1 — see [CHANGELOG.md](CHANGELOG.md)
+- **Current release:** v0.20.1 — see [CHANGELOG.md](CHANGELOG.md)
 - **Cadence:** 0.x semver — minor bumps may change behavior, patches do not
 - **Proposing work:** open a [feature request](https://github.com/Feng-H/pi-scenes/issues/new?template=feature_request.md); preset submissions use the [preset template](https://github.com/Feng-H/pi-scenes/issues/new?template=preset_submission.md)
 
@@ -56,6 +56,10 @@ CJK-aware token estimation (Chinese descriptions were underestimated ~5×), cont
 
 `extensions/scenes.ts` was 5,662 lines and one 2,800-line closure. It is now a thin pi entry that re-exports `src/`: types, i18n, util, scenes-config, evolve, presets, core and the command layer. Pure refactor — public API, behavior and all 142 tests unchanged.
 
+### v0.20.1 — Windows-safe spawns
+
+`pi` / `npm` install flows now resolve the Windows `.cmd` shims through `cmd.exe`, so `/scene add` and project-local installs work on Windows. CI covers `ubuntu-latest` + `windows-latest` on Node 22/24. Termux remains untested (Linux/ARM, no platform branch).
+
 ## Current focus
 
 - Adoption: docs site content, community presets in the registry, spreading the word.
@@ -71,7 +75,6 @@ Ranked by interest; nothing here is scheduled. Open or +1 an issue to influence 
 | Registry CI validation | Lint community-registry PRs automatically (index schema, repo resolvable) | Low |
 | Registry popularity | Usage/download signals in `/scene search` ranking | Medium |
 | Graduate project install | Promote `install: "project"` from experimental; lockfile integration for local installs | Medium-High |
-| Broader platform testing | Windows / Termux CI jobs | Medium |
 
 ## Not planned
 

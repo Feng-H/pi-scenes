@@ -6,7 +6,7 @@
  *
  * v0.2.2 回归：/scene <name> 切换时 findMissingPackages 曾收到 computeTarget
  * 的对象而非 packages 数组 → TypeError: target.filter is not a function。
- *   node --test test/
+ *   node --test "test/*.test.mjs"
  */
 import test from "node:test";
 import assert from "node:assert/strict";

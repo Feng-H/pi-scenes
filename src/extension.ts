@@ -2,10 +2,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { spawnSync } from "node:child_process";
 import type { ApplyResult, BudgetPayload, ModelBudgetContext, PackageEntry, Proposal, ScenesFile, ToolMeta } from "./types.ts";
 import { applyLangFromConfig, displaySceneDescription, getLanguage, setLanguage, t } from "./i18n.ts";
-import { canonical, extractText, listSkillChildren, packageIdentity, parseJsonLoose, readJson, remapProjectPackages, signOf, specOf } from "./util.ts";
+import { canonical, extractText, listSkillChildren, packageIdentity, parseJsonLoose, readJson, signOf, spawnSafe, specOf } from "./util.ts";
 import { applyProposals, computeProposals } from "./evolve.ts";
 import { makeCore } from "./core.ts";
 
@@ -206,8 +205,8 @@ export default function (pi: ExtensionAPI) {
 			for (const m of missing) {
 				const origSpec = installSpecs.get(specOf(m));
 				const r = origSpec
-					? spawnSync("npm", ["install", "--prefix", core.paths.projectDir, origSpec], { stdio: "inherit" })
-					: spawnSync("pi", ["install", specOf(m)], { stdio: "inherit" });
+					? spawnSafe("npm", ["install", "--prefix", core.paths.projectDir, origSpec], { stdio: "inherit" })
+					: spawnSafe("pi", ["install", specOf(m)], { stdio: "inherit" });
 				if (r.status !== 0) {
 					ctx.ui.notify(t(`Install failed: ${specOf(m)} (exit ${r.status}); switch aborted`, `安装失败：${specOf(m)}（exit ${r.status}），已中止切换`), "error");
 					return;

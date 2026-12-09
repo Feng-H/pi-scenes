@@ -1,7 +1,52 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { spawnSync } from "node:child_process";
 import type { PackageEntry, ScenesFile } from "./types.ts";
+
+// ── 跨平台子进程 ────────────────────────────────────────────
+// Windows 的 pi / npm 是 .cmd shim，CreateProcess 不做 PATHEXT 解析，
+// 直接 spawnSync("pi") 会 ENOENT。这类命令交给 cmd.exe /d /s /c。
+
+const WIN_SHIM_COMMANDS = new Set(["pi", "npm", "npx", "pnpm", "yarn"]);
+const CMD_QUOTE_RE = /[\s"&|<>^()]/;
+
+/** 按 cmd.exe 规则给单个参数加引号（空参数 → ""）
+ *  CRT 规则：引号前与末尾的反斜杠要成对，否则末尾 `\` 会把闭引号吃掉。
+ *  已知局限：cmd 对 `%VAR%` 即使在引号内也会展开，没有可移植的转义；
+ *  现有调用点只传包 spec / 路径，不会出现 `%`。 */
+function quoteWindowsArg(arg: string): string {
+	if (arg === "") return '""';
+	if (!CMD_QUOTE_RE.test(arg)) return arg;
+	const escaped = arg
+		.replace(/(\\*)"/g, (_m, bs: string) => `${bs}${bs}\\"`)
+		.replace(/(\\+)$/, (_m, bs: string) => `${bs}${bs}`);
+	return `"${escaped}"`;
+}
+
+/** 纯函数：决定一条命令在当前平台该怎么 spawn（可注入 platform 以便在 macOS 上测 win32） */
+export function resolveSpawn(
+	cmd: string,
+	args: string[],
+	platform: NodeJS.Platform = process.platform,
+	comspec: string = process.env.ComSpec ?? "cmd.exe",
+): { file: string; args: string[]; windowsVerbatimArguments?: boolean } {
+	if (platform !== "win32") return { file: cmd, args };
+	const base = cmd.toLowerCase();
+	const needsShell = WIN_SHIM_COMMANDS.has(base) || base.endsWith(".cmd") || base.endsWith(".bat");
+	if (!needsShell) return { file: cmd, args };
+	const line = [cmd, ...args].map(quoteWindowsArg).join(" ");
+	return { file: comspec, args: ["/d", "/s", "/c", `"${line}"`], windowsVerbatimArguments: true };
+}
+
+/** spawnSync 的跨平台入口：POSIX 行为与直接调用完全一致 */
+export function spawnSafe(cmd: string, args: string[], opts?: Parameters<typeof spawnSync>[2]) {
+	const r = resolveSpawn(cmd, args);
+	return spawnSync(r.file, r.args, {
+		...opts,
+		...(r.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+	});
+}
 
 // ── 工具函数 ────────────────────────────────────────────────
 
@@ -348,7 +393,7 @@ export function specLocation(spec: string): { kind: "npm" | "git" | "local"; npm
 		if (parts.length >= 3) return { kind: "git", gitDir: path.join(parts[0], ...parts.slice(1)) };
 		return { kind: "npm", npmName: noRef };
 	}
-	if (spec.startsWith("/") || spec.startsWith("./") || spec.startsWith("../")) {
+	if (path.isAbsolute(spec) || /^\.\.?[\\/]/.test(spec)) {
 		return { kind: "local", localPath: spec };
 	}
 	// 裸名视为 npm 包（settings 示例支持 "pi-skills" 这种写法）
