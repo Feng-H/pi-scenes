@@ -16,7 +16,7 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
   - `src/presets.ts` — curated presets + intent keywords
   - `src/core.ts` — `makeCore` (paths, settings, state, import/export, lock, diagnose, budget)
   - `src/extension.ts` — the `/scene` command layer and default export
-- The pi entry point (`extensions/scenes.ts`) and every named export are unchanged, so existing imports and presets keep working. All 142 tests pass unchanged (default + zh); CI stays Node 22/24.
+- The pi entry point (`extensions/scenes.ts`) and every previously exported name are still reachable, so existing imports and presets keep working (the facade also re-exports a few internal helpers). All 142 tests pass unchanged (default + zh); CI stays Node 22/24.
 
 ### v0.19.7 (2026-12-09)
 

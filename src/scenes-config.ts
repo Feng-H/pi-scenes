@@ -1,8 +1,8 @@
-// @ts-nocheck — pi 以 type-stripping 运行；本文件由 extensions/scenes.ts 拆分而来（v0.20.0）
 import path from "node:path";
 import type { PackageEntry, SceneDef, ScenesFile } from "./types.ts";
 import { dedupeByIdentity, expandHome } from "./util.ts";
 
+/** 项目场景里的相对路径（skill/prompt/local package）解析到 <cwd>/.pi；npm/git/~ 原样 */
 export function normalizeScenePaths(def: SceneDef, projectDir: string): SceneDef {
 	const resolve = (p: string): string => {
 		if (p.startsWith("npm:") || p.startsWith("git:")) return p;
@@ -99,4 +99,3 @@ export function mergeScenes(global: ScenesFile, project: ScenesFile, projectDir:
 	return out;
 }
 
-/** 生效配置里的全部包（common ∪ 所有场景，按身份去重） */

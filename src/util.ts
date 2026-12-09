@@ -1,14 +1,10 @@
-// @ts-nocheck — pi 以 type-stripping 运行；本文件由 extensions/scenes.ts 拆分而来（v0.20.0）
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import type { PackageEntry, ScenesFile } from "./types.ts";
-import { t } from "./i18n.ts";
 
 // ── 工具函数 ────────────────────────────────────────────────
 
-/** v0.15.1 预置场景常量：scaffold 模板与升级自动迁移共用（单一事实源）。
- *  code-poteto：Lauren Tan (poteto) pstack 严谨工程流，白名单按依赖成组裁剪。 */
 export function expandHome(p: string): string {
 	if (p === "~") return os.homedir();
 	if (p.startsWith("~/")) return path.join(os.homedir(), p.slice(2));
@@ -178,7 +174,7 @@ export function dedupeByIdentity(entries: PackageEntry[]): PackageEntry[] {
 	return out;
 }
 
-/** 项目场景里的相对路径（skill/prompt/local package）解析到 <cwd>/.pi；npm/git/~ 原样 */
+/** 生效配置里的全部包（common ∪ 所有场景，按身份去重） */
 export function allPackages(cfg: ScenesFile): PackageEntry[] {
 	return dedupeByIdentity([
 		...(cfg.common?.packages ?? []),
@@ -274,13 +270,6 @@ export function collectJsFiles(root: string, out: string[], budget: { n: number 
 	}
 }
 
-/**
- * 进化提案（纯函数）：
- * - 吸收：unmanaged 条目出现 ≥ absorbThreshold 次 → 提议加入观察到的场景
- * - 淘汰：场景层包 absentStreak ≥ patience 且有工具信号（toolCalls>0 或归因表有工具）→ 提议移出
- * - 保护：common 层永不淘汰；无任何工具信号的包（command-only，如 pi-anywhere）永不淘汰
- * - skill：反思 useful==0 且 unused ≥ skillUnusedThreshold → 提议移出
- */
 export function readJson<T>(file: string, fallback: T): T {
 	try {
 		return JSON.parse(fs.readFileSync(file, "utf8")) as T;

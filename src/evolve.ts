@@ -1,7 +1,13 @@
-// @ts-nocheck — pi 以 type-stripping 运行；本文件由 extensions/scenes.ts 拆分而来（v0.20.0）
 import type { PackageEntry, Proposal, ScenesFile, UsageFile } from "./types.ts";
 import { canonical, expandHome, sameEntry, specOf } from "./util.ts";
 
+/**
+ * 进化提案（纯函数）：
+ * - 吸收：unmanaged 条目出现 ≥ absorbThreshold 次 → 提议加入观察到的场景
+ * - 淘汰：场景层包 absentStreak ≥ patience 且有工具信号（toolCalls>0 或归因表有工具）→ 提议移出
+ * - 保护：common 层永不淘汰；无任何工具信号的包（command-only，如 pi-anywhere）永不淘汰
+ * - skill：反思 useful==0 且 unused ≥ skillUnusedThreshold → 提议移出
+ */
 export function computeProposals(
 	cfg: ScenesFile,
 	usage: UsageFile,

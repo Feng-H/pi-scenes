@@ -1,6 +1,6 @@
 /**
  * command 层（default export）冒烟测试 —— 必须独立文件：
- * default 的 baseDir 在模块求值时读 PI_SCENES_DIR（见 extensions/scenes.ts 870 行），
+ * default 的 baseDir 在模块求值时读 PI_SCENES_DIR（见 extensions/scenes.ts 的 baseDir 求值），
  * ESM 静态 import 会先于任何测试代码执行 → env 必须在动态 import 之前设置。
  * node --test 按文件 spawn 独立进程，与 scenes.test.mjs 天然隔离。
  *

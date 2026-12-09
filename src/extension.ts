@@ -1,4 +1,4 @@
-// @ts-nocheck — pi 以 type-stripping 运行；本文件由 extensions/scenes.ts 拆分而来（v0.20.0）
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -15,6 +15,8 @@ const PICKER_OFF = t("∅  common layer only (scenes off)", "∅  仅通用层�
 const PICKER_CANCEL = t("—— Cancel", "—— 取消");
 
 /** v0.14 预置场景内置意图词表：strong 权重 2 / weak 权重 1；用户 scenes.json 可用 keywords 覆盖/叠加 */
+/** v0.19.2 命令分组：一级只留热路径，其余按用途归组；旧平铺名仍是可用别名。
+ *  v0.19.4：改为函数——描述按当前语言即时计算（语言可在会话内切换）。 */
 function getCommandGroups(): Array<{
 	name: string;
 	label: string;

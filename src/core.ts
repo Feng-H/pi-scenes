@@ -1,4 +1,3 @@
-// @ts-nocheck — pi 以 type-stripping 运行；本文件由 extensions/scenes.ts 拆分而来（v0.20.0）
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";

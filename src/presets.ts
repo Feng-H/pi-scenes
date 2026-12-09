@@ -1,7 +1,8 @@
-// @ts-nocheck — pi 以 type-stripping 运行；本文件由 extensions/scenes.ts 拆分而来（v0.20.0）
 import type { SceneDef } from "./types.ts";
 import { t } from "./i18n.ts";
 
+/** v0.15.1 预置场景常量：scaffold 模板与升级自动迁移共用（单一事实源）。
+ *  code-poteto：Lauren Tan (poteto) pstack 严谨工程流，白名单按依赖成组裁剪。 */
 export const PRESET_CODE_POTETO: SceneDef = {
 	description: t(
 		"Coding: pstack rigor engineering (poteto-mode's 22 playbooks + 22 principles, by Lauren Tan)",
@@ -46,6 +47,7 @@ export const PRESET_CODE_POTETO: SceneDef = {
 	prompts: ["~/.pi/agent/scenes/code-poteto/prompts"],
 };
 
+/** v0.14 预置场景内置意图词表：strong 权重 2 / weak 权重 1；用户 scenes.json 可用 keywords 覆盖/叠加 */
 export const PRESET_KEYWORDS: Record<string, { strong: string[]; weak: string[] }> = {
 	"code-matt-pocock": {
 		strong: ["重构", "refactor", "报错", "调试", "debug", "bug", "单元测试", "单测", "tdd", "类型错误", "编译错误", "报异常", "实现一个", "写个脚本"],
@@ -87,5 +89,3 @@ export const PRESET_KEYWORDS: Record<string, { strong: string[]; weak: string[] 
 	},
 };
 
-/** v0.19.2 命令分组：一级只留热路径，其余按用途归组；旧平铺名仍是可用别名。
- *  v0.19.4：改为函数——描述按当前语言即时计算（语言可在会话内切换）。 */
