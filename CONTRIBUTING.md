@@ -10,7 +10,7 @@ Requirements: Node 24+ (tests import TypeScript directly; Node 22 works with `NO
 git clone https://github.com/Feng-H/pi-scenes
 cd pi-scenes
 
-node --test test/*.test.mjs     # unit + command-layer tests
+node --test "test/*.test.mjs" # unit + command-layer tests
 npm run health                  # offline preset health
 npm run health -- --online      # + npm/git reachability and git skill globs
 ```
@@ -40,7 +40,7 @@ docs/                    roadmap, agent config, preset guide
 
 - **Scenes are package changes.** A scene change updates `src/` (the `extensions/scenes.ts` facade only re-exports), tests, `README.md` (EN) + `README.zh-CN.md` (ZH), `CHANGELOG.md`, and `ROADMAP.md` together, and bumps the version in the same change.
 - **Stay on 0.x.** Do not jump to 1.0. Milestones use 0.19, 0.20, and so on.
-- **Tests are the runtime authority.** `node --test test/*.test.mjs` must pass before a PR is ready.
+- **Tests are the runtime authority.** `node --test "test/*.test.mjs"` must pass before a PR is ready.
 - **Never amend a pushed commit.** Add a new commit instead.
 - **AI never runs `npm publish`.** Publishing requires a real terminal and WebAuthn; the maintainer publishes from a tag.
 
@@ -66,7 +66,7 @@ Link the issue with `Closes #N`. Keep the diff focused; split unrelated changes.
 
 ## Releasing
 
-1. Merge the PR; confirm CI is green on Node 22 and 24.
+1. Merge the PR; confirm CI is green on Linux and Windows, Node 22 and 24.
 2. Tag `vX.Y.Z` on the merge commit and push the tag.
 3. The maintainer publishes from a real terminal:
 

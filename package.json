@@ -1,6 +1,6 @@
 {
   "name": "pi-scenes",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "description": "Portable scene switcher for pi: scenes as code with a community registry (/scene search, /scene add), project overlay, export/import, lockfile, budget estimates, history/undo and a stats TUI.",
   "keywords": [
     "pi-package",
@@ -32,7 +32,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.mjs\"",
     "health": "node scripts/preset-health.mjs"
   },
   "pi": {

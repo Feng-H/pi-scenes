@@ -5,6 +5,13 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.20.1 (2026-12-09)
+
+- **Windows install flows fixed** — `pi install` and project-local `npm install --prefix` used `spawnSync("pi"/"npm")`; on Windows those are `.cmd` shims and `CreateProcess` does not resolve `PATHEXT`, so both failed with `ENOENT`. New `resolveSpawn()` / `spawnSafe()` in `src/util.ts` route known shims through `cmd.exe /d /s /c` with per-argument quoting; `git` and absolute `.exe` paths keep the direct spawn. POSIX invocations are byte-identical.
+- **Windows CI** — the test matrix now covers `ubuntu-latest` and `windows-latest` on Node 22/24; `npm test` uses `node --test test/` so Windows shells do not need glob expansion. Online preset health stays on Linux.
+- **Scope** — Termux is not separately supported or tested: it is Linux/ARM and the code has no platform branch.
+- 7 new `spawn` tests (149 total, default + zh).
+
 ### v0.20.0 (2026-12-09)
 
 - **Architecture split — zero behavior change.** `extensions/scenes.ts` went from 5,662 lines to a thin entry that re-exports `src/`; the implementation now lives in focused modules:

@@ -6,6 +6,7 @@
 - GitHub: https://github.com/Feng-H/pi-scenes
 - npm: https://www.npmjs.com/package/pi-scenes
 - Install: `pi install npm:pi-scenes`
+- Platforms: macOS, Linux, Windows (CI-tested; Termux untested)
 - Core command: `/scene` (picker), `/scene <name>` (switch), `/scene off`
 
 ## What it does

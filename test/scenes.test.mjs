@@ -1,6 +1,6 @@
 /**
  * 核心逻辑冒烟测试（不依赖 TUI / 真实 ~/.pi）：
- *   node --test test/
+ *   node --test "test/*.test.mjs"
  */
 import test from "node:test";
 import assert from "node:assert/strict";
