@@ -4143,10 +4143,23 @@ export default function (pi: ExtensionAPI) {
 	);
 	}
 
-	/** 解析 --global/-g 标志：返回 [是否全局, 去掉标志后的参数] */
+	/**
+	 * 解析全局标志（v0.19.5）：只认整词 token——`-g` 仅作首 token，`--global`
+	 * 首尾均可。绝不触碰参数内部文本：旧实现的 replace 用非锚定正则剥 `-g`，
+	 * 会把含 "-g" 的路径（如 …/cmd-gtk7mp/…）剥坏成 "…cmd tk7mp/…"（issue #51）。
+	 */
 	function parseScopeFlag(arg: string): [boolean, string] {
-		const global = /(?:^|\s)--global(?:\s|$)|(?:^|\s)-g(?:\s|$)/.test(arg);
-		return [global, arg.replace(/\s*(?:--global|-g)\s*/g, " ").trim()];
+		const tokens = arg.split(/\s+/).filter(Boolean);
+		let global = false;
+		let rest = arg;
+		if (tokens[0] === "--global" || tokens[0] === "-g") {
+			global = true;
+			rest = arg.slice(tokens[0].length).trim();
+		} else if (tokens.length > 1 && tokens[tokens.length - 1] === "--global") {
+			global = true;
+			rest = arg.slice(0, arg.length - tokens[tokens.length - 1].length).trim();
+		}
+		return [global, rest];
 	}
 
 	const sceneCommand = {
