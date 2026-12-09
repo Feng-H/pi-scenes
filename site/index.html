@@ -122,12 +122,12 @@
 
   <section id="portable">
     <h2>Scenes as code</h2>
-    <p>The project overlay merges <code>&lt;cwd&gt;/&lt;pi&gt;/scenes.json</code> over the global file; <code>/scene export|import</code> round-trips with Claude plugins; <code>scenes.lock</code> records npm versions and git commits with drift detection. <a href="https://github.com/Feng-H/pi-scenes#portable-scenes-v017">Full details in the README →</a></p>
+    <p>The project overlay merges <code>&lt;cwd&gt;/.pi/scenes.json</code> over the global file; <code>/scene export|import</code> round-trips with Claude plugins; <code>scenes.lock</code> records npm versions and git commits with drift detection. <a href="https://github.com/Feng-H/pi-scenes#portable-scenes-v017">Full details in the README →</a></p>
   </section>
 
   <section id="budget">
     <h2>Budget &amp; observability</h2>
-    <p>Estimates are labelled approximate (characters ÷ 4; tool metadata from pi's runtime registry when active). <code>/scene measure [name]</code> compares scenes or the common layer; <code>/scene stats</code> opens a scrollable TUI panel with sessions, top resources, reflection hit rate, cooldown and recent switches. <a href="https://github.com/Feng-H/pi-scenes#visible-budget-v018">Details →</a></p>
+    <p>Estimates are labelled approximate and CJK-aware (CJK code points count as 1 token, other characters as ¼; tool metadata from pi's runtime registry when active). <code>/scene measure [name]</code> compares scenes or the common layer; <code>/scene stats</code> opens a scrollable TUI panel with sessions, top resources, reflection hit rate, cooldown and recent switches. <a href="https://github.com/Feng-H/pi-scenes#visible-budget-v018">Details →</a></p>
   </section>
 
   <section id="presets">
@@ -158,7 +158,7 @@
         <tr><td><code>/scene &lt;name&gt;</code></td><td>Switch (project scope; <code>--global</code> for all projects)</td></tr>
         <tr><td><code>/scene off</code> · <code>status</code> · <code>undo</code></td><td>Level-1 hot path: common layer · live state · rollback</td></tr>
         <tr><td><code>/scene info</code></td><td>doctor · diff &lt;name&gt; · measure [name] · stats · history</td></tr>
-        <tr><td><code>/scene config</code></td><td>init · presets · migrate · suggest · evolve · update-assets · lock</td></tr>
+        <tr><td><code>/scene config</code></td><td>init · presets · migrate · suggest · evolve · update-assets · lock · lang</td></tr>
         <tr><td><code>/scene registry</code></td><td>search (interactive) · add owner/repo · validate (community presets over HTTPS)</td></tr>
         <tr><td><code>/scene share</code></td><td>export · import (scene packages &amp; Claude plugins)</td></tr>
         <tr><td><code>/scene help</code></td><td>Grouped command overview (old flat names still work as aliases)</td></tr>

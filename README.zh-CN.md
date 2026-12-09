@@ -30,7 +30,7 @@ pi install npm:pi-scenes     # 安装
 | **是什么** | 场景 = 工具 + 技能 + 流程模板 + MCP，整体一键切换 |
 | **为什么** | 全局平铺让上下文越来越肥；场景只加载当前激活集合 |
 | **作用域** | 默认项目级（`<cwd>/.pi`）；`--global` 全项目生效 |
-| **可移植** | 仓库级 `scenes.json` overlay · `/scene export \| import` · `scenes.lock` · 社区注册表 |
+| **可移植** | 仓库级 `scenes.json` overlay · `/scene export \| import` · `scenes.lock` · 社区注册表（交互搜索、校验） |
 | **互通** | 导入/导出 Claude Code / Cowork 插件 |
 | **可见** | token 预算估算、切换回执、历史 + undo、stats TUI |
 | **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene doctor` |
@@ -38,7 +38,7 @@ pi install npm:pi-scenes     # 安装
 | **平台** | macOS · Linux · Windows（CI 覆盖；Termux 未测试） |
 | **要求** | Node ≥ 22 · pi 1.8+ · 172 个测试 · MIT |
 
-> **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene search`、`/scene add`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
+> **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene search` 面板、`/scene add`、`/scene registry validate`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 
 ## 这是什么
 
@@ -170,39 +170,6 @@ v0.8 起每个预设场景还携带流程模板（code-matt-pocock→`/pre-commi
 场景 skill 目录里放 `SKILL.md` 文件夹（或 `.md` 文件）即可，切换场景时整目录启停。
 `/scene init` 会创建 `~/.pi/agent/scenes/{common,code-matt-pocock,code-poteto,office,pm,research,writing,data}/skills/` 骨架。
 
-### 资源加载方式：大件共享、小件复制、全程无软链接
-
-切换场景时各资源到底怎么落到磁盘：
-
-| 资源 | 机制 | 项目磁盘上 |
-|---|---|---|
-| 场景扩展（npm/git 包，如 anthropics/skills 技能包） | **声明式引用，永不复制**——settings 条目指向全局唯一安装（`~/.pi/agent/{npm,git}`），pi 直接从那里加载代码/SKILL.md | 什么都没有 |
-| 场景技能目录（脚手架预置 + 你投进 `~/.pi/agent/scenes/<名>/skills` 的一切） | **每项目首次切换时复制一次**（幂等——只补缺失文件，绝不覆盖你的修改） | `<cwd>/.pi/scenes/<名>/skills/` |
-| scenesRoot 之外的自定义技能路径（如 `~/my-shared-skills`） | 原样引用，不复制 | — |
-
-两个值得记住的推论：
-
-- **「存在」≠「加载」。** 切换换的是声明，磁盘留着切过的所有副本。office→code-matt-pocock 后，office 技能目录仍在 `<cwd>/.pi/scenes/office/`，但没有任何 settings 条目指向它——不被扫描、不被加载、零提示成本；意义仅是切回时秒级。
-- **复制即所有。** 复制进项目的技能随意改删，升级 pi-scenes 永远不会碰它；想让改进全局生效，改全局源（`~/.pi/agent/scenes/<名>/skills/`），其他项目首切时自然复制到。
-
-### 已知限制：跨场景 npm 扩展是全局单例
-
-技能暴露（场景的核心差异）已通过 delta 完全项目级隔离；但 npm 扩展的激活条目在全局层——每包一个坑位。两个 pi 实例在不同项目跑不同场景（A 用 code-matt-pocock、B 用 office）时，后切换的一方会把先切换方的 npm 条目从全局 settings 摘掉（技能不受影响；pi-lens/pi-docparser 这类扩展会互换）。单项目工作流永远碰不到这个问题；确实需要多项目并行各自扩展集的，可以做到（代价：每项目重复装 node_modules），需要请在 issue 里说一声。
-
-### 状态栏场景徽标
-
-切换成功后状态栏常驻徽标（项目场景 `◆ code-matt-pocock`，全局场景 `◇ code-matt-pocock ⌘`），每次会话启动自动恢复，`/scene off` 清除。状态栏应该回答「我现在在哪个场景、哪一层」——而不是展示工具的内部状态。
-
-徽标前缀可按场景用 `icon` 字段定制——emoji 完全可用（`🍖 code-matt-pocock` 对应 grill 烤架工程流、`🥔 code-poteto` 对应土豆）。脚手架预设自带 `🍖 🥔 📄 🎯 🔍 📝 📊`，选择器与 `/scene status` 同步显示同一 icon；未配置的场景回退 `◆`。
-
-场景常打包工具型扩展，它们自己的 footer 输出会把状态栏拼得很吵。若使用任一编码预设（`code-matt-pocock` / `code-poteto`），pi-lens 的诊断 widget 与 `LSP Inactive` 状态可在**不损失任何 AI 侧价值**（turn-end 错误注入、`lens_diagnostics`、符号导航）的前提下静音，写入 `~/.pi-lens/config.json`：
-
-```json
-{ "ui": { "hideLspStatus": true }, "widget": { "visible": false } }
-```
-
-pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏上的唯一东西。
-
 ### 项目级 vs 全局（v0.7）
 
 场景默认**项目级**：激活条目写入 `<cwd>/.pi/settings.json`，场景技能目录在 `<cwd>/.pi/scenes/<名>/skills`（预置技能首次切换时复制过去，复制即所有，随意改删）。新建目录只有通用层，项目间零泄漏。
@@ -245,6 +212,39 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 - **历史**——`/scene history` 列出最近切换；`/scene undo` 按原作用域（项目/全局）回到上一个场景。
 - **统计面板**——`/scene stats` 打开可滚动 TUI 面板：场景会话、资源调用 Top、反思命中率、提示冷却与最近切换；非 TUI 模式自动降级为文本通知。
 
+### 资源加载方式：大件共享、小件复制、全程无软链接
+
+切换场景时各资源到底怎么落到磁盘：
+
+| 资源 | 机制 | 项目磁盘上 |
+|---|---|---|
+| 场景扩展（npm/git 包，如 anthropics/skills 技能包） | **声明式引用，永不复制**——settings 条目指向全局唯一安装（`~/.pi/agent/{npm,git}`），pi 直接从那里加载代码/SKILL.md | 什么都没有 |
+| 场景技能目录（脚手架预置 + 你投进 `~/.pi/agent/scenes/<名>/skills` 的一切） | **每项目首次切换时复制一次**（幂等——只补缺失文件，绝不覆盖你的修改） | `<cwd>/.pi/scenes/<名>/skills/` |
+| scenesRoot 之外的自定义技能路径（如 `~/my-shared-skills`） | 原样引用，不复制 | — |
+
+两个值得记住的推论：
+
+- **「存在」≠「加载」。** 切换换的是声明，磁盘留着切过的所有副本。office→code-matt-pocock 后，office 技能目录仍在 `<cwd>/.pi/scenes/office/`，但没有任何 settings 条目指向它——不被扫描、不被加载、零提示成本；意义仅是切回时秒级。
+- **复制即所有。** 复制进项目的技能随意改删，升级 pi-scenes 永远不会碰它；想让改进全局生效，改全局源（`~/.pi/agent/scenes/<名>/skills/`），其他项目首切时自然复制到。
+
+### 已知限制：跨场景 npm 扩展是全局单例
+
+技能暴露（场景的核心差异）已通过 delta 完全项目级隔离；但 npm 扩展的激活条目在全局层——每包一个坑位。两个 pi 实例在不同项目跑不同场景（A 用 code-matt-pocock、B 用 office）时，后切换的一方会把先切换方的 npm 条目从全局 settings 摘掉（技能不受影响；pi-lens/pi-docparser 这类扩展会互换）。单项目工作流永远碰不到这个问题；确实需要多项目并行各自扩展集的，可以做到（代价：每项目重复装 node_modules），需要请在 issue 里说一声。
+
+### 状态栏场景徽标
+
+切换成功后状态栏常驻徽标（项目场景 `◆ code-matt-pocock`，全局场景 `◇ code-matt-pocock ⌘`），每次会话启动自动恢复，`/scene off` 清除。状态栏应该回答「我现在在哪个场景、哪一层」——而不是展示工具的内部状态。
+
+徽标前缀可按场景用 `icon` 字段定制——emoji 完全可用（`🍖 code-matt-pocock` 对应 grill 烤架工程流、`🥔 code-poteto` 对应土豆）。脚手架预设自带 `🍖 🥔 📄 🎯 🔍 📝 📊`，选择器与 `/scene status` 同步显示同一 icon；未配置的场景回退 `◆`。
+
+场景常打包工具型扩展，它们自己的 footer 输出会把状态栏拼得很吵。若使用任一编码预设（`code-matt-pocock` / `code-poteto`），pi-lens 的诊断 widget 与 `LSP Inactive` 状态可在**不损失任何 AI 侧价值**（turn-end 错误注入、`lens_diagnostics`、符号导航）的前提下静音，写入 `~/.pi-lens/config.json`：
+
+```json
+{ "ui": { "hideLspStatus": true }, "widget": { "visible": false } }
+```
+
+pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏上的唯一东西。
+
 ## 自进化（用量驱动）
 
 场景不是静态的。pi-scenes 观察你的实际使用并提议更新：
@@ -271,22 +271,6 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 
 用量数据：`~/.pi/agent/scenes-usage.json`（本机局部、惰性）。随时 `/scene stats` 查看。
 
-### 安装 ≠ 加载（两层模型）
-
-- **加载只看 settings.json。** 切换 = 改写 packages/skills 数组 + `ctx.reload()`；不在数组里的资源不会被加载——不注册工具、不占 prompt token。场景 skill 目录（`~/.pi/agent/scenes/<名>/skills`）不是 pi 自动发现路径，天然随场景启停。
-- **磁盘文件保留。** 切走不卸载（彻底清理用 `pi remove`）；不在 settings 里的包只是惰性文件——切回秒级，零运行时成本。
-
-一句话：**永远安装，只按场景加载**。注意：你手工 `pi install` 的条目属于你自己——pi-scenes 视为 `borrowed`，永不触碰，因此在**所有**场景都保持加载。
-
-**包更新与场景无关。** 无论包被哪个场景引用，都只在全局安装一份（`~/.pi/agent/npm/`），场景只是拨动 `settings.json` 里的开关。因此 `pi update --extensions` 与当前在哪个场景无关（pi 的更新提示扫的是已安装包，不是活跃场景），且场景定义写的是不带版本的 `npm:<pkg>`，更新后下次切换/重载自动加载新版。注意 `0.x` 的 caret 范围不跨 minor——若更新提示反复出现，显式装指定版本：`pi install npm:<pkg>@<版本>`。
-
-### 重复与冲突处理
-
-- 同一写法在 common 与场景重复 → 并集时去重，只加载一次。
-- 同包异写法（如 `npm:x@1.0.3` 与裸名 `npm:x`）→ 身份级去重取首个（common 优先）；settings 里手动 pin 的异写法条目视为 `borrowed`，不重复注入。`/scene` 切换与 `/scene status` 会对异写法发出提醒，建议统一。
-- **本地路径与 npm 写法并存（v0.2.1）：** 若 settings 已通过本地路径加载某包（如你的开发目录 `/Users/you/dev/pi-carryover`），场景预设里的 `npm:pi-carryover` 会*借用*你的条目而不安装——跳过 `pi install`，绝不向 settings 追加第二种写法。这一点很关键：同一包双写法 = 同一扩展被加载两份 = pi 启动时工具重名冲突退出。若 settings 已陷入该状态（如手动 `pi install` 造成的重复），`/scene` 会拒绝切换并明确告知需要删除哪个条目。
-- **热修（v0.2.2）：** `/scene <name>` 曾报 `Extension "command:scene" error: target.filter is not a function`——v0.2.1 重构时把 `computeTarget()` 返回的 `{packages, skills}` 对象传给了旧调用点用 `target.packages` 的地方，任何场景切换必触发。已修复，并补 command 层冒烟测试（独立测试文件 + `PI_SCENES_DIR` 环境变量 + 动态 import 隔离：扩展 default export 在模块求值时解析 base 目录，测试里静态 import 会直接读写真实 `~/.pi/agent`）。
-
 ## 场景意图提示（v0.14）
 
 不是每次都会记得先切场景再干活。pi-scenes 可以察觉并提示 —— **非阻塞 toast、每会话至多一次、永不自动切换**：
@@ -308,6 +292,24 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
                          ↘ pi 询问 resources_discover → 场景流程模板出现为
                            /命令（零 settings 写入；切走后不再返回 → 自动消失）
 ```
+
+### 安装 ≠ 加载（两层模型）
+
+- **加载只看 settings.json。** 切换 = 改写 packages/skills 数组 + `ctx.reload()`；不在数组里的资源不会被加载——不注册工具、不占 prompt token。场景 skill 目录（`~/.pi/agent/scenes/<名>/skills`）不是 pi 自动发现路径，天然随场景启停。
+- **磁盘文件保留。** 切走不卸载（彻底清理用 `pi remove`）；不在 settings 里的包只是惰性文件——切回秒级，零运行时成本。
+
+一句话：**永远安装，只按场景加载**。注意：你手工 `pi install` 的条目属于你自己——pi-scenes 视为 `borrowed`，永不触碰，因此在**所有**场景都保持加载。
+
+**包更新与场景无关。** 无论包被哪个场景引用，都只在全局安装一份（`~/.pi/agent/npm/`），场景只是拨动 `settings.json` 里的开关。因此 `pi update --extensions` 与当前在哪个场景无关（pi 的更新提示扫的是已安装包，不是活跃场景），且场景定义写的是不带版本的 `npm:<pkg>`，更新后下次切换/重载自动加载新版。注意 `0.x` 的 caret 范围不跨 minor——若更新提示反复出现，显式装指定版本：`pi install npm:<pkg>@<版本>`。
+
+### 重复与冲突处理
+
+- 同一写法在 common 与场景重复 → 并集时去重，只加载一次。
+- 同包异写法（如 `npm:x@1.0.3` 与裸名 `npm:x`）→ 身份级去重取首个（common 优先）；settings 里手动 pin 的异写法条目视为 `borrowed`，不重复注入。`/scene` 切换与 `/scene status` 会对异写法发出提醒，建议统一。
+- **本地路径与 npm 写法并存（v0.2.1）：** 若 settings 已通过本地路径加载某包（如你的开发目录 `/Users/you/dev/pi-carryover`），场景预设里的 `npm:pi-carryover` 会*借用*你的条目而不安装——跳过 `pi install`，绝不向 settings 追加第二种写法。这一点很关键：同一包双写法 = 同一扩展被加载两份 = pi 启动时工具重名冲突退出。若 settings 已陷入该状态（如手动 `pi install` 造成的重复），`/scene` 会拒绝切换并明确告知需要删除哪个条目。
+- **热修（v0.2.2）：** `/scene <name>` 曾报 `Extension "command:scene" error: target.filter is not a function`——v0.2.1 重构时把 `computeTarget()` 返回的 `{packages, skills}` 对象传给了旧调用点用 `target.packages` 的地方，任何场景切换必触发。已修复，并补 command 层冒烟测试（独立测试文件 + `PI_SCENES_DIR` 环境变量 + 动态 import 隔离：扩展 default export 在模块求值时解析 base 目录，测试里静态 import 会直接读写真实 `~/.pi/agent`）。
+
+
 
 ### 注入与回收（不动你的手工配置）
 
@@ -432,9 +434,6 @@ npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 
 测试用 `PI_SCENES_DIR` 环境变量隔离基目录，不碰真实 `~/.pi/agent`。
 
-## License
-
-MIT
 ## 更新日志
 
 见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.20.2**。
@@ -442,3 +441,7 @@ MIT
 ## 路线图
 
 见 [ROADMAP.md](ROADMAP.md) —— 已交付里程碑（Trustworthy → Portable → Visible → Team-ready/Ecosystem）与 v0.20+ 候选方向。
+
+## License
+
+MIT

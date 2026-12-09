@@ -1,7 +1,7 @@
 # pi-scenes 产品策略（内部）
 
 > 本文是内部产品策略文档：定位、目标用户、指标、GTM 与风险。
-> **公开路线图在根目录 [ROADMAP.md](../../ROADMAP.md)**；变更历史在 [CHANGELOG.md](../../CHANGELOG.md)。
+> **公开路线图在根目录 [ROADMAP.md](../ROADMAP.md)**；变更历史在 [CHANGELOG.md](../CHANGELOG.md)。
 
 ---
 
@@ -67,15 +67,15 @@
 3. **不可观测**：没有上下文成本、没有切换 diff、没有诊断、错误静默。→ **v0.16/v0.18 已补** doctor/diff/错误日志 + 预算估算/切换回执。
 4. **不可复现**：git 包跟上游 HEAD，白名单 glob 随上游漂移；没有 lock、没有 CI。→ **v0.16/v0.17 已补** CI + 在线 preset 健康检查 + `scenes.lock`。
 5. **不可逆**：只有单份 `.scenes-bak`，没有切换历史 / 一键回滚。→ **v0.16/v0.18 已补** 事务回滚 + `/scene history` / `/scene undo`。
-6. **首次体验重**：9 个预置场景、多个大 git 克隆，无体积/耗时预估。→ **v0.17 已补** `init --minimal`；体积预估留到 v0.18。
-7. **国际化与包装不足**：运行时全中文、npm keywords 只有 `pi-package`、无 GIF、无 docs site。→ **v0.16 已补** keywords；i18n/GIF 留到 v0.19。
+6. **首次体验重**：9 个预置场景、多个大 git 克隆，无体积/耗时预估。→ **v0.17/v0.18 已补** `init --minimal` + 预算估算。
+7. **国际化与包装不足**：运行时全中文、npm keywords 只有 `pi-package`、无 GIF、无 docs site。→ **v0.16/v0.19 已补** keywords、i18n、GIF、docs site。
 8. **新预置触达不到老用户**：只有 `coding` 做了迁移；`productivity`/`learning` 等新预设不会出现在老配置里。→ **v0.17 已补** `/scene presets` 安全合并。
 
 ---
 
 ## 5. 路线图
 
-**对外路线图已迁移至根目录 [ROADMAP.md](../../ROADMAP.md)**（含已交付里程碑与候选方向）。
+**对外路线图已迁移至根目录 [ROADMAP.md](../ROADMAP.md)**（含已交付里程碑与候选方向）。
 
 本文保留产品策略部分：定位、目标用户、指标、GTM 与风险。版本规划以 ROADMAP.md 为准。
 
@@ -171,7 +171,7 @@
 
 ---
 
-## 9. 立即执行的 P0（本周）
+## 9. 已完成的 P0（v0.16–v0.18，保留为历史记录）
 
 1. 修 git 身份碰撞 + scoped npm 版本解析（含回归测试）。
 2. 修 `/scene off` 丢 `lastScene`。
@@ -184,4 +184,4 @@
 
 ## 10. 版本节奏建议
 
-以 [ROADMAP.md](../../ROADMAP.md) 为准：0.x 节奏，minor 可改行为，patch 只修 bug。每个版本发布前：`node --test "test/*.test.mjs"` 全过 → `npm pack --dry-run` → 真机验证 → 用户终端 publish（AI 无 TTY 不代发）。
+以 [ROADMAP.md](../ROADMAP.md) 为准：0.x 节奏，minor 可改行为，patch 只修 bug。每个版本发布前：`node --test "test/*.test.mjs"` 全过 → `npm pack --dry-run` → 真机验证 → 用户终端 publish（AI 无 TTY 不代发）。
