@@ -10,6 +10,7 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 - **Interactive `/scene search`** — in TUI mode the command opens a two-pane picker: a filterable list on the left, a preview on the right (description, keywords, source, registry, installed state). `↑`/`↓` move, typing filters, `Enter` twice installs through the existing `addFromRepo` pipeline (the panel stays open and marks the row installed), `Esc` cancels/closes. Non-TUI keeps the previous text output; `--json` emits the payload.
 - **One search payload** — `searchPayload()` feeds the text output, the panel and `--json`, so they cannot drift. Rows carry `installed`, `builtin`, `registry` and the resolved source spec.
 - **`/scene registry validate`** — offline schema checks for one registry or `--all`: name pattern, duplicates (within and across registries), description length, source shape, `ref`/`path` safety, keyword types, unknown keys. `--remote` adds `git ls-remote` reachability through `spawnSafe`; `--json` for scripts.
+- **Registry CI (companion repo)** — `Feng-H/pi-scenes-presets` now validates `index.json` on every PR and on `main` with the same rule set; failures annotate the offending entry.
 - **CI** — actions moved to Node 24 (`checkout` v5, `setup-node` v5, `configure-pages` v6), removing the Node 20 deprecation annotations.
 - 172 tests.
 

@@ -62,7 +62,7 @@ Run the same rules locally before opening a PR:
 
 Offline rules (always on): `name` matches `^[a-z0-9][a-z0-9-]*$` and is unique, `description` is required (error above 160 chars, warning above 100), `source` is `owner/repo` or `https://…` with no whitespace, `ref`/`path` stay relative and inside the repo, `keywords` is a string array, unknown keys warn. `--remote` additionally runs `git ls-remote --exit-code <source> HEAD` for each unique source.
 
-The companion registry repo plans to run the same rule set on PRs ([Feng-H/pi-scenes-presets#1](https://github.com/Feng-H/pi-scenes-presets/issues/1)); until that lands, this command is the pre-flight.
+The companion registry repo runs the same rule set on every PR ([`validate.yml`](https://github.com/Feng-H/pi-scenes-presets/blob/main/.github/workflows/validate.yml)); a failing entry gets a per-issue annotation instead of landing on `main`.
 
 ## Submitting
 
