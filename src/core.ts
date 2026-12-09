@@ -1,13 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import type { ApplyResult, BudgetContextInfo, BudgetItem, BudgetPayload, CorePaths, DiagnosisFinding, ImportReport, LockDrift, LockEntry, LockFile, MeasurePayload, ModelBudgetContext, PackageEntry, PackageWeight, RegistryEntry, SceneBudget, SceneDef, SceneDiff, SceneExportReport, SceneImportReport, ScenePackage, SceneSession, SceneState, SceneStatusPayload, ScenesFile, SearchResult, SwitchRecord, ToolMeta, UsageFile } from "./types.ts";
 import { t } from "./i18n.ts";
 import type { StagedWrite } from "./util.ts";
-import { ENV_PATTERN, allPackages, canonical, collectJsFiles, commitStaged, dedupeByIdentity, describePackage, expandEnvPlaceholders, expandHome, gitIdentity, globMatchPath, listSkillChildren, packageIdentity, packageNameOf, readJson, remapProjectPackages, removeFrom, sameEntry, sameResource, shortLabel, specLocation, specOf, stageJson, writeJson } from "./util.ts";
+import { ENV_PATTERN, allPackages, canonical, collectJsFiles, commitStaged, dedupeByIdentity, describePackage, expandEnvPlaceholders, expandHome, gitIdentity, globMatchPath, listSkillChildren, packageIdentity, packageNameOf, readJson, remapProjectPackages, removeFrom, sameEntry, sameResource, shortLabel, spawnSafe, specLocation, specOf, stageJson, writeJson } from "./util.ts";
 import { PRESET_CODE_POTETO, PRESET_KEYWORDS } from "./presets.ts";
 import { denormalizeScenePaths, mergeScenes } from "./scenes-config.ts";
 
@@ -2184,7 +2183,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 				packages[spec] = { kind: "npm", name: d.name, ...(version ? { version } : {}) };
 			} else if (d.kind === "git") {
 				const dir = path.join(paths.gitRoot, d.identity);
-				const r = spawnSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" });
+				const r = spawnSafe("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" });
 				const commit = r.status === 0 ? r.stdout.trim() : undefined;
 				packages[spec] = { kind: "git", name: d.name, ...(commit ? { commit } : {}) };
 			} else {
@@ -2328,7 +2327,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		const { repoUrl, ref: fixedRef, subPath } = splitRepoSpec(source);
 		const refs = fixedRef ? [fixedRef] : ["main", "master"];
 		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-scenes-add-"));
-		const clone = opts?.cloneImpl ?? ((url: string, ref: string, dst: string) => spawnSync("git", ["clone", "--depth", "1", "--branch", ref, url, dst], { encoding: "utf8" }).status === 0);
+		const clone = opts?.cloneImpl ?? ((url: string, ref: string, dst: string) => spawnSafe("git", ["clone", "--depth", "1", "--branch", ref, url, dst], { encoding: "utf8" }).status === 0);
 		try {
 			let cloned: string | null = null;
 			const tried: string[] = [];
