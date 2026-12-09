@@ -8,6 +8,10 @@
   <img src="https://feng-h.github.io/pi-scenes/hero.gif" alt="pi-scenes 演示：/scene 切换、状态栏徽标、预算回执" width="100%" />
 </p>
 
+<p align="center">
+  <img src="https://feng-h.github.io/pi-scenes/hero.gif" alt="pi-scenes 演示：/scene 切换、状态栏徽标、预算回执" width="100%" />
+</p>
+
 [![npm version](https://img.shields.io/npm/v/pi-scenes.svg?color=blue)](https://www.npmjs.com/package/pi-scenes)
 [![npm downloads](https://img.shields.io/npm/dt/pi-scenes.svg?color=green)](https://www.npmjs.com/package/pi-scenes)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
