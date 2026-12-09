@@ -34,6 +34,11 @@ jobs:
           actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         with:
           path: site
+      # The artifacts API is eventually consistent: deploy-pages queried 19ms after
+      # upload finalize twice saw "Found 0 artifact(s)" (runs 48315484277, 48316009438)
+      # while a run that queried ~380ms later succeeded. Give it a moment.
+      - name: Wait for artifact propagation
+        run: sleep 5
       # actions/deploy-pages@v5
       - id: deployment
         uses: >-
