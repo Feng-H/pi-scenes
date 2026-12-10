@@ -91,6 +91,9 @@ export interface SceneState {
 	suggest?: { ignoreStreak: number; lastSuggestedAt?: string };
 	/** v0.18 切换历史（最近 20 条，按写入层存放） */
 	history?: SwitchRecord[];
+	/** v0.21 纯净模式：场景与通用层全卸，仅保留 pi-scenes 内核条目（`/scene off` 默认）。
+	 *  普通切换写入时清零。prompts 动态注入在纯净模式下不返回任何场景/通用模板。 */
+	pristine?: boolean;
 }
 
 export interface ApplyResult {
@@ -319,6 +322,9 @@ export interface SceneStatusPayload {
 	projectScene: string | null;
 	globalScene: string | null;
 	effectiveScene: string | null;
+	/** v0.21 运行模式：scene（有激活场景）| common（仅通用层，`off --common`）| pristine（纯净 pi-agent，仅内核） */
+	mode: "scene" | "common" | "pristine";
+	pristine: boolean;
 	/** 激活场景已从 scenes.json 删除（stale state） */
 	activeMissing: boolean;
 	scope: "project" | "user";
@@ -347,6 +353,8 @@ export interface SwitchRecord {
 	scope: "project" | "user";
 	/** 撤销时应回到的层（from 所在层）；旧记录缺省回退 scope */
 	fromScope?: "project" | "user";
+	/** v0.21：`to` 是纯净模式（off 的默认目标），undo 回滚到该记录时恢复 pristine */
+	pristine?: boolean;
 }
 
 export interface SceneSession {

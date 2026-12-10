@@ -17,7 +17,7 @@
 
 ## 一句话介绍
 
-**pi-scenes 是 [pi 编码智能体](https://pi.dev) 的场景切换器。** 它把扩展、技能、流程模板、MCP server 打包成具名"场景"，外加一个恒载的通用层——写代码时不会带办公技能，切换一条命令、热重载生效。
+**pi-scenes 是 [pi 编码智能体](https://pi.dev) 的场景切换器。** 它把扩展、技能、流程模板、MCP server 打包成具名"场景"，外加一个随场景恒载的通用层——写代码时不会带办公技能，切换一条命令、热重载生效。不需要任何场景时，`/scene off` 切回原始 pi-agent：场景与通用层全卸，只留 pi-scenes 内核以便随时切回。
 
 ```bash
 pi install npm:pi-scenes     # 安装
@@ -29,14 +29,14 @@ pi install npm:pi-scenes     # 安装
 |---|---|
 | **是什么** | 场景 = 工具 + 技能 + 流程模板 + MCP，整体一键切换 |
 | **为什么** | 全局平铺让上下文越来越肥；场景只加载当前激活集合 |
-| **作用域** | 默认项目级（`<cwd>/.pi`）；`--global` 全项目生效 |
+| **作用域** | 默认项目级（`<cwd>/.pi`）；`--global` 全项目生效；`/scene off` → 原始 pi-agent（仅内核），`off --common` = 仅通用层 |
 | **可移植** | 仓库级 `scenes.json` overlay · `/scene share export \| import` · `scenes.lock` · 社区注册表（交互搜索、校验） |
 | **互通** | 导入/导出 Claude Code / Cowork 插件 |
 | **可见** | token 预算估算、切换回执、历史 + undo、stats TUI |
 | **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene info doctor` |
 | **多语言** | 默认英文；`PI_SCENES_LANG=zh` 切中文 |
 | **平台** | macOS · Linux · Windows（CI 覆盖；Termux 未测试） |
-| **要求** | Node ≥ 22 · pi 1.8+ · 172 个测试 · MIT |
+| **要求** | Node ≥ 22 · pi 1.8+ · 174 个测试 · MIT |
 
 > **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene registry search` 面板、`/scene add`、`/scene registry validate`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene info measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 
@@ -51,8 +51,9 @@ pi 的 `packages` / `skills` 是全局平铺的：所有已安装扩展、所有
 生效资源 = 通用层(common) ∪ 当前场景(scene)
 ```
 
-- **通用层**：任何场景下恒加载的 extension + skill（如配额显示、会话延续）
+- **通用层**：任何场景激活时恒加载的 extension + skill（如配额显示、会话延续）；纯净模式（`/scene off`）下连同通用层一起卸载
 - **场景层**：每个场景自己的一组 extension + skill，激活才加载
+- **可回到的纯净 pi-agent（v0.21）**——场景是你自己 pi 基线的附加层，从不取代它。`/scene off` 把场景*与*通用层全卸、回到原始 pi-agent：仅保留 pi-scenes 内核条目（`/scene` 仍可用以便切回），加上你手工配置的基线（场景永不拥有或触碰）。旧「仅通用层」语义保留为 `/scene off --common`
 - **默认项目级（v0.7）**——`/scene office` 把激活条目写进 `<cwd>/.pi/settings.json`，场景只属于当前目录；新建目录零残留、干净启动。`--global` 保留 ≤0.6 的全目录生效语义
 - **资产/激活分离（v0.7）**——包只全局装一份、所有项目共享；git 技能包在全局层钉为零暴露**锚点**（`{source, autoload:false, skills:[]}`），项目层写 **delta**（`{source, autoload:false, skills:[白名单]}`）按场景启用——借 pi 原生 delta 机制做到「一份克隆、每项目各自的精选」
 - **场景包全面空间隔离（v0.11）**——所有场景包（含裸 `npm:` 串，不再限于带白名单的 git 包）统一落项目层通用 delta（`{source, autoload:false, skills:["**"], extensions:["**"], ...}`）+ 全局零暴露锚点——共享一份安装、零磁盘复制，新目录只加载通用层。修复 v0.7~v0.10 裸 npm 场景包泄漏到全局 settings、场景激活期间所有项目都加载的问题；存量泄漏在重新激活场景时自动迁移修复（用户手配的全局同包仍保持借用语义）
@@ -84,7 +85,8 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene                 # 选择器：● 当前项目场景，◐ 全局场景，○ 未激活
 /scene <Tab>           # 场景 + 下面的一级短列表（分组可继续补全）
 /scene code-matt-pocock        # 切换（项目级；--global 全项目）
-/scene off             # 仅通用层
+/scene off             # 原始 pi-agent（场景+通用层全卸，仅内核）
+/scene off --common    # 仅通用层（旧语义）
 /scene status          # 当前场景、生效资源、预算
 /scene undo            # 回到上一个场景
 
@@ -323,7 +325,7 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 | 字段 | 说明 |
 |---|---|
 | `$schema` | 编辑器 schema 引用（v0.17）；scaffold 会把 `scenes.schema.json` 复制到文件旁 |
-| `common.packages` / `common.skills` | 通用层资源，恒加载 |
+| `common.packages` / `common.skills` | 通用层资源，随任一激活场景加载（纯净模式除外） |
 | `scenes.<name>.packages` | 支持 `"npm:<pkg>"`、`"git:github.com/u/r"`、本地路径字符串，及 object form（资源过滤，同 pi settings 规范） |
 | `scenes.<name>.icon` | 状态栏徽标与选择器前缀（建议 emoji；缺省 `◆`） |
 | `scenes.<name>.skills` | 路径/目录数组，支持 `~` 展开 |
@@ -430,7 +432,7 @@ PI_SCENES_LANG=zh          # 环境变量
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，172 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + Windows spawn shim + 搜索载荷/面板 + 注册表校验 + command 层冒烟
+npm test          # node:test，174 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + Windows spawn shim + 搜索载荷/面板 + 注册表校验 + command 层冒烟
 npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
 npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```
@@ -439,7 +441,7 @@ npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.20.3**。
+见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.21.0**。
 
 ## 路线图
 

@@ -17,7 +17,7 @@
 
 ## TL;DR
 
-**pi-scenes is a scene switcher for the [pi coding agent](https://pi.dev).** It bundles extensions, skills, prompt templates and MCP servers into named "scenes" with a common always-on layer — so your coding setup never carries your office skills, and switching is one command with hot reload.
+**pi-scenes is a scene switcher for the [pi coding agent](https://pi.dev).** It bundles extensions, skills, prompt templates and MCP servers into named "scenes" with a common layer that rides along with every active scene — so your coding setup never carries your office skills, and switching is one command with hot reload. When you need no scene at all, `/scene off` returns to a pristine pi-agent — scene and common layer fully unloaded, only the pi-scenes kernel left so you can switch back in.
 
 ```bash
 pi install npm:pi-scenes     # install
@@ -29,14 +29,14 @@ pi install npm:pi-scenes     # install
 |---|---|
 | **What** | Scene = tools + skills + workflow templates + MCP servers, switched as one unit |
 | **Why** | Global resources bloat the prompt; scenes keep only the active set loaded |
-| **Scope** | Project-scoped by default (`<cwd>/.pi`); `--global` for all projects |
+| **Scope** | Project-scoped by default (`<cwd>/.pi`); `--global` for all projects; `/scene off` → pristine pi-agent (kernel only), `off --common` = common layer only |
 | **Portable** | `scenes.json` overlay per repo · `/scene share export \| import` · `scenes.lock` · community registry (interactive search, validation) |
 | **Interop** | Imports and exports Claude Code / Cowork plugins |
 | **Visible** | Token budget estimates, switch receipts, history + undo, stats TUI |
 | **Safe** | Only touches entries it injected; transactional writes; `/scene undo`; `/scene info doctor` |
 | **i18n** | English default; `PI_SCENES_LANG=zh` for Chinese |
 | **Platforms** | macOS · Linux · Windows (CI-tested; Termux untested) |
-| **Requires** | Node ≥ 22 · pi 1.8+ · 172 tests, MIT |
+| **Requires** | Node ≥ 22 · pi 1.8+ · 174 tests, MIT |
 
 > **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene registry search` picker, `/scene registry add`, `/scene registry validate`), `scenes.lock`, approximate token budget per scene (`/scene status`, `/scene info measure`), switch history with undo, usage-driven self-evolution, and a `doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
 
@@ -48,8 +48,9 @@ pi loads every installed extension and every skill globally — the prompt grows
 active resources = common layer ∪ current scene
 ```
 
-- **Common layer** — extensions + skills that stay loaded in *every* scenario (quota display, session carryover…)
+- **Common layer** — extensions + skills loaded *with every active scene* (quota display, session carryover…) — but not in pristine mode: `/scene off` unloads them too
 - **Scene layers** — per-scenario bundles (code-matt-pocock / code-poteto / office / writing…), loaded only while active
+- **A pure pi-agent to come back to (v0.21)** — scenes are additions on top of your own pi baseline, never its replacement. `/scene off` unloads the scene *and* the common layer, returning to the original pi-agent: only the pi-scenes kernel entry stays (so `/scene` still works to switch back), plus your own hand-configured baseline, which scenes never owns or touches. Legacy common-only mode is one flag away: `/scene off --common`
 - **Project-scoped by default (v0.7)** — `/scene office` writes activation entries to `<cwd>/.pi/settings.json`, so a scene belongs to *this* directory only; opening a fresh directory starts clean. `--global` keeps the ≤0.6 all-projects behavior
 - **Asset/activation split (v0.7)** — packages are installed once globally and shared across projects; git skill bundles are pinned as zero-exposure *anchors* (`{source, autoload:false, skills:[]}`) in user settings, while the project layer writes a *delta* (`{source, autoload:false, skills:[...]}`) that enables just the scene's whitelist — one clone, per-project curation, via pi's native delta mechanism
 - **Full spatial isolation for scene packages (v0.11)** — *every* scene package (plain `npm:` specs included, not just filtered git bundles) now lands in the project layer as a universal delta (`{source, autoload:false, skills:["**"], extensions:["**"], ...}`) with a zero-exposure global anchor — one shared install, zero disk duplication, and a fresh directory loads **only the common layer**. Fixes the v0.7-v0.10 behavior where plain npm scene packages leaked into global settings and loaded in every project while the scene was active. Re-activating an existing scene migrates the leaked entries automatically (borrow semantics for user-configured globals is preserved)
@@ -81,7 +82,8 @@ Then `/reload` and `/scene` is live.
 /scene                 # picker: all scenes, ● current project scene, ◐ global, ○ inactive
 /scene <Tab>           # scenes + the short level-1 list below (groups complete inline)
 /scene code-matt-pocock        # switch (project-scoped; --global for every project)
-/scene off             # common layer only
+/scene off             # pristine pi-agent (scene + common unloaded, kernel only)
+/scene off --common    # common layer only (legacy)
 /scene status          # active scene, effective resources, budget
 /scene undo            # return to the previous scene
 
@@ -369,7 +371,7 @@ pi remove npm:pi-scenes                            # uninstall the extension
 cp ~/.pi/agent/settings.json.scenes-bak ~/.pi/agent/settings.json   # restore if needed
 ```
 
-Before uninstalling, `/scene off` and prune entries you don't want to keep from `packages`/`skills`. `scenes.json` / `scenes-state.json` / the `scenes/` tree are inert leftovers — safe to keep or delete.
+Before uninstalling, `/scene off` (pristine already removes everything pi-scenes injected) and prune entries you don't want to keep from `packages`/`skills`. `scenes.json` / `scenes-state.json` / the `scenes/` tree are inert leftovers — safe to keep or delete.
 
 ## Acknowledgements
 
@@ -434,7 +436,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, and [docs/PRESET-GUIDE.
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 172 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, Windows spawn shims, search payload/panel, registry validation, command-layer smoke
+npm test          # node:test, 174 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, Windows spawn shims, search payload/panel, registry validation, command-layer smoke
 npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
 npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
@@ -443,7 +445,7 @@ Tests isolate via the `PI_SCENES_DIR` env var — your real `~/.pi/agent` is nev
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.20.3**.
+See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.21.0**.
 
 ## Roadmap
 

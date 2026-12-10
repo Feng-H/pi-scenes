@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import type { ApplyResult, BudgetContextInfo, BudgetItem, BudgetPayload, CorePaths, DiagnosisFinding, ImportReport, LockDrift, LockEntry, LockFile, MeasurePayload, ModelBudgetContext, PackageEntry, PackageWeight, RegistryEntry, SceneBudget, SceneDef, SceneDiff, SceneExportReport, SceneImportReport, ScenePackage, SceneSession, SceneState, SceneStatusPayload, ScenesFile, RegistryIssue, RegistryValidation, SearchPayload, SearchResult, SearchRow, SwitchRecord, ValidatePayload, ToolMeta, UsageFile } from "./types.ts";
 import { t } from "./i18n.ts";
 import type { StagedWrite } from "./util.ts";
-import { ENV_PATTERN, allPackages, canonical, collectJsFiles, commitStaged, dedupeByIdentity, describePackage, expandEnvPlaceholders, expandHome, gitIdentity, globMatchPath, listSkillChildren, packageIdentity, packageNameOf, readJson, remapProjectPackages, removeFrom, sameEntry, sameResource, shortLabel, spawnSafe, specLocation, specOf, stageJson, writeJson } from "./util.ts";
+import { ENV_PATTERN, allPackages, canonical, collectJsFiles, commitStaged, dedupeByIdentity, describePackage, expandEnvPlaceholders, expandHome, gitIdentity, globMatchPath, isKernelPackage, listSkillChildren, packageIdentity, packageNameOf, readJson, remapProjectPackages, removeFrom, sameEntry, sameResource, shortLabel, spawnSafe, specLocation, specOf, stageJson, writeJson } from "./util.ts";
 import { PRESET_CODE_POTETO, PRESET_KEYWORDS } from "./presets.ts";
 import { denormalizeScenePaths, mergeScenes } from "./scenes-config.ts";
 
@@ -105,6 +105,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 					? { ignoreStreak: s.suggest.ignoreStreak, lastSuggestedAt: s.suggest.lastSuggestedAt }
 					: undefined,
 			history: Array.isArray(s.history) ? (s.history as SwitchRecord[]) : [],
+			pristine: s.pristine === true,
 		};
 	}
 
@@ -134,6 +135,33 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	/** 生效激活的落层 */
 	function effectiveScope(): "project" | "user" {
 		return loadProjectState().active ? "project" : "user";
+	}
+
+	/**
+	 * v0.21 纯净模式是否生效：任一层 state 标记 pristine 即生效
+	 * （applyToSettings 在 pristine 与普通切换时双层同步写入该标记）。
+	 */
+	function effectivePristine(): boolean {
+		return Boolean(loadProjectState().pristine || loadUserState().pristine);
+	}
+
+	/**
+	 * 找到 pi-scenes 内核条目（pristine 后唯一保留的包）：依次查通用层声明、
+	 * 两层 managed 账本、两层 settings 现存条目。找不到返回 null
+	 * （如通过本地 extensions 目录加载、settings 里没有包条目时）。
+	 */
+	function findKernelEntry(cfg?: ScenesFile): PackageEntry | null {
+		const conf = cfg ?? loadScenes();
+		const userSettings = readJson<Record<string, unknown>>(paths.settingsFile, {});
+		const projSettings = readJson<Record<string, unknown>>(paths.projectSettingsFile, {});
+		const candidates: PackageEntry[] = [
+			...(conf.common?.packages ?? []),
+			...(loadUserState().managed.packages ?? []),
+			...(loadProjectState().managed.packages ?? []),
+			...((Array.isArray(userSettings.packages) ? userSettings.packages : []) as PackageEntry[]),
+			...((Array.isArray(projSettings.packages) ? projSettings.packages : []) as PackageEntry[]),
+		];
+		return candidates.find((e) => isKernelPackage(e)) ?? null;
 	}
 
 	function loadUsage(): UsageFile {
@@ -254,7 +282,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		while (cur) {
 			if (seen.has(cur)) throw new Error(t(`Scene extends cycle at: ${cur}`, `场景 extends 链存在环：${cur}`));
 			seen.add(cur);
-			const def = cfg.scenes?.[cur];
+			const def: SceneDef | undefined = cfg.scenes?.[cur];
 			if (!def) throw new Error(t(`Scene not found: ${cur}`, `场景不存在：${cur}`));
 			merged.packages = dedupeEntries([...(merged.packages ?? []), ...(def.packages ?? [])]);
 			merged.skills = [...new Set([...(merged.skills ?? []), ...(def.skills ?? [])])];
@@ -277,10 +305,15 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		return out;
 	}
 
-	/** 生效集合 = 通用层 ∪ 场景链（skills 展开 ~，去重；拆分 common/scene 归属供双层落点） */
+	/**
+	 * 生效集合 = 通用层 ∪ 场景链（skills 展开 ~，去重；拆分 common/scene 归属供双层落点）。
+	 * pristine（v0.21）：场景与通用层全卸，目标只剩 pi-scenes 内核条目（kernel，
+	 * 缺省 null = 什么都不加载），skills/prompts/MCP 全空 —— 回到原始 pi-agent。
+	 */
 	function computeTarget(
 		active: string | null,
 		cfg: ScenesFile,
+		opts?: { pristine?: boolean; kernel?: PackageEntry | null },
 	): {
 		packages: PackageEntry[];
 		commonPackages: PackageEntry[];
@@ -291,6 +324,11 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		prompts: string[];
 		mcpServers: Record<string, unknown>;
 	} {
+		if (opts?.pristine) {
+			const kernel = opts.kernel ?? null;
+			const pkgs = kernel ? [kernel] : [];
+			return { packages: pkgs, commonPackages: pkgs, scenePackages: [], skills: [], commonSkills: [], sceneSkills: [], prompts: [], mcpServers: {} };
+		}
 		const common = cfg.common ?? {};
 		let scene: SceneDef = {};
 		if (active) scene = resolveScene(active, cfg);
@@ -400,6 +438,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		target: {
 			packages: PackageEntry[];
 			skills: string[];
+			commonPackages?: PackageEntry[];
 			commonSkills?: string[];
 			sceneSkills?: string[];
 			mcpServers?: Record<string, unknown>;
@@ -407,6 +446,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		active: string | null,
 		preInstallPackages: PackageEntry[] | undefined,
 		scope: "user" | "project" = "user",
+		opts?: { pristine?: boolean },
 	): ApplyResult {
 		const useProject = scope === "project";
 		const sceneSkills = target.sceneSkills ?? [];
@@ -481,7 +521,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			const landed = useProject && !isCommon;
 			const e: PackageEntry = landed
 				? isFilteredEntry(raw)
-					? { ...(raw as Record<string, unknown>), autoload: false }
+					? ({ ...(raw as Record<string, unknown>), autoload: false } as PackageEntry)
 					: { source: specOf(raw), autoload: false, skills: ["**"], extensions: ["**"], prompts: ["**"], themes: ["**"] }
 				: raw;
 			if (landed) {
@@ -621,12 +661,14 @@ export function makeCore(baseDir: string, projectDir?: string) {
 			managed: { packages: newUserManagedPkgs, skills: newUserManagedSkills, mcpServers: newUserManagedMcps },
 			anchors,
 			version: 2,
+			pristine: Boolean(opts?.pristine),
 		};
 		const projStateDoc = {
 			...rawProjState,
 			active: useProject ? active : null,
 			managed: { packages: newProjManagedPkgs, skills: newProjManagedSkills, mcpServers: newProjManagedMcps },
 			version: 2,
+			pristine: Boolean(opts?.pristine),
 		};
 		try {
 			const staged: StagedWrite[] = [
@@ -2617,9 +2659,9 @@ export function makeCore(baseDir: string, projectDir?: string) {
 	function estimateBudget(
 		cfg: ScenesFile,
 		scene: string | null,
-		opts?: { tools?: ToolMeta[] },
+		opts?: { tools?: ToolMeta[]; pristine?: boolean },
 	): SceneBudget {
-		const target = computeTarget(scene, cfg);
+		const target = computeTarget(scene, cfg, opts?.pristine ? { pristine: true, kernel: findKernelEntry(cfg) } : undefined);
 		const skills: BudgetItem[] = listSkillChildren(target.skills).map((sk) => {
 			const fm = frontmatterOf(sk.id);
 			const text = `${fm.name ?? sk.label} ${fm.description ?? ""}`.trim();
@@ -2789,13 +2831,19 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		const user = loadUserState();
 		// 陈旧 state（激活场景已删除）不能让只读命令崩溃：按仅通用层体检
 		const safeActive = active && cfg.scenes?.[active] ? active : null;
-		const target = computeTarget(safeActive, cfg);
-		const budget = estimateBudget(cfg, safeActive, { tools: opts?.tools });
+		const pristine = !safeActive && effectivePristine();
+		const mode: SceneStatusPayload["mode"] = safeActive ? "scene" : pristine ? "pristine" : "common";
+		const target = pristine
+			? computeTarget(null, cfg, { pristine: true, kernel: findKernelEntry(cfg) })
+			: computeTarget(safeActive, cfg);
+		const budget = estimateBudget(cfg, safeActive, { tools: opts?.tools, pristine });
 		return {
 			projectSceneFile: fs.existsSync(paths.projectScenesFile) ? paths.projectScenesFile : null,
 			projectScene: proj.active,
 			globalScene: user.active,
 			effectiveScene: active,
+			mode,
+			pristine,
 			activeMissing: Boolean(active && !cfg.scenes?.[active]),
 			scope: effectiveScope(),
 			packages: target.packages.map(specOf),
@@ -2817,7 +2865,7 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		opts?: { tools?: ToolMeta[]; model?: ModelBudgetContext },
 	): MeasurePayload {
 		const safe = (n: string | null) => (n && cfg.scenes?.[n] ? n : null);
-		const a = estimateBudget(cfg, safe(current), { tools: opts?.tools });
+		const a = estimateBudget(cfg, safe(current), { tools: opts?.tools, pristine: current == null && effectivePristine() });
 		const b = estimateBudget(cfg, safe(target), { tools: opts?.tools });
 		a.scene = current;
 		b.scene = target;
@@ -2840,12 +2888,13 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		to: string | null,
 		scope: "project" | "user",
 		fromScope?: "project" | "user",
+		opts?: { pristine?: boolean },
 	): void {
 		if (from === to) return;
 		const st = scope === "project" ? loadProjectState() : loadUserState();
 		const history = [
 			... (st.history ?? []),
-			{ at: new Date().toISOString(), from, to, scope, fromScope: fromScope ?? scope },
+			{ at: new Date().toISOString(), from, to, scope, fromScope: fromScope ?? scope, ...(opts?.pristine ? { pristine: true } : {}) },
 		].slice(-20);
 		const next = { ...st, history };
 		if (scope === "project") saveProjectState(next);
@@ -2979,6 +3028,8 @@ export function makeCore(baseDir: string, projectDir?: string) {
 		saveProjectState,
 		effectiveActive,
 		effectiveScope,
+		effectivePristine,
+		findKernelEntry,
 		loadUsage,
 		saveUsage,
 		logError,

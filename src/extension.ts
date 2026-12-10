@@ -11,7 +11,8 @@ import { showSearchTui } from "./search-tui.ts";
 
 // ── 扩展入口 ────────────────────────────────────────────────
 
-const PICKER_OFF = t("∅  common layer only (scenes off)", "∅  仅通用层（关闭场景）");
+const PICKER_OFF = t("∅  pristine pi-agent (scenes off)", "∅  原始 pi-agent（关闭场景）");
+const PICKER_COMMON = t("◆  common layer only", "◆  仅通用层");
 const PICKER_CANCEL = t("—— Cancel", "—— 取消");
 
 /** v0.14 预置场景内置意图词表：strong 权重 2 / weak 权重 1；用户 scenes.json 可用 keywords 覆盖/叠加 */
@@ -111,11 +112,17 @@ export default function (pi: ExtensionAPI) {
 		};
 	}
 
-	/** 执行切换（name=null 表示仅通用层；scope=project 项目级默认 / user 全局） */
-	async function doSwitch(ctx: any, name: string | null, scope: "user" | "project"): Promise<void> {
+	/**
+	 * 执行切换。name=null 时按 mode：pristine（默认，v0.21）= 场景与通用层全卸、
+	 * 仅留 pi-scenes 内核条目，回到原始 pi-agent；common = 旧「仅通用层」语义（off --common）。
+	 */
+	async function doSwitch(ctx: any, name: string | null, scope: "user" | "project", opts?: { mode?: "scene" | "common" | "pristine" }): Promise<void> {
 		const cfg = core.loadScenes();
 		const from = core.effectiveActive();
 		const fromScope = core.effectiveScope();
+		const mode = opts?.mode ?? (name ? "scene" : "pristine");
+		const pristine = mode === "pristine";
+		const wasPristine = core.effectivePristine();
 		if (name && !cfg.scenes?.[name]) {
 			ctx.ui.notify(
 				t(
@@ -129,9 +136,11 @@ export default function (pi: ExtensionAPI) {
 		const scopeLabel = scope === "project" ? t(" (project, this directory only)", "（项目级，仅当前目录生效）") : t(" (global, every project)", "（全局，所有项目生效）");
 		const label = name
 			? `"${name}"${cfg.scenes?.[name]?.description ? ` — ${cfg.scenes[name].description}` : ""}${scopeLabel}`
-			: `${t("common layer only", "仅通用层")}${scopeLabel}`;
+			: `${pristine ? t("pristine pi-agent (kernel only)", "原始 pi-agent（仅内核）") : t("common layer only", "仅通用层")}${scopeLabel}`;
 
-		const target = core.computeTarget(name, cfg);
+		const target = pristine
+			? core.computeTarget(null, cfg, { pristine: true, kernel: core.findKernelEntry(cfg) })
+			: core.computeTarget(name, cfg);
 		// 🧪 v0.19.1 实验特性：install: "project" → 场景包装进 <cwd>/.pi/node_modules
 		const installProject = name != null && cfg.scenes?.[name]?.install === "project";
 		let installSpecs = new Map<string, string>();
@@ -224,7 +233,7 @@ export default function (pi: ExtensionAPI) {
 
 		let r: ApplyResult;
 		try {
-			r = core.applyToSettings(target, name, preInstallPackages, scope);
+			r = core.applyToSettings(target, name, preInstallPackages, scope, { pristine });
 		} catch (err: any) {
 			core.logError("switch", err);
 			ctx.ui.notify(
@@ -237,7 +246,7 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 		try {
-			core.recordSwitch(from, name, scope, fromScope); // v0.18 切换历史 / undo
+			core.recordSwitch(from, name, scope, fromScope, { pristine }); // v0.18 切换历史 / undo
 		} catch { /* 历史记录失败不阻断切换 */ }
 		if (scope === "project" && name) {
 			try {
@@ -248,8 +257,8 @@ export default function (pi: ExtensionAPI) {
 		const promptCount = target.prompts.filter((p) => fs.existsSync(p)).length;
 		let receipt = "";
 		try {
-			const fromBudget = core.estimateBudget(cfg, from, { tools: runtimeToolsForBudget() });
-			const toBudget = core.estimateBudget(cfg, name, name === from ? { tools: runtimeToolsForBudget() } : undefined);
+			const fromBudget = core.estimateBudget(cfg, from, { tools: runtimeToolsForBudget(), pristine: from === null && wasPristine });
+			const toBudget = core.estimateBudget(cfg, name, pristine ? { pristine: true } : name === from ? { tools: runtimeToolsForBudget() } : undefined);
 			const tokenDelta = toBudget.totalTokens - fromBudget.totalTokens;
 			const toolDelta = toBudget.tools.length - fromBudget.tools.length;
 			const ctxInfo = core.budgetContext(toBudget, modelBudgetContext(ctx));
@@ -344,7 +353,8 @@ export default function (pi: ExtensionAPI) {
 
 		// 热路径一级
 		const hot: Array<[string, string]> = [
-			["off", t("common layer only (scenes off)", "仅通用层（关闭场景）")],
+			["off", t("pristine pi-agent (scenes off; --common = common layer only)", "原始 pi-agent（关闭场景；--common = 仅通用层）")],
+			["pristine", t("return to the original pi-agent (kernel only)", "回到原始 pi-agent（仅内核）")],
 			["status", t("active scene, effective resources, budget (--json)", "当前场景与生效资源、预算（--json）")],
 			["undo", t("undo the last switch", "撤销上一次切换")],
 			["help", t("grouped command overview", "分组命令总览")],
@@ -581,8 +591,8 @@ export default function (pi: ExtensionAPI) {
 						`全局场景（--global）：${payload.globalScene ? `${cfg.scenes?.[payload.globalScene]?.icon?.trim() || "◇"} ${payload.globalScene}` : "（无）"}`,
 					),
 					t(
-						`Effective scene: ${payload.effectiveScene ? icon(payload.effectiveScene) : "(none, common layer only)"}`,
-						`生效场景：${payload.effectiveScene ? icon(payload.effectiveScene) : "（无，仅通用层）"}`,
+						`Effective scene: ${payload.effectiveScene ? icon(payload.effectiveScene) : payload.mode === "pristine" ? "(none, pristine pi-agent — kernel only)" : "(none, common layer only)"}`,
+						`生效场景：${payload.effectiveScene ? icon(payload.effectiveScene) : payload.mode === "pristine" ? "（无，原始 pi-agent——仅内核）" : "（无，仅通用层）"}`,
 					),
 					t(
 						`Packages (${payload.packages.length}): ${payload.packages.join(", ") || "—"}`,
@@ -988,7 +998,8 @@ export default function (pi: ExtensionAPI) {
 					ctx.ui.notify(t("Nothing to undo", "没有可撤销的切换"), "info");
 					return;
 				}
-				await doSwitch(ctx, last.from, last.fromScope ?? last.scope);
+				const undoMode = last.from ? "scene" : last.pristine ? "pristine" : "common";
+				await doSwitch(ctx, last.from, last.fromScope ?? last.scope, { mode: undoMode });
 				return;
 			}
 
@@ -1106,10 +1117,14 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 
-			if (arg === "off" || arg === "none") {
-				// off 无论何种 scope 都摘两层（用户意图 = 全部关掉）；资产锚点保留
-				await doSwitch(ctx, null, scope);
-				return;
+			{
+				const offTokens = arg.split(/\s+/).filter(Boolean);
+				if (offTokens[0] === "off" || offTokens[0] === "none" || offTokens[0] === "pristine") {
+					// v0.21：off 默认 pristine（场景+通用层全卸、仅留内核），回到原始 pi-agent；--common 回到旧「仅通用层」。无论 scope 都摘两层；资产锚点保留
+					const commonOnly = offTokens.includes("--common");
+					await doSwitch(ctx, null, scope, { mode: commonOnly ? "common" : "pristine" });
+					return;
+				}
 			}
 
 			if (arg === "migrate") {
@@ -1156,15 +1171,28 @@ export default function (pi: ExtensionAPI) {
 				labelToName.set(label, n);
 				return label;
 			});
-			const extra = [PICKER_OFF + (active === null ? "  [当前]" : ""), PICKER_CANCEL];
+			const isPristineNow = active === null && core.effectivePristine();
+			const extra = [
+				PICKER_OFF + (isPristineNow ? "  [当前]" : ""),
+				PICKER_COMMON + (active === null && !isPristineNow ? "  [当前]" : ""),
+				PICKER_CANCEL,
+			];
 			const choice = await ctx.ui.select(
 				t(`Switch scene (writes ${core.paths.projectSettingsFile})`, `切换场景（写入 ${core.paths.projectSettingsFile}）`),
 				[...items, ...extra],
 			);
 			if (!choice || choice === PICKER_CANCEL) return;
-			if (choice.startsWith(PICKER_OFF)) {
-				if (active === null) {
+			if (choice.startsWith(PICKER_COMMON)) {
+				if (active === null && !core.effectivePristine()) {
 					ctx.ui.notify(t("Already on the common layer only", "当前已是仅通用层"), "info");
+					return;
+				}
+				await doSwitch(ctx, null, "project", { mode: "common" });
+				return;
+			}
+			if (choice.startsWith(PICKER_OFF)) {
+				if (active === null && core.effectivePristine()) {
+					ctx.ui.notify(t("Already a pristine pi-agent", "当前已是原始 pi-agent"), "info");
 					return;
 				}
 				await doSwitch(ctx, null, "project");
@@ -1603,6 +1631,7 @@ export default function (pi: ExtensionAPI) {
 	// 同名时用户手写模板（~/.pi/agent/prompts、项目 .pi/prompts）与包模板优先于场景模板。
 	pi.on("resources_discover", async () => {
 		try {
+			if (core.effectivePristine()) return { promptPaths: [] }; // v0.21 纯净模式：通用层模板也不返回
 			const cfg = core.loadScenes();
 			return { promptPaths: core.computeTarget(core.effectiveActive(), cfg).prompts };
 		} catch {

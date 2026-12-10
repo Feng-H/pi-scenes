@@ -400,3 +400,16 @@ export function specLocation(spec: string): { kind: "npm" | "git" | "local"; npm
 	const parsed = parseNpmSpec(spec);
 	return { kind: "npm", npmName: parsed?.name ?? spec };
 }
+
+/**
+ * pi-scenes 内核条目识别（pristine 模式的唯一保留项）：
+ * npm 包名 `pi-scenes`、官方 git 仓库 `github.com/Feng-H/pi-scenes`，
+ * 或本地开发检出（路径基名为 pi-scenes）。pristine 卸载场景与通用层后
+ * 仍保留它，所以 `/scene` 命令在纯净 pi-agent 里可用、能随时切回。
+ */
+export function isKernelPackage(entry: PackageEntry): boolean {
+	const loc = specLocation(specOf(entry));
+	if (loc.kind === "npm") return loc.npmName === "pi-scenes";
+	if (loc.kind === "git") return loc.gitDir?.split(path.sep).join("/").toLowerCase() === "github.com/feng-h/pi-scenes";
+	return path.basename(loc.localPath ?? "") === "pi-scenes";
+}

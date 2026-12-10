@@ -603,6 +603,56 @@ test("v0.7 off：摘两层 managed，锚点保留（下次切换秒切）", () =
 	assert.equal(core.loadUserState().anchors.length, 2);
 });
 
+test("v0.21 pristine：off 默认纯净——场景与通用层全卸，仅留 pi-scenes 内核，用户条目不动", () => {
+	const { core, dir } = tmpBase();
+	const cfg = {
+		common: {
+			packages: ["npm:pi-scenes", "npm:common-tool"],
+			skills: [path.join(dir, "common-skills")],
+			prompts: [path.join(dir, "common-prompts")],
+			mcpServers: { commonDb: { command: "x" } },
+		},
+		scenes: {
+			office: {
+				packages: ["npm:scene-tool"],
+				skills: [path.join(dir, "office-skills")],
+				prompts: [path.join(dir, "office-prompts")],
+				mcpServers: { officeDb: { command: "y" } },
+			},
+		},
+	};
+	writeSettings(core, { packages: ["npm:user-tool"], skills: [path.join(dir, "user-skills")], mcpServers: { userDb: { command: "z" } } });
+	core.applyToSettings(core.computeTarget("office", cfg), "office", undefined, "project");
+	// pristine 目标：仅内核，skills/prompts/MCP 全空
+	const kernel = core.findKernelEntry(cfg);
+	assert.equal(kernel, "npm:pi-scenes");
+	const pt = core.computeTarget(null, cfg, { pristine: true, kernel });
+	assert.deepEqual(pt.packages, ["npm:pi-scenes"]);
+	assert.deepEqual(pt.skills, []);
+	assert.deepEqual(pt.prompts, []);
+	assert.deepEqual(pt.mcpServers, {});
+	core.applyToSettings(pt, null, undefined, "project", { pristine: true });
+	const user = readSettings(core);
+	const proj = JSON.parse(fs.readFileSync(core.paths.projectSettingsFile, "utf8"));
+	assert.ok(user.packages.includes("npm:pi-scenes"), "内核条目保留（/scene 仍可用）");
+	assert.ok(user.packages.includes("npm:user-tool"), "用户手配条目保留");
+	assert.ok(!user.packages.includes("npm:common-tool"), "通用层包已卸");
+	assert.ok(!user.packages.includes("npm:scene-tool"), "场景包裸条目已卸（锚点零暴露形态除外）");
+	assert.deepEqual(proj.packages ?? [], [], "项目层场景 delta 摘净");
+	assert.deepEqual(user.skills, [path.join(dir, "user-skills")], "通用/场景 skills 全卸，用户 skills 保留");
+	assert.deepEqual(Object.keys(user.mcpServers ?? {}), ["userDb"], "场景与通用 MCP 全卸，用户 MCP 保留");
+	assert.equal(core.effectivePristine(), true);
+	const payload = core.statusPayload(cfg, null);
+	assert.equal(payload.mode, "pristine");
+	assert.deepEqual(payload.packages, ["npm:pi-scenes"]);
+	// 切回场景：pristine 清零，通用层随场景回来
+	core.applyToSettings(core.computeTarget("office", cfg), "office", undefined, "project");
+	assert.equal(core.effectivePristine(), false);
+	assert.ok(readSettings(core).packages.includes("npm:common-tool"));
+	// 旧语义 computeTarget(null) 仍为仅通用层（off --common 的落点不变）
+	assert.deepEqual(core.computeTarget(null, cfg).packages, ["npm:pi-scenes", "npm:common-tool"]);
+});
+
 // ── v0.9：场景包空间隔离（裸 npm 也落项目层 delta）────────────
 
 test("v0.9 迁移自愈：v0.7 遗留的全局 managed 裸串 → 项目重激活后摘除并转项目 delta", () => {

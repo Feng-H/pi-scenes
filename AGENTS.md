@@ -2,6 +2,13 @@
 
 Repo-specific instructions for pi-scenes. The parent `pidev/AGENTS.md` still applies, except its npm publishing rules: releases here go through GitHub Actions trusted publishing (OIDC).
 
+## Design core (non-negotiable)
+
+- **Hot switching** — one `/scene` command swaps the entire workspace (packages, skills, prompt templates, MCP servers) and hot-reloads in the same session; no pi restart, no lost context.
+- **A pure pi-agent to come back to** — scenes are additions on top of the user's own pi baseline, never its replacement. `/scene off` (v0.21 default) returns to a **pristine** pi-agent: the active scene *and* the common layer are fully unloaded; only the pi-scenes kernel entry itself stays (plus whatever the user configured by hand, which scenes never owns), so `/scene` remains available to switch back in. `/scene off --common` keeps the legacy common-only mode.
+- **Nothing scene-scoped loads by default** — a scene's skills, prompt templates and MCP servers are in context only while that scene is active; common resources ride along with any *active scene*, never with pristine. Installed on disk ≠ loaded.
+- **The user's baseline is sacred** — hand-configured (borrowed) entries are never touched by a switch; pristine means "exactly the pi-agent the user had before scenes", not an empty settings file.
+
 ## Agent skills
 
 ### Issue tracker

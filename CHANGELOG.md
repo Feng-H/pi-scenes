@@ -5,6 +5,11 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.21.0 (2026-12-10)
+
+- **Pristine `/scene off` — a pure pi-agent to come back to (behavior change).** `off` now unloads the active scene *and* the common layer: only the pi-scenes kernel entry stays in settings (so `/scene` remains available to switch back in), plus your own hand-configured baseline, which scenes never touch. Common prompt templates are likewise no longer returned in pristine mode. `/scene off --common` (alias form: `/scene pristine` for the default) keeps the previous common-only behavior. `/scene status` reports `mode: scene | common | pristine` (also in `--json`), the picker lists pristine and common-only as separate entries, and undo restores pristine when the undone switch landed there.
+- 174 tests.
+
 ### v0.20.3 (2026-12-10)
 
 - **Trusted publishing for releases** — new `.github/workflows/publish.yml`: pushing a `vX.Y.Z` tag matching `package.json` runs the test suite, then publishes to npmjs.com with `--provenance` via OIDC trusted publishing (no stored `NPM_TOKEN`, no interactive login). This validates the trusted-publisher registration for `Feng-H/pi-scenes`. Manually triggerable via `workflow_dispatch`.

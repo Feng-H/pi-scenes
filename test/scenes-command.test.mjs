@@ -147,6 +147,52 @@ test("状态栏场景徽标：切换成功 setStatus('pi-scene','◆ coding')，
 	assert.equal(statuses.get("pi-scene"), undefined, "off 状态下 session_start 不得重设徽标");
 });
 
+test("v0.21 /scene off 默认 pristine（通用层也卸、仅留内核），off --common 保留通用层", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({
+			common: { packages: ["npm:pi-scenes", "npm:common-only-pkg"], skills: ["~/skills-common"] },
+			scenes: { coding: { description: "写代码", packages: ["npm:scene-pkg"], skills: ["~/skills-scene"] } },
+		}),
+	);
+	// pi-scenes（内核）与 user-tool（用户手配）预置于 settings；其余包以假安装目录满足 isPackageInstalled（不 spawn）
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: ["npm:pi-scenes", "npm:user-tool"], skills: ["~/skills-user"] }));
+	for (const p of ["common-only-pkg", "scene-pkg"]) {
+		fs.mkdirSync(path.join(dir, "npm", "node_modules", p), { recursive: true });
+		fs.writeFileSync(path.join(dir, "npm", "node_modules", p, "package.json"), "{}");
+	}
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: () => {}, confirm: async () => true, select: async () => null, setStatus: () => {}, theme: { fg: (_c, s) => s } },
+		reload: async () => {},
+	};
+	const readUser = () => JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
+	const readProj = () => JSON.parse(fs.readFileSync(path.join(dir, "proj", "settings.json"), "utf8"));
+	await handler("coding", ctx);
+	await handler("off", ctx);
+	let user = readUser();
+	let proj = readProj();
+	assert.ok(user.packages.includes("npm:pi-scenes"), "off 后内核保留（/scene 可用）");
+	assert.ok(user.packages.includes("npm:user-tool"), "用户手配保留");
+	assert.ok(!user.packages.includes("npm:common-only-pkg"), "off 默认连通用层包一起卸");
+	assert.ok(!(proj.packages ?? []).some((p) => JSON.stringify(p).includes("scene-pkg")), "场景包已卸");
+	assert.ok(!(proj.skills ?? []).includes(path.join(os.homedir(), "skills-scene")), "场景 skills 已卸");
+	assert.ok(!(user.skills ?? []).includes(path.join(os.homedir(), "skills-common")), "通用 skills 已卸");
+	assert.ok((user.skills ?? []).includes("~/skills-user"), "用户 skills 保留");
+	// --common：旧「仅通用层」语义
+	await handler("off --common", ctx);
+	user = readUser();
+	assert.ok(user.packages.includes("npm:common-only-pkg"), "off --common 恢复通用层包");
+	assert.ok((user.skills ?? []).includes(path.join(os.homedir(), "skills-common")), "off --common 恢复通用 skills");
+});
+
 test("徽标 icon 定制：scenes.json 配 icon → '💻 coding'，未配 → 回退 ◆", async () => {
 	fs.writeFileSync(
 		path.join(dir, "scenes.json"),
