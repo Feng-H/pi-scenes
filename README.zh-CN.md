@@ -30,15 +30,15 @@ pi install npm:pi-scenes     # 安装
 | **是什么** | 场景 = 工具 + 技能 + 流程模板 + MCP，整体一键切换 |
 | **为什么** | 全局平铺让上下文越来越肥；场景只加载当前激活集合 |
 | **作用域** | 默认项目级（`<cwd>/.pi`）；`--global` 全项目生效 |
-| **可移植** | 仓库级 `scenes.json` overlay · `/scene export \| import` · `scenes.lock` · 社区注册表（交互搜索、校验） |
+| **可移植** | 仓库级 `scenes.json` overlay · `/scene share export \| import` · `scenes.lock` · 社区注册表（交互搜索、校验） |
 | **互通** | 导入/导出 Claude Code / Cowork 插件 |
 | **可见** | token 预算估算、切换回执、历史 + undo、stats TUI |
-| **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene doctor` |
+| **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene info doctor` |
 | **多语言** | 默认英文；`PI_SCENES_LANG=zh` 切中文 |
 | **平台** | macOS · Linux · Windows（CI 覆盖；Termux 未测试） |
 | **要求** | Node ≥ 22 · pi 1.8+ · 172 个测试 · MIT |
 
-> **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene search` 面板、`/scene add`、`/scene registry validate`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
+> **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene registry search` 面板、`/scene add`、`/scene registry validate`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene info measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 
 ## 这是什么
 
@@ -58,7 +58,7 @@ pi 的 `packages` / `skills` 是全局平铺的：所有已安装扩展、所有
 - **场景包全面空间隔离（v0.11）**——所有场景包（含裸 `npm:` 串，不再限于带白名单的 git 包）统一落项目层通用 delta（`{source, autoload:false, skills:["**"], extensions:["**"], ...}`）+ 全局零暴露锚点——共享一份安装、零磁盘复制，新目录只加载通用层。修复 v0.7~v0.10 裸 npm 场景包泄漏到全局 settings、场景激活期间所有项目都加载的问题；存量泄漏在重新激活场景时自动迁移修复（用户手配的全局同包仍保持借用语义）
 - **场景化 prompt 模板（v0.8）**——每个场景可携带流程模板（`prompts` 字段）：把固定流程的步骤清单固化成 `/命令`，模型无法挑最快路径跳步。场景成为**工具 + 技能 + 流程模板**三位一体
 - **场景级 MCP 动态调度（v0.13）**——每个场景可声明专属 `mcpServers`。切换时动态挂载对应工具，切走时精确卸载；用户预配的 MCP 走借用保护不篡改
-- **Claude Plugin 原生协议互通（v0.13）**——`/scene import <dir>` 一键将 Claude Code / Cowork 插件（如 Anthropic 官方知识工作流插件或社区生态）转换为原生场景，自动转译 `plugin.json`、`skills/`、`commands/`（转为 prompt 模板）及 `.mcp.json`
+- **Claude Plugin 原生协议互通（v0.13）**——`/scene share import <dir>` 一键将 Claude Code / Cowork 插件（如 Anthropic 官方知识工作流插件或社区生态）转换为原生场景，自动转译 `plugin.json`、`skills/`、`commands/`（转为 prompt 模板）及 `.mcp.json`
 - 切换 = 改写 `settings.json` 的 `packages`/`skills` → `ctx.reload()` 热重载，**无需重启 pi**；prompt 模板走另一条路：经 pi 的 `resources_discover` 事件动态注入，**零 settings 写入**
 - 每次切换成功后状态栏常驻**场景徽标**（`◆ code-matt-pocock`，或每场景自定义 `icon` 如 `🍖 code-matt-pocock`），状态栏随时回答「我现在在哪个场景」——会话启动自动恢复，`/scene off` 清除
 - **零记忆可发现性（v0.4.1）**——命令提示行直接拼入场景名清单；Tab 补全列出全部场景（icon + 描述 + 当前标记）与子命令：`/scene c` + Tab → `/scene code-matt-pocock`
@@ -168,7 +168,7 @@ v0.8 起每个预设场景还携带流程模板（code-matt-pocock→`/pre-commi
 ```
 
 场景 skill 目录里放 `SKILL.md` 文件夹（或 `.md` 文件）即可，切换场景时整目录启停。
-`/scene init` 会创建 `~/.pi/agent/scenes/{common,code-matt-pocock,code-poteto,office,pm,research,writing,data}/skills/` 骨架。
+`/scene config init` 会创建 `~/.pi/agent/scenes/{common,code-matt-pocock,code-poteto,office,pm,research,writing,data,learning,productivity}/skills/` 骨架。
 
 ### 项目级 vs 全局（v0.7）
 
@@ -183,21 +183,21 @@ v0.8 起每个预设场景还携带流程模板（code-matt-pocock→`/pre-commi
 
 锚点让重切秒级：git 克隆常驻 `~/.pi/agent/git`，换个项目再切同一场景不会重新下载 15M。`/scene off` 有意保留锚点（零技能暴露、零成本）；`/scene <名> --global` 会把锚点替换为完整白名单条目（全目录生效）。两层互斥：任何切换都先摘净两层旧 managed 再写新层。
 
-从 ≤0.6 升级？首个会话会提示一次；`/scene migrate` 一步把遗留全局场景转为当前项目场景。
+从 ≤0.6 升级？首个会话会提示一次；`/scene config migrate` 一步把遗留全局场景转为当前项目场景。
 
 ### 可移植场景（v0.17）
 
 场景可以跟着仓库走，不再只属于某台机器。
 
 - **项目 overlay**——`<cwd>/.pi/scenes.json` 覆盖 `~/.pi/agent/scenes.json`：项目标量优先；`common` 加法合并；项目场景的 `packages`/`skills`/`prompts` 有则替换全局；`mcpServers` 按 key 合并；`extends` 可指向全局场景。相对 skill/prompt 路径按 `.pi` 解析，跨机器可移植。
-- **导出**——`/scene export <名> --format json|dir|claude [--out <路径>]`：
+- **导出**——`/scene share export <名> --format json|dir|claude [--out <路径>]`：
   - `json`：单文件场景包；
   - `dir`：`scene.json` + `skills/` + `prompts/`（自包含）；
   - `claude`：`.claude-plugin/plugin.json` + `skills/` + `commands/` + `.mcp.json`。
-- **导入**——`/scene import <文件|目录|URL> [--as <名>] [--global]` 自动识别场景包、场景集、Claude Plugin；默认写项目层，导入的场景随仓库走。
-- **锁文件**——`/scene lock` 写 `scenes.lock`，记录每个包的 npm 版本与 git commit；`/scene doctor` 报告漂移。锁是记录，不是强制 pin。
-- **预置更新**——`/scene presets` 列出缺失预置并合入，绝不覆盖你的定义。
-- **minimal 初始化**——`/scene init --minimal` 只建 `common` + `office`；`/scene init --project` 写 `.pi/scenes.json`。
+- **导入**——`/scene share import <文件|目录|URL> [--as <名>] [--global]` 自动识别场景包、场景集、Claude Plugin；默认写项目层，导入的场景随仓库走。
+- **锁文件**——`/scene config lock` 写 `scenes.lock`，记录每个包的 npm 版本与 git commit；`/scene info doctor` 报告漂移。锁是记录，不是强制 pin。
+- **预置更新**——`/scene config presets` 列出缺失预置并合入，绝不覆盖你的定义。
+- **minimal 初始化**——`/scene config init --minimal` 只建 `common` + `office`；`/scene config init --project` 写 `.pi/scenes.json`。
 - **Schema**——`scenes.schema.json` 随包提供，复制到场景文件旁，并通过 `"$schema"` 提供编辑器补全。
 
 ### 可见预算（v0.18）
@@ -205,12 +205,12 @@ v0.8 起每个预设场景还携带流程模板（code-matt-pocock→`/pre-commi
 场景的价值是省上下文；v0.18 把它变成看得见的数字。
 
 - **估算**——`/scene status` 显示当前场景的 `~X tokens`，拆成 skills（SKILL.md 的 name + description）、prompts（命令名 + description）与 tools（激活时用运行时注册表 JSON，否则静态回退）。公式 **CJK-aware**：中日韩码点按 1 token、其余按 ¼，向上取整，明确标注为估算（中文不再被低估约 5 倍）。
-- **对比**——`/scene measure [名]` 对比当前场景与目标场景；不带参数时对比仅通用层。报告绝对/百分比 token 差值与 tool 差值。
+- **对比**——`/scene info measure [名]` 对比当前场景与目标场景；不带参数时对比仅通用层。报告绝对/百分比 token 差值与 tool 差值。
 - **上下文与成本**——当活动模型暴露上下文窗口与输入价格时，status/measure/回执额外显示 `≈X% 上下文` 与 `≈$Y/轮`。
-- **`--json`**——`/scene status --json`、`/scene measure [名] --json` 输出单份 JSON（print/RPC/JSON 模式走 stdout；TUI 给一行可复制内容），供脚本与 AI 消费。
+- **`--json`**——`/scene status --json`、`/scene info measure [名] --json` 输出单份 JSON（print/RPC/JSON 模式走 stdout；TUI 给一行可复制内容），供脚本与 AI 消费。
 - **切换回执**——每次切换显示 `估算 tokens：5.1k → 3.4k（-1.7k）· tools -4`，一眼看出切换是否更轻。
-- **历史**——`/scene history` 列出最近切换；`/scene undo` 按原作用域（项目/全局）回到上一个场景。
-- **统计面板**——`/scene stats` 打开可滚动 TUI 面板：场景会话、资源调用 Top、反思命中率、提示冷却与最近切换；非 TUI 模式自动降级为文本通知。
+- **历史**——`/scene info history` 列出最近切换；`/scene undo` 按原作用域（项目/全局）回到上一个场景。
+- **统计面板**——`/scene info stats` 打开可滚动 TUI 面板：场景会话、资源调用 Top、反思命中率、提示冷却与最近切换；非 TUI 模式自动降级为文本通知。
 
 ### 资源加载方式：大件共享、小件复制、全程无软链接
 
@@ -227,9 +227,9 @@ v0.8 起每个预设场景还携带流程模板（code-matt-pocock→`/pre-commi
 - **「存在」≠「加载」。** 切换换的是声明，磁盘留着切过的所有副本。office→code-matt-pocock 后，office 技能目录仍在 `<cwd>/.pi/scenes/office/`，但没有任何 settings 条目指向它——不被扫描、不被加载、零提示成本；意义仅是切回时秒级。
 - **复制即所有。** 复制进项目的技能随意改删，升级 pi-scenes 永远不会碰它；想让改进全局生效，改全局源（`~/.pi/agent/scenes/<名>/skills/`），其他项目首切时自然复制到。
 
-### 已知限制：跨场景 npm 扩展是全局单例
+### 已知限制：每个包只有一份全局安装
 
-技能暴露（场景的核心差异）已通过 delta 完全项目级隔离；但 npm 扩展的激活条目在全局层——每包一个坑位。两个 pi 实例在不同项目跑不同场景（A 用 code-matt-pocock、B 用 office）时，后切换的一方会把先切换方的 npm 条目从全局 settings 摘掉（技能不受影响；pi-lens/pi-docparser 这类扩展会互换）。单项目工作流永远碰不到这个问题；确实需要多项目并行各自扩展集的，可以做到（代价：每项目重复装 node_modules），需要请在 issue 里说一声。
+场景*激活*已完全项目级（v0.7 锚点 + delta、v0.11 全空间隔离）：两个 pi 实例在不同项目可以同时跑不同场景，技能与扩展都按各自项目的 settings 生效。仍是全局单例的是*安装副本本身*：默认每包在 `~/.pi/agent/{npm,git}` 只装一份，两个项目给同一包钉不同版本做不到——用 `install: "project"`（实验版，见下）每项目各装一份。单项目工作流碰不到这个问题。
 
 ### 状态栏场景徽标
 
@@ -250,11 +250,11 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 场景不是静态的。pi-scenes 观察你的实际使用并提议更新：
 
 - **采集（被动，零感知）**——每次 `tool_call` 从 pi 的**运行时工具注册表**归因到包（source 路径 → 包身份），动态注册的工具也能计数；静态源码扫描仅作纯命令包的降级兜底。settings 里存在但不在任何场景定义的包记为*吸收候选*。会话结束的 LLM 反思是**可选**的（`evolve.reflection`，默认**关**）；开启后 fire-and-forget，绝不阻塞退出。
-- **提案**——`/scene evolve` 生成提案：
+- **提案**——`/scene config evolve` 生成提案：
   - **吸收**：未纳管的包在 ≥2 个会话中出现 → 提议加入观察到的场景
   - **淘汰**：场景包连续 20 个会话零调用（且必须有过工具信号——纯命令包受保护）→ 提议移出；skill 反思 5 次以上「未用到」且 0 次「有用」→ 提议移出
   - **保护**：`common` 通用层与无工具信号的包（如只有 `/anywhere` 命令的扩展）**永不被自动变更**，只能用户手动改
-- **应用（确认优先）**——每条提案展示 `scenes.json` diff 并逐条确认；接受后自动备份（`scenes.json.scenes-bak`）并热重载。`/scene evolve auto` 开启会话结束静默应用（下次自然重载生效）。
+- **应用（确认优先）**——每条提案展示 `scenes.json` diff 并逐条确认；接受后自动备份（`scenes.json.scenes-bak`）并热重载。`/scene config evolve auto` 开启会话结束静默应用（下次自然重载生效）。
 
 阈值在 `scenes.json` 可调：
 
@@ -269,7 +269,7 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 }
 ```
 
-用量数据：`~/.pi/agent/scenes-usage.json`（本机局部、惰性）。随时 `/scene stats` 查看。
+用量数据：`~/.pi/agent/scenes-usage.json`（本机局部、惰性）。随时 `/scene info stats` 查看。
 
 ## 场景意图提示（v0.14）
 
@@ -278,7 +278,7 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 - **历史线**（会话启动）：本项目上次用过某场景（每次项目级切换都会记录，30 天有效），启动时提示恢复：`🍖 上次此项目用的是「code-matt-pocock」场景 → /scene code-matt-pocock`
 - **意图线**（首条消息）：纯关键词启发式（无 LLM、零成本）。每个预置场景有内置词表（强词权重 2 / 弱词权重 1），场景还可用 `keywords` 字段自定义（权重 2）。best 得分 ≥ 2 且严格高于次名才出手（平手静默）；以 `/` 开头的命令输入永不参与匹配
 
-防打扰：每会话最多提示一次（两线共享预算）；任何场景已激活时静默；连续忽略 3 次项目级冷却，直到你真正切换场景才重置。`/scene suggest on|off` 总开关（缺省开）。全程只是 `ctx.ui.notify` 一行提示，不打断输入流。
+防打扰：每会话最多提示一次（两线共享预算）；任何场景已激活时静默；连续忽略 3 次项目级冷却，直到你真正切换场景才重置。`/scene config suggest on|off` 总开关（缺省开）。全程只是 `ctx.ui.notify` 一行提示，不打断输入流。
 
 ## 工作原理
 
@@ -329,10 +329,13 @@ pi-scenes 绝不改第三方包的全局配置——徽标是它放到状态栏�
 | `scenes.<name>.skills` | 路径/目录数组，支持 `~` 展开 |
 | `scenes.<name>.prompts` | prompt 模板文件/目录（`.md`），支持 `~` 展开；经 `resources_discover` 动态注入，永不写 settings（v0.8） |
 | `scenes.<name>.extends` | 🧪 继承父场景（union 合并，带环检测）——「主场景→子场景」层级的前向兼容入口 |
+| `scenes.<name>.mcpServers` | 场景专有 MCP server（v0.13）；切换时注入、切走时精确回收；`${ENV}` 占位符在应用时展开 |
+| `scenes.<name>.install` | 🧪 `global`（缺省）\| `project`——包装进 `<cwd>/.pi/node_modules` 而非共享全局存储（v0.19.1） |
+| `registries` | 额外社区注册表（`owner/repo`），供 `/scene registry search` 搜索（v0.19.1） |
 | `evolve.patience` / `evolve.absorbThreshold` / `evolve.skillUnusedThreshold` | 自进化阈值（见「自进化」节） |
 | `evolve.reflection` | 会话结束 LLM 反思开关（默认 `false`；开启后 fire-and-forget，绝不阻塞退出） |
 | `scenes.<name>.keywords` | v0.14 意图提示关键词（权重 2），叠加在预置内置词表之上 |
-| `suggest.enabled` | 场景意图提示总开关（缺省开；`/scene suggest on\|off`） |
+| `suggest.enabled` | 场景意图提示总开关（缺省开；`/scene config suggest on\|off`） |
 | `lang` | 界面语言，由 `/scene config lang` 持久化（`en` \| `zh`；优先于 `PI_SCENES_LANG`） |
 
 ## 场景化 prompt 模板（v0.8）
@@ -379,8 +382,8 @@ pi-scenes 只做策展与白名单裁剪；以下工作流属于各自的作者�
 
 场景可以被发现和安装——纯 HTTPS，无账号、无 token。
 
-- **`/scene search [关键词]`**——列出 [`Feng-H/pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) 里的预置（名称/图标/描述，含关键词匹配）；内置条目会提示直接用内置名字。
-- **`/scene add owner/repo`**——从仓库直接安装场景。解析顺序 `scene.json` → `scenes.json` → Claude 插件，分支先 `main` 后 `master`；`owner/repo#ref` 可固定分支，GitHub 的 `tree/<ref>/<子目录>` URL 也支持。默认装到项目层；`--global` / `--as` 与 `/scene import` 一致。
+- **`/scene registry search [关键词]`**——列出 [`Feng-H/pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) 里的预置（名称/图标/描述，含关键词匹配）；内置条目会提示直接用内置名字。
+- **`/scene registry add owner/repo`**——从仓库直接安装场景。解析顺序 `scene.json` → `scenes.json` → Claude 插件，分支先 `main` 后 `master`；`owner/repo#ref` 可固定分支，GitHub 的 `tree/<ref>/<子目录>` URL 也支持。默认装到项目层；`--global` / `--as` 与 `/scene share import` 一致。
 - **额外注册表**——在 `scenes.json` 加 `"registries": ["owner/registry-repo"]` 即可搜索更多索引。
 - **`/scene registry validate [registry|--all] [--remote]`**——提交或信任一个索引前先自检：命名规则、重名、描述长度、来源格式、`ref`/`path` 安全。`--remote` 额外用 `git ls-remote` 探测每个来源；`--json` 供脚本消费。
 
@@ -415,9 +418,9 @@ PI_SCENES_LANG=zh          # 环境变量
 
 ## MCP 安全（v0.19）
 
-- MCP server 配置支持 `${ENV}` 占位，场景应用时从环境变量展开；未知占位保持原样并由 `/scene doctor` 报告（`unresolved-mcp-env`）。
+- MCP server 配置支持 `${ENV}` 占位，场景应用时从环境变量展开；未知占位保持原样并由 `/scene info doctor` 报告（`unresolved-mcp-env`）。
 - 导入的 Claude 插件 / 场景包若在 `.mcp.json` 含明文密钥，会列出具体字段路径，提示改用 `${ENV}`。
-- `/scene init --project` 会在仓库 `.gitignore` 缺少 `.pi/` 时提示（从不代改文件）。
+- `/scene config init --project` 会在仓库 `.gitignore` 缺少 `.pi/` 时提示（从不代改文件）。
 
 ## 参与贡献
 
@@ -440,7 +443,7 @@ npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 
 ## 路线图
 
-见 [ROADMAP.md](ROADMAP.md) —— 已交付里程碑（Trustworthy → Portable → Visible → Team-ready/Ecosystem）与 v0.20+ 候选方向。
+见 [ROADMAP.md](ROADMAP.md) —— 已交付里程碑（Trustworthy → Portable → Visible → Team-ready/Ecosystem）与候选方向。
 
 ## License
 
