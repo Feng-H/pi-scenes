@@ -43,7 +43,7 @@ docs/                    roadmap, agent config, preset guide
 - **Stay on 0.x.** Do not jump to 1.0. Milestones use 0.20, 0.21, and so on.
 - **Tests are the runtime authority.** `node --test "test/*.test.mjs"` must pass before a PR is ready.
 - **Never amend a pushed commit.** Add a new commit instead.
-- **AI never runs `npm publish`.** Publishing requires a real terminal and WebAuthn; the maintainer publishes from a tag.
+- **Releases publish via trusted publishing, never locally.** npmjs.com trusts `.github/workflows/publish.yml` (OIDC); no npm token or interactive login exists on any dev machine.
 
 ## Issues
 
@@ -67,13 +67,10 @@ Link the issue with `Closes #N`. Keep the diff focused; split unrelated changes.
 
 ## Releasing
 
-1. Merge the PR; confirm CI is green on Linux and Windows, Node 22 and 24.
-2. Tag `vX.Y.Z` on the merge commit and push the tag.
-3. The maintainer publishes from a real terminal:
-
-```bash
-npm publish --access public --registry=https://registry.npmjs.com/
-```
+1. Merge the PR; confirm CI is green on Linux and Windows, Node 22 and 24, with no unexplained failed runs.
+2. Bump the version and sync the docs in the same change; commit.
+3. Tag `vX.Y.Z` on the release commit (must match `package.json`) and push the tag.
+4. GitHub Actions ("Publish to npm") tests first, then publishes to npmjs.com with provenance via trusted publishing (OIDC, no stored token). Watch the run until it is green, then verify `npm view pi-scenes version`.
 
 ## Presets
 
