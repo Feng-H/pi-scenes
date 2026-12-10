@@ -1459,8 +1459,13 @@ export default function (pi: ExtensionAPI) {
 			if (def) core.persistScene(scene, def);
 		}
 		const active = core.effectiveActive();
+		const pristineNow = core.effectivePristine();
 		try {
-			core.applyToSettings(core.computeTarget(active, next), active, undefined, core.effectiveScope());
+			// v0.21：纯净状态下应用提案只改配置、不退出纯净（目标仍为空集+内核），否则通用层会被悄悄写回
+			const evolveTarget = pristineNow
+				? core.computeTarget(null, next, { pristine: true, kernel: core.findKernelEntry(next) })
+				: core.computeTarget(active, next);
+			core.applyToSettings(evolveTarget, active, undefined, core.effectiveScope(), { pristine: pristineNow });
 		} catch (err: any) {
 			core.logError("evolve", err);
 			ctx.ui.notify(
@@ -1537,8 +1542,13 @@ export default function (pi: ExtensionAPI) {
 			if (def) core.persistScene(scene, def);
 		}
 		const active = core.effectiveActive();
+		const pristineNow = core.effectivePristine();
 		try {
-			core.applyToSettings(core.computeTarget(active, next), active, undefined, core.effectiveScope());
+			// v0.21：同上——auto-evolve 在纯净状态下不退出纯净，只把提案落进配置层
+			const evolveTarget = pristineNow
+				? core.computeTarget(null, next, { pristine: true, kernel: core.findKernelEntry(next) })
+				: core.computeTarget(active, next);
+			core.applyToSettings(evolveTarget, active, undefined, core.effectiveScope(), { pristine: pristineNow });
 		} catch (err: any) {
 			core.logError("auto-evolve", err);
 			try {

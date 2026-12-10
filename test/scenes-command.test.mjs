@@ -193,6 +193,47 @@ test("v0.21 /scene off 默认 pristine（通用层也卸、仅留内核），off
 	assert.ok((user.skills ?? []).includes(path.join(os.homedir(), "skills-common")), "off --common 恢复通用 skills");
 });
 
+test("v0.21 纯净状态下应用 evolve 提案不退出 pristine（通用层不被悄悄写回）", async () => {
+	fs.writeFileSync(
+		path.join(dir, "scenes.json"),
+		JSON.stringify({
+			common: { packages: ["npm:pi-scenes", "npm:common-only-pkg"], skills: [] },
+			scenes: { coding: { description: "写代码", packages: ["npm:scene-pkg"], skills: [] } },
+		}),
+	);
+	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: ["npm:pi-scenes"], skills: [] }));
+	for (const p of ["common-only-pkg", "scene-pkg"]) {
+		fs.mkdirSync(path.join(dir, "npm", "node_modules", p), { recursive: true });
+		fs.writeFileSync(path.join(dir, "npm", "node_modules", p, "package.json"), "{}");
+	}
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	const ctx = {
+		ui: { notify: () => {}, confirm: async () => true, select: async () => null, setStatus: () => {}, theme: { fg: (_c, s) => s } },
+		reload: async () => {},
+	};
+	await handler("off", ctx); // 进入 pristine
+	// 一条 absorb 提案：未纳管条目在 coding 场景被观察到 3 次
+	fs.writeFileSync(
+		path.join(dir, "scenes-usage.json"),
+		JSON.stringify({ unmanagedSeen: { "\"npm:absorbed-pkg\"": { count: 3, lastSeen: new Date().toISOString(), scenes: ["coding"] } } }),
+	);
+	await handler("config evolve", ctx);
+	const cfg2 = JSON.parse(fs.readFileSync(path.join(dir, "scenes.json"), "utf8"));
+	assert.ok(cfg2.scenes.coding.packages.includes("npm:absorbed-pkg"), "提案已落进配置");
+	const user = JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
+	assert.ok(user.packages.includes("npm:pi-scenes"), "内核保留");
+	assert.ok(!user.packages.includes("npm:common-only-pkg"), "纯净不退出：通用层包没有被写回");
+	const projState = JSON.parse(fs.readFileSync(path.join(dir, "proj", "scenes-state.json"), "utf8"));
+	assert.equal(projState.pristine, true, "pristine 标记保住");
+});
+
 test("徽标 icon 定制：scenes.json 配 icon → '💻 coding'，未配 → 回退 ◆", async () => {
 	fs.writeFileSync(
 		path.join(dir, "scenes.json"),

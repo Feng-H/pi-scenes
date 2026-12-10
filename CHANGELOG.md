@@ -5,6 +5,11 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.21.1 (2026-12-10)
+
+- **Fix: evolve no longer silently exits pristine mode.** Both the confirm-first `/scene config evolve` apply and session-end auto-evolve recomputed their target as common-only when no scene was active, writing the common layer back into settings and clearing the pristine flag — the next startup quietly loaded common again despite `/scene off`. Both paths now preserve pristine (empty target + kernel) exactly like a switch does; proposals still land in `scenes.json`.
+- 175 tests.
+
 ### v0.21.0 (2026-12-10)
 
 - **Pristine `/scene off` — a pure pi-agent to come back to (behavior change).** `off` now unloads the active scene *and* the common layer: only the pi-scenes kernel entry stays in settings (so `/scene` remains available to switch back in), plus your own hand-configured baseline, which scenes never touch. Common prompt templates are likewise no longer returned in pristine mode. `/scene off --common` (alias form: `/scene pristine` for the default) keeps the previous common-only behavior. `/scene status` reports `mode: scene | common | pristine` (also in `--json`), the picker lists pristine and common-only as separate entries, and undo restores pristine when the undone switch landed there.

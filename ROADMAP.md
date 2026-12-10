@@ -2,7 +2,7 @@
 
 Public roadmap for pi-scenes. Shipped milestones first, then candidate directions.
 
-- **Current release:** v0.21.0 — see [CHANGELOG.md](CHANGELOG.md)
+- **Current release:** v0.21.1 — see [CHANGELOG.md](CHANGELOG.md)
 - **Cadence:** 0.x semver — minor bumps may change behavior, patches do not
 - **Proposing work:** open a [feature request](https://github.com/Feng-H/pi-scenes/issues/new?template=feature_request.md); preset submissions use the [preset template](https://github.com/Feng-H/pi-scenes/issues/new?template=preset_submission.md)
 
@@ -71,6 +71,10 @@ Releases now publish to npm from GitHub Actions via Trusted Publishing (OIDC): p
 ### v0.21.0 — Pure pi-agent
 
 `/scene off` now returns to a pristine pi-agent: the active scene and the common layer are both fully unloaded (only the pi-scenes kernel entry remains, so `/scene` stays available to switch back in), instead of stopping at the common layer. `/scene off --common` preserves the legacy common-only behavior. Status payloads report `mode: scene | common | pristine`, the picker lists both off states, and undo understands pristine landings.
+
+### v0.21.1 — Pristine hold
+
+Fix: applying evolution proposals (confirm-first or auto) while pristine no longer writes the common layer back or clears the pristine flag; proposals still persist to `scenes.json`.
 
 ## Current focus
 
