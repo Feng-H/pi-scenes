@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>pi-scenes — switch your entire AI workspace in one command</title>
-<meta name="description" content="Portable scenes for pi: bundle extensions, skills, prompt templates and MCP servers into a common layer + per-scene layers. Project overlay, export/import, lockfile, community registry, budget estimates, history/undo." />
+<meta name="description" content="Portable scenes for pi: bundle extensions, skills, prompt templates and MCP servers into a common layer + per-scene layers. Project overlay, export/import, lockfile, community registry, budget estimates, undo." />
 <link rel="stylesheet" href="./style.css" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍖</text></svg>" />
 </head>
@@ -46,12 +46,12 @@
   <div class="term" aria-hidden="true">
     <div class="term-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="term-title">pi</span></div>
     <div class="term-body">
-      <div><span class="p">›</span> /scene code-matt-pocock</div>
+      <div><span class="p">›</span> /scene:code-matt-pocock</div>
       <div class="ok">Switched to "code-matt-pocock" (project, this directory only)</div>
       <div class="dim">+2 pkgs +20 skills · templates 1/1 · est. tokens: 6.1k → 9.4k (+3.3k) · tools +6</div>
       <div class="dim">hot-reloading…</div>
       <div>&nbsp;</div>
-      <div><span class="p">›</span> /scene office</div>
+      <div><span class="p">›</span> /scene:office</div>
       <div class="ok">Switched to "office"</div>
       <div class="dim">-20 skills +docx/pptx/xlsx/pdf · est. tokens: 9.4k → 4.2k (-5.2k) · tools -4</div>
       <div class="status"><span class="badge">📄 office</span> <span class="dim">the status bar always answers "which scene am I in"</span></div>
@@ -66,9 +66,9 @@
       <li><code>pi install npm:pi-scenes</code></li>
       <li><code>/reload</code></li>
       <li><code>/scene</code> → pick a scene (Tab completes scenes + groups)</li>
-      <li><code>/scene status</code> → see what loaded and what it costs</li>
+      <li><code>/scene:status</code> → see what loaded and what it costs</li>
     </ol>
-    <p class="dim">First run offers to scaffold <code>scenes.json</code> with nine curated presets + a common layer. Minimal start: <code>/scene init --minimal</code>. Committed per-repo scenes: <code>/scene init --project</code>.</p>
+    <p class="dim">First run auto-scaffolds <code>scenes.json</code> with nine curated presets + a common layer (no prompt). Minimal start: <code>/scene:config:init --minimal</code>. Committed per-repo scenes: <code>/scene:config:init --project</code>.</p>
   </section>
 
   <section id="why">
@@ -87,7 +87,7 @@
     <div class="grid">
       <div class="card">
         <h3>🎛 Scene switching</h3>
-        <p>One command switches tools + skills + prompt templates + MCP servers. Status-bar badge always shows the active scene. <code>/scene off</code>, <code>/scene undo</code>, <code>/scene history</code>.</p>
+        <p>One command switches tools + skills + prompt templates + MCP servers. Status-bar badge always shows the active scene. <code>/scene:off</code>, <code>/scene:undo</code> (recent switches: <code>/scene:info:stats</code>).</p>
       </div>
       <div class="card">
         <h3>📦 Scenes as code</h3>
@@ -95,19 +95,19 @@
       </div>
       <div class="card">
         <h3>🔁 Export / import</h3>
-        <p><code>/scene export</code> to json / dir / <strong>Claude Plugin</strong>; <code>/scene import</code> detects scene packages, scene sets and Claude plugins. Round-trip safe.</p>
+        <p><code>/scene:share:export</code> to json / dir / <strong>Claude Plugin</strong>; <code>/scene:share:import</code> detects scene packages, scene sets and Claude plugins. Round-trip safe.</p>
       </div>
       <div class="card">
         <h3>🌍 Community registry</h3>
-        <p><code>/scene search</code> opens an interactive picker in the TUI; <code>/scene add owner/repo</code> installs directly over plain HTTPS. Registry: <a href="https://github.com/Feng-H/pi-scenes-presets">pi-scenes-presets</a>. Validate any index with <code>/scene registry validate --remote</code>; extra registries via <code>registries</code>.</p>
+        <p><code>/scene:registry:search</code> opens an interactive picker in the TUI; <code>/scene:registry:add owner/repo</code> installs directly over plain HTTPS. Registry: <a href="https://github.com/Feng-H/pi-scenes-presets">pi-scenes-presets</a>. Validate any index with <code>/scene:registry:validate --remote</code>; extra registries via <code>registries</code>.</p>
       </div>
       <div class="card">
         <h3>💰 Visible budget</h3>
-        <p><code>/scene status</code> estimates prompt tokens (skills / prompts / tools + package weight); <code>/scene measure</code> compares scenes; every switch prints the delta.</p>
+        <p><code>/scene:status</code> estimates prompt tokens (skills / prompts / tools + package weight); <code>/scene:info:measure</code> compares scenes; every switch prints the delta.</p>
       </div>
       <div class="card">
         <h3>🩺 Doctor &amp; lock</h3>
-        <p><code>/scene doctor</code> finds duplicates, missing packages, broken paths, plaintext MCP secrets. <code>scenes.lock</code> records versions/commits; doctor reports drift.</p>
+        <p><code>/scene:info:doctor</code> finds duplicates, missing packages, broken paths, plaintext MCP secrets. <code>scenes.lock</code> records versions/commits; doctor reports drift.</p>
       </div>
       <div class="card">
         <h3>🧬 Self-evolution</h3>
@@ -122,12 +122,12 @@
 
   <section id="portable">
     <h2>Scenes as code</h2>
-    <p>The project overlay merges <code>&lt;cwd&gt;/.pi/scenes.json</code> over the global file; <code>/scene export|import</code> round-trips with Claude plugins; <code>scenes.lock</code> records npm versions and git commits with drift detection. <a href="https://github.com/Feng-H/pi-scenes#portable-scenes-v017">Full details in the README →</a></p>
+    <p>The project overlay merges <code>&lt;cwd&gt;/.pi/scenes.json</code> over the global file; <code>/scene:share:export</code> · <code>/scene:share:import</code> round-trips with Claude plugins; <code>scenes.lock</code> records npm versions and git commits with drift detection. <a href="https://github.com/Feng-H/pi-scenes#portable-scenes-v017">Full details in the README →</a></p>
   </section>
 
   <section id="budget">
     <h2>Budget &amp; observability</h2>
-    <p>Estimates are labelled approximate and CJK-aware (CJK code points count as 1 token, other characters as ¼; tool metadata from pi's runtime registry when active). <code>/scene measure [name]</code> compares scenes or the common layer; <code>/scene stats</code> opens a scrollable TUI panel with sessions, top resources, reflection hit rate, cooldown and recent switches. <a href="https://github.com/Feng-H/pi-scenes#visible-budget-v018">Details →</a></p>
+    <p>Estimates are labelled approximate and CJK-aware (CJK code points count as 1 token, other characters as ¼; tool metadata from pi's runtime registry when active). <code>/scene:info:measure [name]</code> compares scenes or the common layer; <code>/scene:info:stats</code> opens a scrollable TUI panel with sessions, top resources, reflection hit rate, cooldown and recent switches. <a href="https://github.com/Feng-H/pi-scenes#visible-budget-v018">Details →</a></p>
   </section>
 
   <section id="presets">
@@ -155,25 +155,25 @@
       <thead><tr><th>Command</th><th>What it does</th></tr></thead>
       <tbody>
         <tr><td><code>/scene</code></td><td>Picker: all scenes, ● project, ◐ global, ○ inactive</td></tr>
-        <tr><td><code>/scene &lt;name&gt;</code></td><td>Switch (project scope; <code>--global</code> for all projects)</td></tr>
-        <tr><td><code>/scene off</code> · <code>status</code> · <code>undo</code></td><td>Level-1 hot path: common layer · live state · rollback</td></tr>
-        <tr><td><code>/scene info</code></td><td>doctor · diff &lt;name&gt; · measure [name] · stats · history</td></tr>
-        <tr><td><code>/scene config</code></td><td>init · presets · migrate · suggest · evolve · update-assets · lock · lang</td></tr>
-        <tr><td><code>/scene registry</code></td><td>search (interactive) · add owner/repo · validate (community presets over HTTPS)</td></tr>
-        <tr><td><code>/scene share</code></td><td>export · import (scene packages &amp; Claude plugins)</td></tr>
-        <tr><td><code>/scene help</code></td><td>Grouped command overview (old flat names still work as aliases)</td></tr>
+        <tr><td><code>/scene:&lt;name&gt;</code></td><td>Switch (project scope; <code>--global</code> for all projects)</td></tr>
+        <tr><td><code>/scene:off</code> · <code>/scene:status</code> · <code>/scene:undo</code></td><td>Level-1 hot path: pristine pi-agent · live state · rollback</td></tr>
+        <tr><td><code>/scene:info:*</code></td><td>doctor · diff &lt;name&gt; · measure [name] · stats (incl. recent switches)</td></tr>
+        <tr><td><code>/scene:config:*</code></td><td>init · presets · migrate · suggest · evolve · lock · lang</td></tr>
+        <tr><td><code>/scene:registry:*</code></td><td>search (interactive) · add owner/repo · validate (community presets over HTTPS)</td></tr>
+        <tr><td><code>/scene:share:*</code></td><td>export · import (scene packages &amp; Claude plugins)</td></tr>
+        <tr><td><code>/scene:help</code></td><td>Colon command overview (type <code>/scene:</code> to complete)</td></tr>
       </tbody>
     </table>
   </section>
 
   <section id="ecosystem">
     <h2>Registry &amp; community</h2>
-    <p><code>/scene search</code> reads <a href="https://github.com/Feng-H/pi-scenes-presets">pi-scenes-presets</a> over plain HTTPS. Publish your scene repository, then open a PR adding one entry to <code>index.json</code> — see the <a href="https://github.com/Feng-H/pi-scenes/blob/master/docs/PRESET-GUIDE.md">preset guide</a>. Contributions to the core follow <a href="https://github.com/Feng-H/pi-scenes/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
+    <p><code>/scene:registry:search</code> reads <a href="https://github.com/Feng-H/pi-scenes-presets">pi-scenes-presets</a> over plain HTTPS. Publish your scene repository, then open a PR adding one entry to <code>index.json</code> — see the <a href="https://github.com/Feng-H/pi-scenes/blob/master/docs/PRESET-GUIDE.md">preset guide</a>. Contributions to the core follow <a href="https://github.com/Feng-H/pi-scenes/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
   </section>
 
   <section id="i18n">
     <h2>English first, 中文随时</h2>
-    <p>Runtime feedback is English by default. Switch with <code>/scene config lang zh</code> (persisted in <code>scenes.json</code>) or the <code>PI_SCENES_LANG=zh</code> environment variable — every notification, picker, diagnostic and built-in preset description follows.</p>
+    <p>Runtime feedback is English by default. Switch with <code>/scene:config:lang zh</code> (persisted in <code>scenes.json</code>) or the <code>PI_SCENES_LANG=zh</code> environment variable — every notification, picker, diagnostic and built-in preset description follows.</p>
   </section>
 </main>
 

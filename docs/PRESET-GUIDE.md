@@ -46,7 +46,7 @@ Before opening a preset issue or PR:
 - [ ] Every git skill glob matches at least one path (`npm run health -- --online`).
 - [ ] Vendored skills have `SKILL.md` with `name` and `description` frontmatter.
 - [ ] Vendored prompt templates are non-empty and have a description.
-- [ ] The scene resolves (`/scene doctor` is clean).
+- [ ] The scene resolves (`/scene:info:doctor` is clean).
 - [ ] Description is English by default and has a Chinese variant.
 - [ ] No plaintext secrets in `mcpServers`.
 
@@ -55,9 +55,9 @@ Before opening a preset issue or PR:
 Run the same rules locally before opening a PR:
 
 ```bash
-/scene registry validate --remote          # every configured registry
-/scene registry validate owner/repo#main   # one index
-/scene registry validate --all --json      # machine-readable
+/scene:registry:validate --remote          # every configured registry
+/scene:registry:validate owner/repo#main   # one index
+/scene:registry:validate --all --json      # machine-readable
 ```
 
 Offline rules (always on): `name` matches `^[a-z0-9][a-z0-9-]*$` and is unique, `description` is required (error above 160 chars, warning above 100), `source` is `owner/repo` or `https://…` with no whitespace, `ref`/`path` stay relative and inside the repo, `keywords` is a string array, unknown keys warn. `--remote` additionally runs `git ls-remote --exit-code <source> HEAD` for each unique source.
@@ -72,6 +72,6 @@ Open a **Preset submission** issue with:
 2. One-sentence description (English + Chinese).
 3. The JSON definition.
 4. Why these packages/skills belong together.
-5. Verification output (`npm run health -- --online`, `/scene doctor`).
+5. Verification output (`npm run health -- --online`, `/scene:info:doctor`).
 
 Maintainers may ask you to split, trim, or vendor a starter skill. Presets are curated, not aggregated.

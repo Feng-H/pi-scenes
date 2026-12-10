@@ -7,7 +7,7 @@
 - npm: https://www.npmjs.com/package/pi-scenes
 - Install: `pi install npm:pi-scenes`
 - Platforms: macOS, Linux, Windows (CI-tested; Termux untested)
-- Core command: `/scene` (picker), `/scene <name>` (switch), `/scene off`
+- Core command: `/scene` (picker), `/scene:<name>` (switch), `/scene:off`
 
 ## What it does
 
@@ -23,15 +23,15 @@ A scene bundles extensions, skills, prompt templates and MCP servers. Switching 
 
 - Scene switching with hot reload and a status-bar badge
 - Project-level `scenes.json` overlay committed per repo (scenes as code)
-- `/scene export` / `/scene import` — portable scene packages; imports and exports Claude Code / Cowork plugins
-- `/scene search` / `/scene add` — community preset registry over plain HTTPS (github.com/Feng-H/pi-scenes-presets); TUI mode opens an interactive picker, `--json` for scripts
-- `/scene registry validate` — index schema/naming/duplicate checks; `--remote` probes source reachability
-- `scenes.lock` — npm versions + git commits with drift detection via `/scene doctor`
-- `/scene status` / `/scene measure` — approximate prompt-token budget per scene
-- `/scene history` / `/scene undo` — switch history and rollback
-- `/scene stats` — scrollable TUI usage dashboard
+- `/scene:share:export` / `/scene:share:import` — portable scene packages; imports and exports Claude Code / Cowork plugins
+- `/scene:registry:search` / `/scene:registry:add` — community preset registry over plain HTTPS (github.com/Feng-H/pi-scenes-presets); TUI mode opens an interactive picker, `--json` for scripts
+- `/scene:registry:validate` — index schema/naming/duplicate checks; `--remote` probes source reachability
+- `scenes.lock` — npm versions + git commits with drift detection via `/scene:info:doctor`
+- `/scene:status` / `/scene:info:measure` — approximate prompt-token budget per scene
+- `/scene:undo` — rollback; recent switches in `/scene:info:stats`
+- `/scene:info:stats` — scrollable TUI usage dashboard
 - Self-evolution — usage-driven absorb/retire proposals (confirm-first; LLM reflection opt-in)
-- Safety — transactional settings writes, managed/borrowed entry semantics, `/scene doctor`
+- Safety — transactional settings writes, managed/borrowed entry semantics, `/scene:info:doctor`
 - i18n — English default, `PI_SCENES_LANG=zh` for Chinese
 
 ## Configuration

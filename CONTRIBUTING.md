@@ -23,7 +23,7 @@ Tests isolate through `PI_SCENES_DIR` and `PI_SCENES_PROJECT_DIR`; they never to
 extensions/scenes.ts     pi entry: re-exports src/ and the default extension
 src/core.ts              makeCore — paths, settings, state, import/export, lock, diagnose, budget
 src/extension.ts         /scene command layer + default export
-src/search-tui.ts        interactive /scene search panel
+src/search-tui.ts        interactive /scene:registry:search panel
 src/types.ts             public types and payload shapes
 src/i18n.ts              runtime language state, preset descriptions
 src/util.ts              path/identity/glob/env helpers, staged fs writes

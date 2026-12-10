@@ -14,12 +14,12 @@
 
   <text x="60" y="118" font-family="ui-monospace, Menlo, monospace" font-size="44" font-weight="700" fill="#e6edf3">pi-scenes</text>
   <text x="60" y="162" font-family="-apple-system, Segoe UI, sans-serif" font-size="20" fill="#8b949e">Switch your entire AI workspace in one command.</text>
-  <text x="60" y="200" font-family="ui-monospace, Menlo, monospace" font-size="17" fill="#00b57a">› /scene office</text>
+  <text x="60" y="200" font-family="ui-monospace, Menlo, monospace" font-size="17" fill="#00b57a">› /scene:office</text>
 
   <g transform="translate(820,84)">
     <rect width="320" height="132" rx="10" fill="#010409" stroke="#30363d"/>
     <circle cx="18" cy="18" r="5" fill="#ff5f57"/><circle cx="36" cy="18" r="5" fill="#3a4149"/><circle cx="54" cy="18" r="5" fill="#3a4149"/>
-    <text x="18" y="48" font-family="ui-monospace, Menlo, monospace" font-size="14" fill="#8b949e">› /scene office</text>
+    <text x="18" y="48" font-family="ui-monospace, Menlo, monospace" font-size="14" fill="#8b949e">› /scene:office</text>
     <text x="18" y="74" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#00b57a">Switched to "office"</text>
     <text x="18" y="98" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="#8b949e">est. tokens: 9.4k → 4.2k (-5.2k)</text>
     <rect x="18" y="106" width="72" height="18" rx="4" fill="#161b22" stroke="#30363d"/>
