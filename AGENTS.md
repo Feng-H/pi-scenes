@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Repo-specific instructions for pi-scenes. The parent `pidev/AGENTS.md` still applies (npm publishing rules, release discipline).
+Repo-specific instructions for pi-scenes. The parent `pidev/AGENTS.md` still applies, except its npm publishing rules: releases here go through GitHub Actions trusted publishing (OIDC).
 
 ## Agent skills
 
@@ -23,5 +23,5 @@ Single-context: optional `GLOSSARY.md` at the root plus `docs/adr/`. See `docs/a
 - **Stay on 0.x**: do not jump to 1.0. Product milestones use 0.16–0.21.
 - **One payload per surface**: `/scene search` text, the TUI panel and `--json` all read `searchPayload()`; add fields there, never in one consumer.
 - **Never `spawnSync` `pi` / `npm` directly**: on Windows they are `.cmd` shims that `CreateProcess` cannot resolve. Use `spawnSafe` from `src/util.ts` (it routes shims through `cmd.exe`; `git` stays direct).
-- **AI never runs `npm publish`** (no TTY for WebAuthn). Prepare the build, version, and tag; the maintainer publishes from a real terminal.
+- **npm releases are published by GitHub Actions, never from a dev machine**: trusted publishing (OIDC) is registered on npmjs.com for `Feng-H/pi-scenes` + `.github/workflows/publish.yml`. To release: bump the version, sync docs, commit, tag `vX.Y.Z` matching `package.json`, push, then watch the Publish run. Never run `npm login` / `npm publish` locally (no TTY for WebAuthn, and no token should exist on dev machines).
 - **Never amend a pushed commit**. Add a new commit instead.
