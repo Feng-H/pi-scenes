@@ -66,34 +66,7 @@ active resources = common layer ∪ current scene
 
 One switch path, one target computation, transactional writes — the guarantees in *What it is* are structural, not aspirational:
 
-```mermaid
-flowchart TD
-    subgraph Config["Configuration"]
-        cfg["scenes.json<br/>global file + project .pi overlay<br/>merged: project layer wins"]
-    end
-    subgraph Pipeline["Switch pipeline — every path converges here"]
-        cmd["/scene command<br/>scene name · off · pristine<br/>off --common · undo"]
-        tgt["computeTarget — single source of truth<br/>common + active scene<br/>pristine: empty set + pi-scenes kernel"]
-        app["applyToSettings — transactional<br/>remove old managed entries, both layers<br/>add target entries only<br/>staged commit, all-or-nothing"]
-        cmd --> tgt --> app
-    end
-    subgraph Runtime["What pi actually loads"]
-        uset["user settings<br/>zero-exposure anchors · common layer<br/>your baseline: borrowed, never touched"]
-        pset["project settings<br/>scene delta: autoload false + whitelist"]
-        disc["resources_discover<br/>prompts of the active scene only<br/>pristine: none"]
-        load["pi runtime<br/>loads only settings-listed resources<br/>plus discovered prompts"]
-        uset --> load
-        pset --> load
-        disc --> load
-    end
-    cfg --> tgt
-    app --> uset
-    app --> pset
-    app --> st["scenes-state.json<br/>managed · anchors · pristine flag"]
-    app -->|hot reload, same session| load
-    tgt -.-> disc
-    disk["installed on disk, absent from settings<br/>inert: never scanned, zero context cost"] -.->|not loaded| load
-```
+![pi-scenes architecture diagram](docs/architecture.png)
 
 - **Single source of truth** — the switch, status, measure, receipts and prompt discovery all read the same `computeTarget()` set, so surfaces cannot drift apart.
 - **Precise reclamation** — only entries recorded in `managed` are ever removed; hand-configured (borrowed) entries survive every switch, including pristine.

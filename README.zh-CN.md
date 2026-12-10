@@ -69,34 +69,7 @@ pi 的 `packages` / `skills` 是全局平铺的：所有已安装扩展、所有
 
 一条切换路径、一个目标计算、事务性写入——上面那些保证是结构性的，不是口号：
 
-```mermaid
-flowchart TD
-    subgraph Config["配置"]
-        cfg["scenes.json<br/>全局文件 + 项目 .pi overlay<br/>合并：项目层优先"]
-    end
-    subgraph Pipeline["切换流水线 — 所有路径在此收敛"]
-        cmd["/scene 命令<br/>场景名 · off · pristine<br/>off --common · undo"]
-        tgt["computeTarget — 唯一目标来源<br/>通用层 + 激活场景<br/>pristine：空集 + pi-scenes 内核"]
-        app["applyToSettings — 事务性<br/>摘除两层旧 managed 条目<br/>只补目标集条目<br/>分阶段提交，全有全无"]
-        cmd --> tgt --> app
-    end
-    subgraph Runtime["pi 实际加载了什么"]
-        uset["用户层 settings<br/>零暴露锚点 · 通用层<br/>你的基线：borrowed，永不触碰"]
-        pset["项目层 settings<br/>场景 delta：autoload false + 白名单"]
-        disc["resources_discover<br/>仅激活场景的 prompts<br/>pristine：无"]
-        load["pi 运行时<br/>只加载 settings 列出的资源<br/>加动态发现的 prompts"]
-        uset --> load
-        pset --> load
-        disc --> load
-    end
-    cfg --> tgt
-    app --> uset
-    app --> pset
-    app --> st["scenes-state.json<br/>managed · 锚点 · pristine 标记"]
-    app -->|同会话热重载| load
-    tgt -.-> disc
-    disk["装在磁盘但不在 settings 里<br/>惰性：从不扫描，零上下文成本"] -.->|未加载| load
-```
+![pi-scenes 架构图](docs/architecture.png)
 
 - **唯一目标来源**——切换、状态、度量、回执与 prompts 发现读的是同一份 `computeTarget()` 集合，各表面不会漂移。
 - **精确回收**——只有记在 `managed` 账本里的条目会被摘除；手配的（borrowed）条目在任何切换（包括 pristine）后都保留。

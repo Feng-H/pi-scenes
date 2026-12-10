@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "pi-scenes — core design, structurally enforced",
+    "locale": "en",
+    "output": ".archify/architecture-pi-scenes-20261210-084832/pi-scenes-architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Feng-H/pi-scenes.git",
+      "provider": "github",
+      "revision": "de2687302a98b1a6c9592e4de14115b5be0dd1f2"
+    }
+  },
+  "components": [
+    { "id": "user", "type": "external", "label": "You", "sublabel": "pi session", "pos": [40, 300], "size": [120, 62] },
+    { "id": "cmd", "type": "backend", "label": "/scene command", "sublabel": "doSwitch · single switch path", "pos": [250, 300], "size": [170, 62], "sources": [{ "path": "src/extension.ts", "line": 119 }] },
+    { "id": "cfg", "type": "database", "label": "scenes.json", "sublabel": "global + project overlay", "pos": [470, 110], "size": [200, 62], "sources": [{ "path": "src/scenes-config.ts", "line": 55 }] },
+    { "id": "tgt", "type": "backend", "label": "computeTarget", "sublabel": "common + scene | pristine: kernel", "pos": [470, 300], "size": [200, 62], "sources": [{ "path": "src/core.ts", "line": 313 }, { "path": "src/core.ts", "line": 144 }] },
+    { "id": "state", "type": "database", "label": "scenes-state.json", "sublabel": "managed · anchors · pristine", "pos": [740, 110], "size": [190, 62], "sources": [{ "path": "src/core.ts", "line": 144 }] },
+    { "id": "app", "type": "backend", "label": "applyToSettings", "sublabel": "transactional · managed only", "pos": [740, 300], "size": [190, 62], "sources": [{ "path": "src/core.ts", "line": 437 }] },
+    { "id": "load", "type": "cloud", "label": "pi runtime", "sublabel": "loads settings-listed only", "pos": [1040, 300], "size": [180, 62], "sources": [{ "path": "src/extension.ts", "line": 283 }] },
+    { "id": "uset", "type": "database", "label": "User settings", "sublabel": "anchors · common · your baseline", "pos": [560, 470], "size": [210, 62], "sources": [{ "path": "src/core.ts", "line": 437 }] },
+    { "id": "pset", "type": "database", "label": "Project settings", "sublabel": "scene delta · whitelist only", "pos": [810, 470], "size": [200, 62], "sources": [{ "path": "src/core.ts", "line": 437 }] },
+    { "id": "disc", "type": "backend", "label": "resources_discover", "sublabel": "prompts: active scene only", "pos": [1040, 470], "size": [180, 62], "sources": [{ "path": "src/extension.ts", "line": 1632 }] }
+  ],
+  "connections": [
+    { "id": "user-cmd", "from": "user", "to": "cmd" },
+    { "id": "cmd-tgt", "from": "cmd", "to": "tgt" },
+    { "id": "cfg-tgt", "from": "cfg", "to": "tgt", "label": "overlay merged", "fromSide": "bottom", "toSide": "top" },
+    { "id": "tgt-disc", "from": "tgt", "to": "disc", "label": "dynamic · no settings writes", "variant": "dashed", "fromSide": "bottom", "toSide": "top" },
+    { "id": "tgt-app", "from": "tgt", "to": "app" },
+    { "id": "app-state", "from": "app", "to": "state", "label": "managed ledger", "fromSide": "top", "toSide": "bottom" },
+    { "id": "app-uset", "from": "app", "to": "uset", "fromSide": "bottom", "toSide": "top" },
+    { "id": "app-pset", "from": "app", "to": "pset", "fromSide": "bottom", "toSide": "top" },
+    { "id": "app-load", "from": "app", "to": "load", "label": "ctx.reload()", "variant": "emphasis" },
+    { "id": "uset-load", "from": "uset", "to": "load", "label": "listed = loaded", "fromSide": "top", "toSide": "bottom" },
+    { "id": "pset-load", "from": "pset", "to": "load", "fromSide": "top", "toSide": "bottom" },
+    { "id": "disc-load", "from": "disc", "to": "load", "fromSide": "top", "toSide": "bottom" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Guarantees", "items": ["Only managed entries are removed — your hand-configured baseline is never touched", "Pristine off = empty target + pi-scenes kernel, same pipeline, then hot reload", "Transactional writes: staged together, all-or-nothing with rollback"] },
+    { "dot": "slate", "title": "Loaded is not installed", "items": ["Packages on disk but absent from settings are never scanned: zero context cost", "Zero-exposure anchors stay warm for instant switch-back; they load nothing"] }
+  ]
+}
