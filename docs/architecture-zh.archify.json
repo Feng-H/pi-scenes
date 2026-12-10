@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "pi-scenes 架构 — 核心设计的结构化落地",
+    "locale": "zh-CN",
+    "output": ".archify/architecture-pi-scenes-zh-20261210-085949/pi-scenes-architecture-zh.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Feng-H/pi-scenes.git",
+      "provider": "github",
+      "revision": "32958629718313ef45161166d4f73f9b87ddd190"
+    }
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "你",
+      "sublabel": "pi 会话"
+    },
+    {
+      "id": "cmd",
+      "type": "backend",
+      "label": "/scene 命令",
+      "sublabel": "doSwitch · 单一切换路径",
+      "sources": [
+        {
+          "path": "src/extension.ts",
+          "line": 119
+        }
+      ]
+    },
+    {
+      "id": "cfg",
+      "type": "database",
+      "label": "scenes.json",
+      "sublabel": "全局 + 项目 overlay",
+      "sources": [
+        {
+          "path": "src/scenes-config.ts",
+          "line": 55
+        }
+      ]
+    },
+    {
+      "id": "tgt",
+      "type": "backend",
+      "label": "computeTarget",
+      "sublabel": "通用层 + 场景 | pristine：仅内核",
+      "sources": [
+        {
+          "path": "src/core.ts",
+          "line": 313
+        },
+        {
+          "path": "src/core.ts",
+          "line": 144
+        }
+      ]
+    },
+    {
+      "id": "state",
+      "type": "database",
+      "label": "scenes-state.json",
+      "sublabel": "managed · 锚点 · pristine",
+      "sources": [
+        {
+          "path": "src/core.ts",
+          "line": 144
+        }
+      ]
+    },
+    {
+      "id": "app",
+      "type": "backend",
+      "label": "applyToSettings",
+      "sublabel": "事务性 · 只动 managed",
+      "sources": [
+        {
+          "path": "src/core.ts",
+          "line": 437
+        }
+      ]
+    },
+    {
+      "id": "load",
+      "type": "cloud",
+      "label": "pi 运行时",
+      "sublabel": "只加载 settings 中列出的资源",
+      "sources": [
+        {
+          "path": "src/extension.ts",
+          "line": 283
+        }
+      ]
+    },
+    {
+      "id": "uset",
+      "type": "database",
+      "label": "用户层 settings",
+      "sublabel": "零暴露锚点 · 通用层 · 你的基线",
+      "sources": [
+        {
+          "path": "src/core.ts",
+          "line": 437
+        }
+      ]
+    },
+    {
+      "id": "pset",
+      "type": "database",
+      "label": "项目层 settings",
+      "sublabel": "场景 delta · 白名单限定",
+      "sources": [
+        {
+          "path": "src/core.ts",
+          "line": 437
+        }
+      ]
+    },
+    {
+      "id": "disc",
+      "type": "backend",
+      "label": "resources_discover",
+      "sublabel": "prompts：仅激活场景",
+      "sources": [
+        {
+          "path": "src/extension.ts",
+          "line": 1632
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "user-cmd",
+      "from": "user",
+      "to": "cmd"
+    },
+    {
+      "id": "cmd-tgt",
+      "from": "cmd",
+      "to": "tgt"
+    },
+    {
+      "id": "cfg-tgt",
+      "from": "cfg",
+      "to": "tgt",
+      "label": "overlay 合并",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "tgt-disc",
+      "from": "tgt",
+      "to": "disc",
+      "label": "动态 · 不写 settings",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "tgt-app",
+      "from": "tgt",
+      "to": "app"
+    },
+    {
+      "id": "app-state",
+      "from": "app",
+      "to": "state",
+      "label": "managed 账本",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "app-uset",
+      "from": "app",
+      "to": "uset",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "app-pset",
+      "from": "app",
+      "to": "pset",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "app-load",
+      "from": "app",
+      "to": "load",
+      "label": "ctx.reload()",
+      "variant": "emphasis"
+    },
+    {
+      "id": "uset-load",
+      "from": "uset",
+      "to": "load",
+      "label": "列出即加载",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "pset-load",
+      "from": "pset",
+      "to": "load",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "disc-load",
+      "from": "disc",
+      "to": "load",
+      "fromSide": "top",
+      "toSide": "bottom"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "保障机制",
+      "items": [
+        "只摘 managed 条目——你手配的基线永不触碰",
+        "pristine off = 空目标 + pi-scenes 内核，走同一流水线后热重载",
+        "事务性写入：分阶段一起提交，全有全无并回滚"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "已安装 ≠ 已加载",
+      "items": [
+        "包在磁盘上但不在 settings 里：从不扫描，零上下文成本",
+        "零暴露锚点保持热度以便秒切回；它们不加载任何东西"
+      ]
+    }
+  ],
+  "layout": {
+    "mode": "auto"
+  }
+}

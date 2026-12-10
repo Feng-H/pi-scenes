@@ -69,7 +69,7 @@ pi 的 `packages` / `skills` 是全局平铺的：所有已安装扩展、所有
 
 一条切换路径、一个目标计算、事务性写入——上面那些保证是结构性的，不是口号：
 
-![pi-scenes 架构图](docs/architecture.png)
+![pi-scenes 架构图](docs/architecture-zh.png)
 
 - **唯一目标来源**——切换、状态、度量、回执与 prompts 发现读的是同一份 `computeTarget()` 集合，各表面不会漂移。
 - **精确回收**——只有记在 `managed` 账本里的条目会被摘除；手配的（borrowed）条目在任何切换（包括 pristine）后都保留。
