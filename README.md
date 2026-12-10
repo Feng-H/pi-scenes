@@ -71,6 +71,7 @@ One switch path, one target computation, transactional writes — the guarantees
 - **Single source of truth** — the switch, status, measure, receipts and prompt discovery all read the same `computeTarget()` set, so surfaces cannot drift apart.
 - **Precise reclamation** — only entries recorded in `managed` are ever removed; hand-configured (borrowed) entries survive every switch, including pristine.
 - **Pristine is just a target** — `off` computes the empty set plus the kernel through the exact same pipeline as a scene switch, then hot-reloads.
+- **Startup loads the last applied set** — pi loads whatever settings contain; `scenes.json` edits take effect at the next switch, which recomputes the target from the current file, installs missing packages (with confirmation), applies transactionally, then hot-reloads. Prompt templates are the exception: they are recomputed live at every startup/reload.
 
 ## Install
 
