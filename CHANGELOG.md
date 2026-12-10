@@ -5,6 +5,11 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.21.3 (2026-12-10)
+
+- **One colon command set (closes #77).** Every subcommand and scene name is now registered as a hierarchical colon command (`/scene:info:doctor`, `/scene:config:init`, `/scene:registry:search`, `/scene:share:export`, `/scene:<scene>`), so RPC hosts such as T3 Code — which expose only the command list (`get_commands`) and cannot forward pi TUI argument completion — complete everything after typing `/scene:`. The space-argument completion menu on bare `/scene` is removed (bare `/scene` still opens the picker; colon commands appear in the native slash menu). Help text and docs present only colon syntax; the parser still accepts the previous space forms as hidden compatibility.
+- 176 tests.
+
 ### v0.21.2 (2026-12-10)
 
 - **First run no longer asks.** With no `scenes.json` anywhere, `/scene` auto-scaffolds the template (missing files only, never overwrites) and then continues executing the command you typed — `pi install npm:pi-scenes` followed by `/scene code-matt-pocock` is now a one-step switch (with the usual install confirmation for missing packages). Previously a confirm dialog intercepted the first run and discarded the typed command.

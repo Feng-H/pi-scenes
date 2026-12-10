@@ -17,28 +17,28 @@
 
 ## TL;DR
 
-**pi-scenes is a scene switcher for the [pi coding agent](https://pi.dev).** It bundles extensions, skills, prompt templates and MCP servers into named "scenes" with a common layer that rides along with every active scene — so your coding setup never carries your office skills, and switching is one command with hot reload. When you need no scene at all, `/scene off` returns to a pristine pi-agent — scene and common layer fully unloaded, only the pi-scenes kernel left so you can switch back in.
+**pi-scenes is a scene switcher for the [pi coding agent](https://pi.dev).** It bundles extensions, skills, prompt templates and MCP servers into named "scenes" with a common layer that rides along with every active scene — so your coding setup never carries your office skills, and switching is one command with hot reload. When you need no scene at all, `/scene:off` returns to a pristine pi-agent — scene and common layer fully unloaded, only the pi-scenes kernel left so you can switch back in.
 
 ```bash
 pi install npm:pi-scenes     # install
 /reload                      # inside pi
-/scene code-matt-pocock      # switch (project-scoped, hot-reloaded)
+/scene:code-matt-pocock      # switch (project-scoped, hot-reloaded)
 ```
 
 | | |
 |---|---|
 | **What** | Scene = tools + skills + workflow templates + MCP servers, switched as one unit |
 | **Why** | Global resources bloat the prompt; scenes keep only the active set loaded |
-| **Scope** | Project-scoped by default (`<cwd>/.pi`); `--global` for all projects; `/scene off` → pristine pi-agent (kernel only), `off --common` = common layer only |
-| **Portable** | `scenes.json` overlay per repo · `/scene share export \| import` · `scenes.lock` · community registry (interactive search, validation) |
+| **Scope** | Project-scoped by default (`<cwd>/.pi`); `--global` for all projects; `/scene:off` → pristine pi-agent (kernel only), `off --common` = common layer only |
+| **Portable** | `scenes.json` overlay per repo · `/scene:share:export` · `/scene:share:import` · `scenes.lock` · community registry (interactive search, validation) |
 | **Interop** | Imports and exports Claude Code / Cowork plugins |
 | **Visible** | Token budget estimates, switch receipts, history + undo, stats TUI |
-| **Safe** | Only touches entries it injected; transactional writes; `/scene undo`; `/scene info doctor` |
+| **Safe** | Only touches entries it injected; transactional writes; `/scene:undo`; `/scene:info:doctor` |
 | **i18n** | English default; `PI_SCENES_LANG=zh` for Chinese |
 | **Platforms** | macOS · Linux · Windows (CI-tested; Termux untested) |
 | **Requires** | Node ≥ 22 · pi 1.8+ · 176 tests, MIT |
 
-> **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene registry search` picker, `/scene registry add`, `/scene registry validate`), `scenes.lock`, approximate token budget per scene (`/scene status`, `/scene info measure`), switch history with undo, usage-driven self-evolution, and a `doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
+> **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene:registry:search` picker, `/scene:registry:add`, `/scene:registry:validate`), `scenes.lock`, approximate token budget per scene (`/scene:status`, `/scene:info:measure`), switch history with undo, usage-driven self-evolution, and an `/scene:info:doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
 
 ## What it is
 
@@ -48,18 +48,18 @@ pi loads every installed extension and every skill globally — the prompt grows
 active resources = common layer ∪ current scene
 ```
 
-- **Common layer** — extensions + skills loaded *with every active scene* (quota display, session carryover…) — but not in pristine mode: `/scene off` unloads them too
+- **Common layer** — extensions + skills loaded *with every active scene* (quota display, session carryover…) — but not in pristine mode: `/scene:off` unloads them too
 - **Scene layers** — per-scenario bundles (code-matt-pocock / code-poteto / office / writing…), loaded only while active
-- **A pure pi-agent to come back to (v0.21)** — scenes are additions on top of your own pi baseline, never its replacement. `/scene off` unloads the scene *and* the common layer, returning to the original pi-agent: only the pi-scenes kernel entry stays (so `/scene` still works to switch back), plus your own hand-configured baseline, which scenes never owns or touches. Legacy common-only mode is one flag away: `/scene off --common`
-- **Project-scoped by default (v0.7)** — `/scene office` writes activation entries to `<cwd>/.pi/settings.json`, so a scene belongs to *this* directory only; opening a fresh directory starts clean. `--global` keeps the ≤0.6 all-projects behavior
+- **A pure pi-agent to come back to (v0.21)** — scenes are additions on top of your own pi baseline, never its replacement. `/scene:off` unloads the scene *and* the common layer, returning to the original pi-agent: only the pi-scenes kernel entry stays (so `/scene` still works to switch back), plus your own hand-configured baseline, which scenes never owns or touches. Legacy common-only mode is one flag away: `/scene:off --common`
+- **Project-scoped by default (v0.7)** — `/scene:office` writes activation entries to `<cwd>/.pi/settings.json`, so a scene belongs to *this* directory only; opening a fresh directory starts clean. `--global` keeps the ≤0.6 all-projects behavior
 - **Asset/activation split (v0.7)** — packages are installed once globally and shared across projects; git skill bundles are pinned as zero-exposure *anchors* (`{source, autoload:false, skills:[]}`) in user settings, while the project layer writes a *delta* (`{source, autoload:false, skills:[...]}`) that enables just the scene's whitelist — one clone, per-project curation, via pi's native delta mechanism
 - **Full spatial isolation for scene packages (v0.11)** — *every* scene package (plain `npm:` specs included, not just filtered git bundles) now lands in the project layer as a universal delta (`{source, autoload:false, skills:["**"], extensions:["**"], ...}`) with a zero-exposure global anchor — one shared install, zero disk duplication, and a fresh directory loads **only the common layer**. Fixes the v0.7-v0.10 behavior where plain npm scene packages leaked into global settings and loaded in every project while the scene was active. Re-activating an existing scene migrates the leaked entries automatically (borrow semantics for user-configured globals is preserved)
 - **Scene-scoped prompt templates (v0.8)** — each scene can also bundle workflow templates (`prompts` field): fixed checklists that pin down step-by-step procedures so the model can't take shortcuts. Scene = **tools + skills + workflow templates** as one unit
 - Switching rewrites `packages`/`skills` in `settings.json`, then `ctx.reload()` hot-reloads — **no pi restart, session untouched**; prompt templates take a different path: injected via pi's `resources_discover` event with **zero settings writes**
 - **Scene-scoped MCP servers (v0.13)** — each scene can declare its own `mcpServers`. Switching injects the scene's MCP tools into settings, and cleanly unmounts them when switching away. User-configured MCP servers are protected via borrow semantics
-- **Claude Plugin interoperability (v0.13)** — `/scene share import <dir>` imports any Claude Code / Cowork plugin (from `anthropics/knowledge-work-plugins` or local) as a native scene, transpiling `plugin.json`, `skills/`, `commands/` (to prompts), and `.mcp.json` automatically
-- Every switch stamps a persistent **status-bar badge** (`◆ code-matt-pocock`, or a per-scene `icon` like `🍖 code-matt-pocock`) so the bar always answers *"which scene am I in"* — restored at session start, cleared by `/scene off`
-- **Zero-memory discoverability (v0.4.1)** — the command hint lists your scene names, and Tab completion shows every scene (icon + description + current marker) plus subcommands: type `/scene c` + Tab → `/scene code-matt-pocock`
+- **Claude Plugin interoperability (v0.13)** — `/scene:share:import <dir>` imports any Claude Code / Cowork plugin (from `anthropics/knowledge-work-plugins` or local) as a native scene, transpiling `plugin.json`, `skills/`, `commands/` (to prompts), and `.mcp.json` automatically
+- Every switch stamps a persistent **status-bar badge** (`◆ code-matt-pocock`, or a per-scene `icon` like `🍖 code-matt-pocock`) so the bar always answers *"which scene am I in"* — restored at session start, cleared by `/scene:off`
+- **Zero-memory discoverability (v0.4.1)** — the command hint lists your scene names, and Tab completion shows every scene (icon + description + current marker) plus subcommands: type `/scene c` + Tab → `/scene:code-matt-pocock`
 - The data model reserves an `extends` chain (with cycle detection) for future **parent → child scene** hierarchies
 
 ## Architecture
@@ -91,48 +91,48 @@ Then `/reload` and `/scene` is live.
 
 ```
 /scene                 # picker: all scenes, ● current project scene, ◐ global, ○ inactive
-/scene <Tab>           # scenes + the short level-1 list below (groups complete inline)
-/scene code-matt-pocock        # switch (project-scoped; --global for every project)
-/scene off             # pristine pi-agent (scene + common unloaded, kernel only)
-/scene off --common    # common layer only (legacy)
-/scene status          # active scene, effective resources, budget
-/scene undo            # return to the previous scene
+/scene:            # type this prefix in any host — every colon command + scene name completes
+/scene:code-matt-pocock        # switch (project-scoped; --global for every project)
+/scene:off             # pristine pi-agent (scene + common unloaded, kernel only)
+/scene:off --common    # common layer only (legacy)
+/scene:status          # active scene, effective resources, budget
+/scene:undo            # return to the previous scene
 
-/scene info …          # doctor · diff <name> · measure [name] · stats · history
-/scene config …        # init [--minimal|--project] · presets · migrate · suggest · evolve · update-assets · lock · lang
-/scene registry …      # search [query] · add owner/repo · validate
-/scene share …         # export <name> · import <file|dir|url>
+/scene:info …          # doctor · diff <name> · measure [name] · stats · history
+/scene:config …        # init [--minimal|--project] · presets · migrate · suggest · evolve · update-assets · lock · lang
+/scene:registry …      # search [query] · add owner/repo · validate
+/scene:share …         # export <name> · import <file|dir|url>
 ```
 
 Group details:
 
 ```text
-/scene info doctor          # diagnose duplicates, missing packages, broken paths, plaintext secrets
-/scene info diff <name>     # preview what a switch would add/remove
-/scene info measure [name]  # budget comparison (default: common layer)
-/scene info stats           # usage dashboard (TUI panel)
-/scene info history         # recent switches
+/scene:info:doctor          # diagnose duplicates, missing packages, broken paths, plaintext secrets
+/scene:info:diff <name>     # preview what a switch would add/remove
+/scene:info:measure [name]  # budget comparison (default: common layer)
+/scene:info:stats           # usage dashboard (TUI panel)
+/scene:info:history         # recent switches
 
-/scene config init --minimal  # common + one scene only
-/scene config init --project  # write <cwd>/.pi/scenes.json (portable, committed)
-/scene config presets         # merge missing presets without overwriting edits
-/scene config migrate         # convert a ≤0.6 legacy global scene to this project
-/scene config suggest on|off  # scene-suggestion hints
-/scene config evolve [auto]   # usage-driven absorb/retire proposals (confirm-first)
-/scene config update-assets   # sync preset templates/skills (edits kept)
-/scene config lock            # write scenes.lock (npm versions + git commits)
-/scene config lang zh         # switch UI language (persisted; en to switch back)
+/scene:config:init --minimal  # common + one scene only
+/scene:config:init --project  # write <cwd>/.pi/scenes.json (portable, committed)
+/scene:config:presets         # merge missing presets without overwriting edits
+/scene:config:migrate         # convert a ≤0.6 legacy global scene to this project
+/scene:config:suggest on|off  # scene-suggestion hints
+/scene:config:evolve [auto]   # usage-driven absorb/retire proposals (confirm-first)
+/scene:config:update-assets   # sync preset templates/skills (edits kept)
+/scene:config:lock            # write scenes.lock (npm versions + git commits)
+/scene:config:lang zh         # switch UI language (persisted; en to switch back)
 
-/scene registry search [query]  # community presets (interactive picker in TUI)
-/scene registry add owner/repo  # install a scene straight from a repo
+/scene:registry:search [query]  # community presets (interactive picker in TUI)
+/scene:registry:add owner/repo  # install a scene straight from a repo
 
-/scene share export <name> --format json|dir|claude [--out <path>]
-/scene share import <file|dir|url> [--as <name>] [--global]
+/scene:share:export <name> --format json|dir|claude [--out <path>]
+/scene:share:import <file|dir|url> [--as <name>] [--global]
 ```
 
-> **Backward compatible:** the old flat commands (`/scene doctor`, `/scene export …`) still work as hidden aliases, and Tab completion offers them at their new grouped location (`doc<Tab>` → `info doctor`). Scene names always win over group names. `/scene help` prints this overview.
+> **One colon syntax set:** every subcommand and scene name is registered as a colon command (`/scene:info:doctor`, `/scene:<name>`), so hosts without TUI argument completion (T3 Code / RPC) complete them after typing `/scene:`. In native pi TUI the same colon commands appear in the slash menu; bare `/scene` opens the picker. `/scene:help` prints this overview. (A scene added at runtime gets its colon command after the next reload; the picker always lists current scenes.)
 
-First run of `/scene` auto-scaffolds the template — no prompt (you installed the extension, so init is done for you) — then continues with the command you typed, e.g. `/scene code-matt-pocock` right after install. It ships with **nine preset scenes + common** — a curated best-practice collection (all packages verified on npm/GitHub, 2026-09). v0.6.0 upgrades the presets with a full skill layer: git skill bundles install per scene with object-form resource filters, and research/writing ship vendored starter skills. Since v0.15 coding ships as two scenes: `code-matt-pocock` (Matt's grill→spec→tickets workflow) and `code-poteto` (pstack rigor engineering, poteto-mode + 22 principles):
+First run of `/scene` auto-scaffolds the template — no prompt (you installed the extension, so init is done for you) — then continues with the command you typed, e.g. `/scene:code-matt-pocock` right after install. It ships with **nine preset scenes + common** — a curated best-practice collection (all packages verified on npm/GitHub, 2026-09). v0.6.0 upgrades the presets with a full skill layer: git skill bundles install per scene with object-form resource filters, and research/writing ship vendored starter skills. Since v0.15 coding ships as two scenes: `code-matt-pocock` (Matt's grill→spec→tickets workflow) and `code-poteto` (pstack rigor engineering, poteto-mode + 22 principles):
 
 | Scene | Extensions | Skills | Prompt templates (v0.8) |
 |---|---|---|---|
@@ -184,7 +184,7 @@ Edit it to fit your setup (each scene also gets a skill dir scaffold at `~/.pi/a
 }
 ```
 
-Drop `SKILL.md` folders (or `.md` files) into a scene's skill directory; the whole directory toggles with the scene. `/scene config init` scaffolds `~/.pi/agent/scenes/{common,code-matt-pocock,code-poteto,office,pm,research,writing,data,learning,productivity}/skills/`.
+Drop `SKILL.md` folders (or `.md` files) into a scene's skill directory; the whole directory toggles with the scene. `/scene:config:init` scaffolds `~/.pi/agent/scenes/{common,code-matt-pocock,code-poteto,office,pm,research,writing,data,learning,productivity}/skills/`.
 
 ### Project vs global scopes (v0.7)
 
@@ -197,36 +197,36 @@ Under the hood the two settings layers split cleanly:
 | asset | `~/.pi/agent/settings.json` | npm/local extensions (tools, not prompt tokens), common-layer skills, zero-exposure anchors for git skill bundles |
 | activation | `<cwd>/.pi/settings.json` | per-scene delta entries (`autoload:false` + skills whitelist), scene skill dir paths |
 
-Anchors make re-switching instant: the git clone stays warm in `~/.pi/agent/git`, so switching scenes in another project never re-downloads 15MB. `/scene off` keeps anchors on purpose (they expose zero skills); `/scene <name> --global` replaces an anchor with a full whitelist entry for all-project activation. Layers are mutually exclusive — switching always reclaims both layers' previous managed entries first, then writes the new one.
+Anchors make re-switching instant: the git clone stays warm in `~/.pi/agent/git`, so switching scenes in another project never re-downloads 15MB. `/scene:off` keeps anchors on purpose (they expose zero skills); `/scene:<name> --global` replaces an anchor with a full whitelist entry for all-project activation. Layers are mutually exclusive — switching always reclaims both layers' previous managed entries first, then writes the new one.
 
-Upgrading from ≤0.6? The first session shows a one-time notice; `/scene config migrate` converts the legacy global scene into this project's scene in one step.
+Upgrading from ≤0.6? The first session shows a one-time notice; `/scene:config:migrate` converts the legacy global scene into this project's scene in one step.
 
 ### Portable scenes (v0.17)
 
 Scenes can live in the repo, not just on your machine.
 
 - **Project overlay** — `<cwd>/.pi/scenes.json` is merged over `~/.pi/agent/scenes.json`. Project scalars win; `common` is additive; `packages`/`skills`/`prompts` in a project scene replace the global arrays; `mcpServers` merge per key; `extends` may point at a global scene. Relative skill and prompt paths resolve against `.pi`, so the file is portable across machines.
-- **Export** — `/scene share export <name> --format json|dir|claude [--out <path>]`:
+- **Export** — `/scene:share:export <name> --format json|dir|claude [--out <path>]`:
   - `json` — one portable scene package;
   - `dir` — `scene.json` + `skills/` + `prompts/` (self-contained);
   - `claude` — `.claude-plugin/plugin.json` + `skills/` + `commands/` + `.mcp.json`.
-- **Import** — `/scene share import <file|dir|url> [--as <name>] [--global]` detects a scene package, a scene set, or a Claude plugin. It defaults to the project layer, so imported scenes travel with the repo.
-- **Lockfile** — `/scene config lock` writes `scenes.lock` with the resolved npm version and git commit for every package; `/scene info doctor` reports drift. The lock is a record, not an enforcement pin.
-- **Presets** — `/scene config presets` lists presets you are missing and merges them without touching your edits.
-- **Minimal init** — `/scene config init --minimal` creates only `common` + `office`; `/scene config init --project` writes `.pi/scenes.json`.
+- **Import** — `/scene:share:import <file|dir|url> [--as <name>] [--global]` detects a scene package, a scene set, or a Claude plugin. It defaults to the project layer, so imported scenes travel with the repo.
+- **Lockfile** — `/scene:config:lock` writes `scenes.lock` with the resolved npm version and git commit for every package; `/scene:info:doctor` reports drift. The lock is a record, not an enforcement pin.
+- **Presets** — `/scene:config:presets` lists presets you are missing and merges them without touching your edits.
+- **Minimal init** — `/scene:config:init --minimal` creates only `common` + `office`; `/scene:config:init --project` writes `.pi/scenes.json`.
 - **Schema** — `scenes.schema.json` ships with the package, is copied next to the scene file, and is referenced by `"$schema"` for editor completion.
 
 ### Visible budget (v0.18)
 
 The point of scenes is saved context; v0.18 makes it visible.
 
-- **Estimate** — `/scene status` shows `~X tokens` for the active scene, split into skills (SKILL.md name + description), prompts (command name + description) and tools (runtime registry JSON when active, static fallback otherwise). The formula is **CJK-aware**: CJK code points count as 1 token, other characters as ¼, rounded up, and is labelled approximate.
-- **Compare** — `/scene info measure [name]` compares the current scene with a target scene, or with the common layer when no name is given. It reports absolute and percentage token delta plus tool delta.
+- **Estimate** — `/scene:status` shows `~X tokens` for the active scene, split into skills (SKILL.md name + description), prompts (command name + description) and tools (runtime registry JSON when active, static fallback otherwise). The formula is **CJK-aware**: CJK code points count as 1 token, other characters as ¼, rounded up, and is labelled approximate.
+- **Compare** — `/scene:info:measure [name]` compares the current scene with a target scene, or with the common layer when no name is given. It reports absolute and percentage token delta plus tool delta.
 - **Context and cost** — when the active model exposes a context window and input price, status/measure/receipt also show `≈X% of context` and `≈$Y/turn`.
-- **`--json`** — `/scene status --json` and `/scene info measure [name] --json` emit one JSON payload (stdout in print/RPC/JSON modes; a copyable line in TUI) for scripts and AI agents.
+- **`--json`** — `/scene:status --json` and `/scene:info:measure [name] --json` emit one JSON payload (stdout in print/RPC/JSON modes; a copyable line in TUI) for scripts and AI agents.
 - **Receipt** — every switch reports `est. tokens: ~5.1k → ~3.4k (-1.7k) · tools -4`, so you can tell whether the switch helped.
-- **History** — `/scene info history` lists recent switches; `/scene undo` returns to the previous scene with the original scope (project/global).
-- **Stats panel** — `/scene info stats` opens a scrollable TUI panel with scene sessions, top resources, reflection hit rate, suggestion cooldown and recent switches. Outside TUI mode it falls back to a text notification.
+- **History** — `/scene:info:history` lists recent switches; `/scene:undo` returns to the previous scene with the original scope (project/global).
+- **Stats panel** — `/scene:info:stats` opens a scrollable TUI panel with scene sessions, top resources, reflection hit rate, suggestion cooldown and recent switches. Outside TUI mode it falls back to a text notification.
 
 ### Resource loading: shared vs copied (no symlinks, ever)
 
@@ -249,9 +249,9 @@ Scene *activation* is fully project-scoped (v0.7 anchors + deltas, v0.11 full sp
 
 ### Status-bar scene badge
 
-A successful switch sets a persistent footer badge (`◆ code-matt-pocock` for project scenes, `◇ <name> ⌘` for `--global`), restored automatically at every session start and cleared by `/scene off`. The status bar should answer *"which scene am I in"* — not display tool internals.
+A successful switch sets a persistent footer badge (`◆ code-matt-pocock` for project scenes, `◇ <name> ⌘` for `--global`), restored automatically at every session start and cleared by `/scene:off`. The status bar should answer *"which scene am I in"* — not display tool internals.
 
-The prefix is customizable per scene via the `icon` field — emoji works great (`🍖 code-matt-pocock` for the grill workflow, `🥔 code-poteto` for the potato). The scaffolded presets ship with `🍖 🥔 📄 🎯 🔍 📝 📊`, and the picker plus `/scene status` display the same icon; unset scenes fall back to `◆`.
+The prefix is customizable per scene via the `icon` field — emoji works great (`🍖 code-matt-pocock` for the grill workflow, `🥔 code-poteto` for the potato). The scaffolded presets ship with `🍖 🥔 📄 🎯 🔍 📝 📊`, and the picker plus `/scene:status` display the same icon; unset scenes fall back to `◆`.
 
 Scenes often bundle tool-heavy extensions whose own footer output crowds the bar. If you use either coding preset (`code-matt-pocock` / `code-poteto`), pi-lens's diagnostics widget and `LSP Inactive` status can be silenced **without losing any AI-side value** (turn-end error injection, `lens_diagnostics`, symbol navigation) via `~/.pi-lens/config.json`:
 
@@ -266,11 +266,11 @@ pi-scenes never edits a third-party package's global config — the badge stays 
 Scenes are not static. pi-scenes observes what you actually use and proposes updates:
 
 - **Collect (passive)** — every `tool_call` is attributed to its package from pi's **runtime tool registry** (source path → package identity), so dynamically registered tools are counted; a static source scan remains as a fallback for command-only packages. Packages present in settings but absent from every scene definition are tracked as *absorb candidates*. An **optional** end-of-session LLM reflection (`evolve.reflection`, default **off**) can score which loaded skills were useful; when on it runs fire-and-forget and never blocks shutdown.
-- **Propose** — `/scene config evolve` generates proposals:
+- **Propose** — `/scene:config:evolve` generates proposals:
   - **absorb**: an unmanaged package seen in ≥2 sessions joins the scene it was observed in
   - **retire**: a scene package with zero calls for 20 consecutive sessions (and a tool signal — command-only packages are protected) is proposed for removal; a skill the LLM never found useful (5+ "unused" reflections, 0 "useful") likewise
   - **protected**: the `common` layer and packages without tool signals (e.g. `/anywhere`-style command-only extensions) are **never** auto-changed
-- **Apply (confirm-first)** — each proposal shows a `scenes.json` diff and asks; accepted edits are backed up (`scenes.json.scenes-bak`) and hot-reloaded. `/scene config evolve auto` opts into silent application at session end (changes take effect on the next natural reload).
+- **Apply (confirm-first)** — each proposal shows a `scenes.json` diff and asks; accepted edits are backed up (`scenes.json.scenes-bak`) and hot-reloaded. `/scene:config:evolve auto` opts into silent application at session end (changes take effect on the next natural reload).
 
 Tunables live in `scenes.json`:
 
@@ -285,21 +285,21 @@ Tunables live in `scenes.json`:
 }
 ```
 
-Usage data: `~/.pi/agent/scenes-usage.json` (machine-local, inert). View anytime with `/scene info stats`.
+Usage data: `~/.pi/agent/scenes-usage.json` (machine-local, inert). View anytime with `/scene:info:stats`.
 
 ## Scene suggestions (v0.14)
 
 You don't always remember to switch scenes before diving in. pi-scenes can notice and hint — **non-blocking toast, once per session, never auto-switches**:
 
-- **History line** (session start): if this project last used a scene (recorded on every project-scoped switch, 30-day window), a toast suggests restoring it: `🍖 This project last used the "code-matt-pocock" scene → /scene code-matt-pocock to restore`
+- **History line** (session start): if this project last used a scene (recorded on every project-scoped switch, 30-day window), a toast suggests restoring it: `🍖 This project last used the "code-matt-pocock" scene → /scene:code-matt-pocock to restore`
 - **Intent line** (first message): pure keyword heuristics (no LLM, zero cost). Each preset scene carries built-in strong (weight 2) / weak (weight 1) keyword lists; a scene can also declare `keywords` (weight 2). A hint fires only when the best scene scores ≥ 2 AND strictly beats the runner-up (ties stay silent); inputs starting with `/` are never matched
 
-Guardrails: one hint per session max (both lines share the budget); silent while any scene is active; after 3 consecutive ignored hints the project cools down until you actually switch (which resets the counter). `/scene config suggest on|off` is the master switch (default on). Everything is a `ctx.ui.notify` toast — your typing flow is never interrupted.
+Guardrails: one hint per session max (both lines share the budget); silent while any scene is active; after 3 consecutive ignored hints the project cools down until you actually switch (which resets the counter). `/scene:config:suggest on|off` is the master switch (default on). Everything is a `ctx.ui.notify` toast — your typing flow is never interrupted.
 
 ## How it works
 
 ```
-/scene code-matt-pocock
+/scene:code-matt-pocock
    │
    ├─ read scenes.json → target set = common ∪ code-matt-pocock (extends chains resolved)
    ├─ missing packages → confirm → `pi install` each (global scope isn't auto-installed)
@@ -322,9 +322,9 @@ In short: **installed forever, loaded per scene**. One caveat: extensions you in
 ### Duplicate & conflict handling
 
 - Same spec in `common` and a scene → deduplicated at the union (loaded once).
-- Same package, different spellings (e.g. `npm:x@1.0.3` vs bare `npm:x`) → identity-level dedupe keeps the first (common > scene); a manually pinned variant in settings is treated as `borrowed` (no duplicate injection). `/scene` and `/scene status` warn about such spelling mismatches so you can unify them.
+- Same package, different spellings (e.g. `npm:x@1.0.3` vs bare `npm:x`) → identity-level dedupe keeps the first (common > scene); a manually pinned variant in settings is treated as `borrowed` (no duplicate injection). `/scene` and `/scene:status` warn about such spelling mismatches so you can unify them.
 - **Local path vs npm spelling (v0.2.1):** if settings already loads a package via a local path (e.g. your dev checkout `/Users/you/dev/pi-carryover`), a scene preset listing `npm:pi-carryover` will *borrow* your entry instead of installing — `pi install` is skipped so a second spelling is never appended to settings. This matters because two spellings of one package = the same extension loaded twice = pi exits at startup with a tool-name conflict. If settings ever ends up in that state (e.g. a manual `pi install` added the duplicate), `/scene` refuses to switch and tells you exactly which entries to delete.
-- **Hotfix (v0.2.2):** `/scene <name>` crashed with `Extension "command:scene" error: target.filter is not a function` — the v0.2.1 refactor passed `computeTarget()`'s `{packages, skills}` object where the old call site used `target.packages`. Any scene switch hit this. Fixed, plus a command-layer smoke test (isolated via `PI_SCENES_DIR` + dynamic import in a dedicated test file, because the extension's default export resolves its base dir at module-evaluation time — a static import in tests would read/write your real `~/.pi/agent`).
+- **Hotfix (v0.2.2):** `/scene:<name>` crashed with `Extension "command:scene" error: target.filter is not a function` — the v0.2.1 refactor passed `computeTarget()`'s `{packages, skills}` object where the old call site used `target.packages`. Any scene switch hit this. Fixed, plus a command-layer smoke test (isolated via `PI_SCENES_DIR` + dynamic import in a dedicated test file, because the extension's default export resolves its base dir at module-evaluation time — a static import in tests would read/write your real `~/.pi/agent`).
 
 
 
@@ -348,12 +348,12 @@ In short: **installed forever, loaded per scene**. One caveat: extensions you in
 | `scenes.<name>.extends` | 🧪 inherit a parent scene (union merge + cycle detection) — forward-compatible entry for parent→child hierarchies |
 | `scenes.<name>.mcpServers` | scene-scoped MCP servers (v0.13); injected on switch, precisely reclaimed on switch-away; `${ENV}` placeholders expand at apply time |
 | `scenes.<name>.install` | 🧪 `global` (default) \| `project` — install scene packages into `<cwd>/.pi/node_modules` instead of the shared global store (v0.19.1) |
-| `registries` | extra community registries (`owner/repo`) searched by `/scene registry search` (v0.19.1) |
+| `registries` | extra community registries (`owner/repo`) searched by `/scene:registry:search` (v0.19.1) |
 | `evolve.patience` / `evolve.absorbThreshold` / `evolve.skillUnusedThreshold` | self-evolution tunables (see "Self-evolution") |
 | `evolve.reflection` | opt-in end-of-session LLM reflection (default `false`; fire-and-forget, never blocks quit) |
 | `scenes.<name>.keywords` | v0.14 intent-hint keywords (weight 2), stacked on the built-in preset tables |
-| `suggest.enabled` | master switch for scene suggestions (default on; `/scene config suggest on\|off`) |
-| `lang` | UI language persisted by `/scene config lang` (`en` \| `zh`; overrides `PI_SCENES_LANG`) |
+| `suggest.enabled` | master switch for scene suggestions (default on; `/scene:config:suggest on\|off`) |
+| `lang` | UI language persisted by `/scene:config:lang` (`en` \| `zh`; overrides `PI_SCENES_LANG`) |
 
 ## Scene-scoped prompt templates (v0.8)
 
@@ -382,7 +382,7 @@ pi remove npm:pi-scenes                            # uninstall the extension
 cp ~/.pi/agent/settings.json.scenes-bak ~/.pi/agent/settings.json   # restore if needed
 ```
 
-Before uninstalling, `/scene off` (pristine already removes everything pi-scenes injected) and prune entries you don't want to keep from `packages`/`skills`. `scenes.json` / `scenes-state.json` / the `scenes/` tree are inert leftovers — safe to keep or delete.
+Before uninstalling, `/scene:off` (pristine already removes everything pi-scenes injected) and prune entries you don't want to keep from `packages`/`skills`. `scenes.json` / `scenes-state.json` / the `scenes/` tree are inert leftovers — safe to keep or delete.
 
 ## Acknowledgements
 
@@ -399,10 +399,10 @@ All upstream skills keep their own licenses and repositories; scene whitelists f
 
 Scenes are discoverable and installable from GitHub — plain HTTPS, no accounts, no tokens.
 
-- **`/scene registry search [query]`** — lists presets from [`Feng-H/pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) (name, icon, description; matched across keywords). Built-in entries print their built-in name instead.
-- **`/scene registry add owner/repo`** — installs a scene straight from a repository. Resolution tries `scene.json` → `scenes.json` → Claude plugin on `main` (then `master`); `owner/repo#ref` pins the ref, and GitHub `tree/<ref>/<subdir>` URLs work too. Defaults to the project layer; `--global` and `--as` behave as in `/scene share import`.
+- **`/scene:registry:search [query]`** — lists presets from [`Feng-H/pi-scenes-presets`](https://github.com/Feng-H/pi-scenes-presets) (name, icon, description; matched across keywords). Built-in entries print their built-in name instead.
+- **`/scene:registry:add owner/repo`** — installs a scene straight from a repository. Resolution tries `scene.json` → `scenes.json` → Claude plugin on `main` (then `master`); `owner/repo#ref` pins the ref, and GitHub `tree/<ref>/<subdir>` URLs work too. Defaults to the project layer; `--global` and `--as` behave as in `/scene:share:import`.
 - **Extra registries** — add `"registries": ["owner/registry-repo"]` to `scenes.json` to search additional indexes.
-- **`/scene registry validate [registry|--all] [--remote]`** — pre-flight an index before submitting or trusting it: name pattern, duplicates, description length, source shape, `ref`/`path` safety. `--remote` also probes each source with `git ls-remote`; `--json` for scripts.
+- **`/scene:registry:validate [registry|--all] [--remote]`** — pre-flight an index before submitting or trusting it: name pattern, duplicates, description length, source shape, `ref`/`path` safety. `--remote` also probes each source with `git ls-remote`; `--json` for scripts.
 
 Submit your own via a PR to the registry repo — see [`docs/PRESET-GUIDE.md`](docs/PRESET-GUIDE.md).
 
@@ -416,7 +416,7 @@ By default, npm extensions are installed once globally and shared by every proje
 }
 ```
 
-Missing scene packages then install into `<cwd>/.pi/node_modules` (`npm install --prefix`) and the settings entry points there. Costs: one copy per project. `/scene status` marks such packages `[project]`, and `doctor` reports `project-package-missing` when one disappears. This is **experimental** — the global store remains the recommended default.
+Missing scene packages then install into `<cwd>/.pi/node_modules` (`npm install --prefix`) and the settings entry points there. Costs: one copy per project. `/scene:status` marks such packages `[project]`, and `doctor` reports `project-package-missing` when one disappears. This is **experimental** — the global store remains the recommended default.
 
 ## Demo
 
@@ -427,17 +427,17 @@ A scripted session lives in [`docs/demo/demo.sh`](docs/demo/demo.sh); [`docs/dem
 Runtime feedback defaults to **English**. Two ways to switch to Chinese — every notification, confirm, picker, diagnostic and built-in preset description follows:
 
 ```text
-/scene config lang zh      # runtime switch, persisted in scenes.json (recommended)
+/scene:config:lang zh      # runtime switch, persisted in scenes.json (recommended)
 PI_SCENES_LANG=zh          # environment variable
 ```
 
-`/scene config lang en` switches back; `/scene config lang` shows the current language. The persisted choice overrides the environment variable. Built-in preset descriptions are translated at display time (older scaffolds written in Chinese render in English and vice-versa); custom descriptions are never rewritten. Presets scaffold in the active language.
+`/scene:config:lang en` switches back; `/scene:config:lang` shows the current language. The persisted choice overrides the environment variable. Built-in preset descriptions are translated at display time (older scaffolds written in Chinese render in English and vice-versa); custom descriptions are never rewritten. Presets scaffold in the active language.
 
 ## MCP security (v0.19)
 
-- MCP server values support `${ENV}` placeholders; they expand from your environment when a scene applies its settings. Unknown placeholders stay literal and `/scene info doctor` reports them (`unresolved-mcp-env`).
+- MCP server values support `${ENV}` placeholders; they expand from your environment when a scene applies its settings. Unknown placeholders stay literal and `/scene:info:doctor` reports them (`unresolved-mcp-env`).
 - Importing a Claude plugin or scene package with plaintext secrets in `.mcp.json` prints the offending field paths so you can move them to `${ENV}`.
-- `/scene config init --project` hints when `.pi/` is missing from the repo's `.gitignore` (it never edits the file).
+- `/scene:config:init --project` hints when `.pi/` is missing from the repo's `.gitignore` (it never edits the file).
 
 ## Contributing
 
@@ -456,7 +456,7 @@ Tests isolate via the `PI_SCENES_DIR` env var — your real `~/.pi/agent` is nev
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.21.2**.
+See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.21.3**.
 
 ## Roadmap
 

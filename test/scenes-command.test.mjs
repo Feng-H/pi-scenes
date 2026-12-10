@@ -312,7 +312,7 @@ test("徽标 icon 定制：scenes.json 配 icon → '💻 coding'，未配 → �
 	assert.equal(statuses.get("pi-scene"), "◆ plain", "未配 icon 的场景应回退 '◆ plain'");
 });
 
-test("参数 Tab 补全：分组版（一级短列表、组内补全、旧名→新位置）", async () => {
+test("冒号命令注册：分组子命令与场景名齐全并委派生效", async () => {
 	fs.writeFileSync(
 		path.join(dir, "scenes.json"),
 		JSON.stringify({
@@ -325,54 +325,40 @@ test("参数 Tab 补全：分组版（一级短列表、组内补全、旧名→
 	);
 	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: ["npm:pi-scenes"], skills: [] }));
 
-	let handler = null;
+	const regs = new Map();
 	scenesExtension({
-		registerCommand: (_n, def) => {
-			handler = def;
-		},
+		registerCommand: (n, def) => regs.set(n, def),
 		registerTool: () => {},
 		on: () => {},
 	});
 
-	// 一级：场景 + off/status/undo/help + 4 个分组（不含旧平铺名的一级形式）
-	const all = handler.getArgumentCompletions("");
-	const allVals = all.map((i) => i.value);
-	assert.ok(allVals.includes("coding") && allVals.includes("office"), JSON.stringify(allVals));
-	for (const v of ["off", "status", "undo", "help", "info", "config", "registry", "share"]) {
-		assert.ok(allVals.includes(v), `缺 ${v}: ${JSON.stringify(allVals)}`);
+	for (const n of [
+		"scene:status", "scene:off", "scene:pristine", "scene:undo", "scene:help",
+		"scene:info", "scene:info:doctor", "scene:info:diff", "scene:info:measure", "scene:info:stats", "scene:info:history",
+		"scene:config", "scene:config:init", "scene:config:presets", "scene:config:migrate", "scene:config:suggest",
+		"scene:config:evolve", "scene:config:update-assets", "scene:config:lock", "scene:config:lang",
+		"scene:registry", "scene:registry:search", "scene:registry:add", "scene:registry:validate",
+		"scene:share", "scene:share:export", "scene:share:import",
+		"scene:coding", "scene:office",
+	]) {
+		assert.ok(regs.has(n), `missing colon command ${n}`);
 	}
-	assert.ok(!allVals.includes("doctor"), "一级不应出现旧平铺名 doctor");
+	assert.ok(!regs.has("scene:doctor"), "不再注册平铺冒号别名（统一为分组冒号）");
+	assert.ok(regs.has("scene"), "主命令保留（裸 /scene 选择器）");
 
-	// 组内：info + 空子前缀 → 该组子命令
-	const info = handler.getArgumentCompletions("info");
-	assert.deepEqual(
-		info.map((i) => i.value).sort(),
-		["info diff", "info doctor", "info history", "info measure", "info stats"].sort(),
-	);
-	// 组内前缀过滤
-	const infoD = handler.getArgumentCompletions("info d");
-	assert.deepEqual(infoD.map((i) => i.value).sort(), ["info diff", "info doctor"]);
-	// 旧平铺名补全 → 新位置
-	const legacy = handler.getArgumentCompletions("doctor");
-	assert.ok(legacy.some((i) => i.value === "info doctor"), JSON.stringify(legacy));
-	// 场景名前缀仍然补全
-	const sc = handler.getArgumentCompletions("cod");
-	assert.ok(sc.some((i) => i.value === "coding"), JSON.stringify(sc));
-	// 分组名前缀
-	const cfgPrefix = handler.getArgumentCompletions("conf");
-	assert.ok(cfgPrefix.some((i) => i.value === "config"), JSON.stringify(cfgPrefix));
-	// help 路由：分组总览
 	const notes = [];
 	const ctx = {
 		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
 		reload: async () => {},
 	};
-	await handler.handler("help", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("/scene info")), JSON.stringify(notes));
-	// 分组路由：info doctor 与直接 doctor 等价
+	await regs.get("scene:help").handler("", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("/scene:info:doctor")), JSON.stringify(notes));
 	notes.length = 0;
-	await handler.handler("info doctor", ctx);
+	await regs.get("scene:info:doctor").handler("", ctx);
 	assert.ok(notes.some(([m]) => String(m).includes("Scene doctor")), JSON.stringify(notes));
+	notes.length = 0;
+	await regs.get("scene:info").handler("", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("/scene:info:doctor")), JSON.stringify(notes));
 });
 
 test("/scene doctor 与 /scene diff 可调用并渲染", async () => {
@@ -725,7 +711,7 @@ test("/scene search 非 TUI 保持文本输出（含 spec 提示）", async () =
 		await handler("search", ctx);
 		const text = notes.join("\n");
 		assert.ok(text.includes("Registry search"), text);
-		assert.ok(text.includes("/scene add https://github.com/acme/presets/tree/v1/pkg"), text);
+		assert.ok(text.includes("/scene:registry:add https://github.com/acme/presets/tree/v1/pkg"), text);
 	} finally {
 		globalThis.fetch = originalFetch;
 	}
@@ -825,7 +811,7 @@ test("/scene 分组：场景名优先于组名（info 既是场景也是组名�
 	assert.ok(notes.some(([m]) => m === "RELOADED"), "场景名优先：应触发切换而非列组");
 });
 
-test("分组补全：场景同名优先、evolve auto 字面量、分组单独列出", async () => {
+test("冒号命令：分组入口已注册、场景同名时引擎仍优先切场景", async () => {
 	fs.writeFileSync(
 		path.join(dir, "scenes.json"),
 		JSON.stringify({
@@ -835,34 +821,28 @@ test("分组补全：场景同名优先、evolve auto 字面量、分组单独�
 	);
 	fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ packages: [], skills: [] }));
 
-	let handler = null;
+	const regs = new Map();
 	scenesExtension({
-		registerCommand: (_n, def) => {
-			handler = def;
-		},
+		registerCommand: (n, def) => regs.set(n, def),
 		registerTool: () => {},
 		on: () => {},
 	});
 
-	// 场景精确同名 → 补全场景而非组子命令
-	const exact = handler.getArgumentCompletions("info");
-	assert.deepEqual(exact.map((i) => i.value), ["info"]);
+	assert.ok(regs.has("scene:info"), "分组入口 scene:info 已注册");
+	assert.ok(regs.has("scene:config:evolve"), "scene:config:evolve 已注册");
+	assert.ok(!regs.has("scene:doctor"), "无平铺冒号别名");
 
-	// evolve auto 字面量补全（分组形式）
-	const auto = handler.getArgumentCompletions("config evolve a");
-	assert.ok(auto.some((i) => i.value === "config evolve auto"), JSON.stringify(auto));
-	// 旧形式两词也补全到新位置
-	const legacyAuto = handler.getArgumentCompletions("evolve a");
-	assert.ok(legacyAuto.some((i) => i.value === "config evolve auto"), JSON.stringify(legacyAuto));
-
-	// 分组单独列出该组命令
 	const notes = [];
 	const ctx = {
 		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
 		reload: async () => {},
 	};
-	await handler.handler("registry", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("registry search") && String(m).includes("registry add")), JSON.stringify(notes));
+	await regs.get("scene:registry").handler("", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("/scene:registry:search") && String(m).includes("/scene:registry:add")), JSON.stringify(notes));
+	notes.length = 0;
+	// 场景名与组名同为 info：委派进引擎后场景仍优先（切换而非列组）
+	await regs.get("scene:info").handler("", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("Switched to")), JSON.stringify(notes));
 });
 
 test("/scene config lang：切换 + 持久化 + 当前查询", async () => {

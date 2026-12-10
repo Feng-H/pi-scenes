@@ -284,133 +284,6 @@ export default function (pi: ExtensionAPI) {
 		return;
 	}
 
-	/**
-	 * 参数 Tab 补全（pi 原生 getArgumentCompletions），v0.19.2 分组版：
-	 * - 空前缀：场景（icon+描述+当前标记）+ 热路径（off/status/undo/help）+ 4 个分组
-	 * - `<group> <Tab>`：只列出该组子命令；`<group> <partial>` 组内前缀过滤
-	 * - 旧平铺名：补全为新的分组位置（doc<Tab> → info doctor）；旧名仍可直接使用
-	 * - 场景名优先于组名；无匹配返回 null（pi 停用补全弹窗，不打断输入）
-	 */
-	function sceneCompletions(prefix: string): Array<{ value: string; label: string; description?: string }> | null {
-		const raw = (prefix ?? "").trim();
-		const p = raw.toLowerCase();
-		let cfg: ScenesFile = {};
-		let active: string | null = null;
-		try {
-			cfg = core.loadScenes();
-			active = core.effectiveActive();
-		} catch { /* 配置不可读：给出空补全 */ }
-
-		const sceneItems = Object.entries(cfg.scenes ?? {}).map(([name, def]) => {
-			const icon = def?.icon?.trim() || "◆";
-			const shown = def?.description ? displaySceneDescription(name, def.description) : undefined;
-			const desc = shown
-				? active === name
-					? `${t("current", "当前")} · ${shown}`
-					: shown
-				: active === name
-					? t("current scene", "当前场景")
-					: undefined;
-			return { value: name, label: `${icon} ${name}`, description: desc };
-		});
-
-		// 组内补全：前缀形如 "info" / "info d"；场景精确同名时场景优先
-		const groups = getCommandGroups();
-		const groupMatch = p.match(new RegExp(`^(${groups.map((g) => g.name).join("|")})(?:\\s+(.*))?$`));
-		if (groupMatch) {
-			const exactScene = sceneItems.find((i) => i.value.toLowerCase() === groupMatch[1]);
-			if (exactScene && !groupMatch[2]) return [exactScene];
-			const g = groups.find((x) => x.name === groupMatch[1])!;
-			const lit = (a: string) => a.replace(/[\[\]<>&|]/g, " ").split(/\s+/).filter((w) => /^[a-z]/.test(w));
-			const subWords = (groupMatch[2] ?? "").trim().split(/\s+/).filter(Boolean);
-			const items: Array<{ value: string; label: string; description?: string }> = [];
-			for (const c of g.commands) {
-				if (subWords.length === 0) {
-					items.push({ value: `${g.name} ${c.name}`, label: `${g.name} ${c.name}`, description: c.description });
-				} else if (subWords.length === 1) {
-					// 单词：命令名前缀 或 参数字面量前缀（evolve a → auto）
-					if (c.name.startsWith(subWords[0])) {
-						items.push({ value: `${g.name} ${c.name}`, label: `${g.name} ${c.name}`, description: c.description });
-					} else if (c.name === subWords[0]) {
-						const argWord = lit(c.args ?? "").find((w) => w.startsWith(subWords[0]));
-						if (argWord) items.push({ value: `${g.name} ${c.name} ${argWord}`, label: `${g.name} ${c.name} ${argWord}`, description: c.description });
-					}
-				} else if (c.name === subWords[0]) {
-					// 两词：命令 + 参数字面量前缀
-					const argWord = lit(c.args ?? "").find((w) => w.startsWith(subWords[1]));
-					if (argWord) items.push({ value: `${g.name} ${c.name} ${argWord}`, label: `${g.name} ${c.name} ${argWord}`, description: c.description });
-				}
-			}
-			return items.length ? items : null;
-		}
-
-		const items: Array<{ value: string; label: string; description?: string }> = [];
-
-		// 场景名（前缀匹配）
-		for (const item of sceneItems) {
-			if (!p || item.value.toLowerCase().startsWith(p)) items.push(item);
-		}
-
-		// 热路径一级
-		const hot: Array<[string, string]> = [
-			["off", t("pristine pi-agent (scenes off; --common = common layer only)", "原始 pi-agent（关闭场景；--common = 仅通用层）")],
-			["pristine", t("return to the original pi-agent (kernel only)", "回到原始 pi-agent（仅内核）")],
-			["status", t("active scene, effective resources, budget (--json)", "当前场景与生效资源、预算（--json）")],
-			["undo", t("undo the last switch", "撤销上一次切换")],
-			["help", t("grouped command overview", "分组命令总览")],
-		];
-		for (const [v, d] of hot) {
-			if (!p || v.startsWith(p)) items.push({ value: v, label: v, description: d });
-		}
-
-		// 分组（一级短列表）
-		for (const g of groups) {
-			if (!p || g.name.startsWith(p)) {
-				items.push({
-					value: g.name,
-					label: `${g.label} ${g.name}`,
-					description: `${g.description} · ${g.commands.map((c) => c.name).join(" · ")}`,
-				});
-			}
-		}
-
-		// 旧平铺名 → 新位置（仅在有输入且命令名前缀命中时出现；旧名本身仍可直接使用）
-		const legacy: Array<{ value: string; label: string; description?: string }> = [];
-		if (p) {
-			const words = p.split(/\s+/);
-			const lit = (a: string) => a.replace(/[\[\]<>&|]/g, " ").split(/\s+/).filter((w) => /^[a-z]/.test(w));
-			for (const g of groups) {
-				for (const c of g.commands) {
-					// 单词：doctor → info doctor；两词：evolve a → config evolve auto
-					if (c.name.startsWith(p)) {
-						legacy.push({
-							value: `${g.name} ${c.name}`,
-							label: `${c.name} ${t("(now", "（现为")} ${g.name} ${c.name})`,
-							description: c.description,
-						});
-					} else if (words.length >= 2 && c.name === words[0]) {
-						const argWord = lit(c.args ?? "").find((w) => w.startsWith(words[1]));
-						if (argWord) {
-							legacy.push({
-								value: `${g.name} ${c.name} ${argWord}`,
-								label: `${p} ${t("(now", "（现为")} ${g.name} ${c.name} ${argWord})`,
-								description: c.description,
-							});
-						}
-					}
-				}
-			}
-		}
-
-		const seen = new Set<string>();
-		const dedup = [...items, ...legacy].filter((i) => {
-			if (seen.has(i.value)) return false;
-			seen.add(i.value);
-			return true;
-		});
-		return dedup.length ? dedup : null;
-	}
-
 	/** 命令提示行（palette 一行可见）：动态拼入当前场景名清单，注册时求值 */
 	function sceneCommandDescription(): string {
 		let names: string[] = [];
@@ -418,8 +291,8 @@ export default function (pi: ExtensionAPI) {
 			names = Object.keys(core.loadScenes().scenes ?? {});
 		} catch { /* 配置不可读：降级为占位 */ }
 		return t(
-		`Switch scene (Tab after a space lists and completes): ${names.join("/") || "<name>"}`,
-		`切换场景（空格后 Tab 列出并补全）：${names.join("/") || "<name>"}`,
+		`Switch scene — colon commands complete after /scene: (e.g. /scene:status); bare /scene opens the picker: ${names.join("/") || "<name>"}`,
+		`切换场景——输入 /scene: 补全冒号命令（如 /scene:status），或发送 /scene 打开选择器：${names.join("/") || "<name>"}`,
 	);
 	}
 
@@ -445,13 +318,12 @@ export default function (pi: ExtensionAPI) {
 	const sceneCommand = {
 		title: "场景切换",
 		description: sceneCommandDescription(),
-		getArgumentCompletions: sceneCompletions,
 		handler: async (args: string, ctx: any) => {
 			const [wantGlobal, parsedArg] = parseScopeFlag((args ?? "").trim());
 			let arg = parsedArg;
 			const scope: "user" | "project" = wantGlobal ? "user" : "project";
 
-			// v0.19.2 命令分组：/scene info|config|registry|share <sub> → 改写为子命令路由。
+			// 命令路由：冒号命令委派进来时内部参数为 <group> <sub> 或平铺名（解析层隐藏兼容）；场景名优先于组名。
 			// 场景名优先于组名；旧的一级平铺命令保持为隐藏别名（直接落在下面的 if 链）。
 			{
 				const tokens = arg.split(/\s+/).filter(Boolean);
@@ -467,9 +339,9 @@ export default function (pi: ExtensionAPI) {
 					if (tokens.length === 1) {
 						const g = groups.find((x) => x.name === first)!;
 						const lines = g.commands.map(
-							(c) => `  /scene ${g.name} ${c.name}${c.args ? ` ${c.args}` : ""} — ${c.description}`,
+							(c) => `  /scene:${g.name}:${c.name}${c.args ? ` ${c.args}` : ""} — ${c.description}`,
 						);
-						ctx.ui.notify(t(`/scene ${g.name} commands:`, `/scene ${g.name} 子命令：`) + "\n" + lines.join("\n"), "info");
+						ctx.ui.notify(t(`/scene:${g.name} commands:`, `/scene:${g.name} 子命令：`) + "\n" + lines.join("\n"), "info");
 						return;
 					}
 					arg = arg.slice(first.length).trim();
@@ -483,21 +355,21 @@ export default function (pi: ExtensionAPI) {
 
 			if (arg === "help") {
 				const lines = getCommandGroups().map((g) => {
-					const cmds = g.commands.map((c) => c.name + (c.args ? ` ${c.args}` : "")).join(" · ");
+					const cmds = g.commands.map((c) => `/scene:${g.name}:${c.name}` + (c.args ? ` ${c.args}` : "")).join(" · ");
 					return t(
-						`/scene ${g.name} — ${cmds}`,
-						`/scene ${g.name} — ${cmds}`,
+						`/scene:${g.name} — ${cmds}`,
+						`/scene:${g.name} — ${cmds}`,
 					);
 				});
 				ctx.ui.notify(
 					t(
 						[
-							"Level 1: /scene <name> · off · status · undo · help",
-							"Groups (old flat names still work as aliases):",
+							"Level 1: /scene:<name> · /scene:off · /scene:pristine · /scene:status · /scene:undo · /scene:help",
+							"Colon commands (type /scene: to complete in any host):",
 							...lines.map((l) => `  ${l}`),
 						].join("\n"),
 						[
-							"一级：/scene <场景名> · off · status · undo · help",
+							"一级：/scene:<场景名> · /scene:off · /scene:pristine · /scene:status · /scene:undo · /scene:help",
 							"分组（旧的平铺命令仍可用）：",
 							...lines.map((l) => `  ${l}`),
 						].join("\n"),
@@ -526,8 +398,8 @@ export default function (pi: ExtensionAPI) {
 								`已生成${project ? "项目" : "全局"}模板${minimal ? "（minimal：common + office）" : ""}：\n${created.map((c) => `  · ${c}`).join("\n")}\n编辑 ${target} 配置你的场景${gitignoreHint}`,
 							)
 						: t(
-								`${target} already exists, left untouched (use /scene presets to add new presets)${gitignoreHint}`,
-								`${target} 已存在，未覆盖（用 /scene presets 补新预置）${gitignoreHint}`,
+								`${target} already exists, left untouched (use /scene:config:presets to add new presets)${gitignoreHint}`,
+								`${target} 已存在，未覆盖（用 /scene:config:presets 补新预置）${gitignoreHint}`,
 							),
 					"info",
 				);
@@ -537,14 +409,14 @@ export default function (pi: ExtensionAPI) {
 			const hasAnyScenes = fs.existsSync(core.paths.scenesFile) || fs.existsSync(core.paths.projectScenesFile);
 			if (!hasAnyScenes) {
 				// v0.21.2 首次运行：用户已主动安装扩展，init 不再弹窗确认——自动生成模板后继续执行本次命令
-				// （如装完直接 /scene code-matt-pocock 一步切换）。scaffold 只建缺失文件、永不覆盖已有配置。
+				// （如装完直接 /scene:code-matt-pocock 一步切换）。scaffold 只建缺失文件、永不覆盖已有配置。
 				try {
 					const created = core.scaffold();
 					if (created.length) {
 						ctx.ui.notify(
 							t(
-								`No scenes.json found — scaffolded a template:\n${created.map((c) => `  · ${c}`).join("\n")}\nEdit it any time, then switch with /scene <name>`,
-								`未找到 scenes.json——已自动生成模板：\n${created.map((c) => `  · ${c}`).join("\n")}\n可随时编辑，然后用 /scene <名> 切换`,
+								`No scenes.json found — scaffolded a template:\n${created.map((c) => `  · ${c}`).join("\n")}\nEdit it any time, then switch with /scene:<name>`,
+								`未找到 scenes.json——已自动生成模板：\n${created.map((c) => `  · ${c}`).join("\n")}\n可随时编辑，然后用 /scene:<名> 切换`,
 							),
 							"info",
 						);
@@ -654,7 +526,7 @@ export default function (pi: ExtensionAPI) {
 			if (arg.startsWith("import ") || arg === "import") {
 				const rest = arg.replace(/^import\s*/, "").trim();
 				if (!rest) {
-					ctx.ui.notify(t("Usage: /scene import <file|dir|URL> [--as <name>] [--global]", "用法：/scene import <文件|目录|URL> [--as <场景名>] [--global]"), "error");
+					ctx.ui.notify(t("Usage: /scene:share:import <file|dir|URL> [--as <name>] [--global]", "用法：/scene:share:import <文件|目录|URL> [--as <场景名>] [--global]"), "error");
 					return;
 				}
 				let src = rest.replace(/(?:^|\s)--project(?:\s|$)/g, " ").trim();
@@ -683,7 +555,7 @@ export default function (pi: ExtensionAPI) {
 								)
 							: "",
 						r.warnings.length ? `  ⚠️ ${r.warnings.join("；")}` : "",
-						t(`👉 /scene ${r.sceneName} to switch`, `👉 /scene ${r.sceneName} 切换`),
+						t(`👉 /scene:${r.sceneName} to switch`, `👉 /scene:${r.sceneName} 切换`),
 					].filter(Boolean);
 					ctx.ui.notify(lines.join("\n"), "info");
 				} catch (err: any) {
@@ -695,7 +567,7 @@ export default function (pi: ExtensionAPI) {
 			if (arg.startsWith("export ") || arg === "export") {
 				const rest = arg.replace(/^export\s*/, "").trim();
 				if (!rest) {
-					ctx.ui.notify(t("Usage: /scene export <scene> [--format json|dir|claude] [--out <path>]", "用法：/scene export <场景名> [--format json|dir|claude] [--out <路径>]"), "error");
+					ctx.ui.notify(t("Usage: /scene:share:export <scene> [--format json|dir|claude] [--out <path>]", "用法：/scene:share:export <场景名> [--format json|dir|claude] [--out <路径>]"), "error");
 					return;
 				}
 				const parts = rest.split(/\s+/);
@@ -827,8 +699,8 @@ export default function (pi: ExtensionAPI) {
 				for (const row of payload.rows.slice(0, 15)) {
 					const icon = row.icon ? `${row.icon} ` : "";
 					const builtIn = row.builtin
-						? t(` (built-in → /scene ${row.name})`, `（内置 → /scene ${row.name}）`)
-						: t(` → /scene add ${row.spec}`, ` → /scene add ${row.spec}`);
+						? t(` (built-in → /scene:${row.name})`, `（内置 → /scene:${row.name}）`)
+						: t(` → /scene:registry:add ${row.spec}`, ` → /scene:registry:add ${row.spec}`);
 					const from = row.registry !== DEFAULT_REGISTRY ? t(` [from ${row.registry}]`, `（来自 ${row.registry}）`) : "";
 					lines.push(`${icon}${row.name} — ${row.description ?? ""}${builtIn}${from}`);
 				}
@@ -872,7 +744,7 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "add" || arg.startsWith("add ")) {
 				const rest = arg.replace(/^add\s*/, "").trim();
 				if (!rest) {
-					ctx.ui.notify(t("Usage: /scene add <owner/repo[#ref]> [--as <name>] [--global]", "用法：/scene add <owner/repo[#ref]> [--as <名称>] [--global]"), "error");
+					ctx.ui.notify(t("Usage: /scene:registry:add <owner/repo[#ref]> [--as <name>] [--global]", "用法：/scene:registry:add <owner/repo[#ref]> [--as <名称>] [--global]"), "error");
 					return;
 				}
 				let src = rest.replace(/(?:^|\s)--project(?:\s|$)/g, " ").trim();
@@ -904,7 +776,7 @@ export default function (pi: ExtensionAPI) {
 									`  ⚠️ 检测到明文密钥：${r.secretPaths.join("、")}（建议改用 \${ENV} 占位）`,
 								)
 							: "",
-						t(`👉 /scene ${r.sceneName} to switch`, `👉 /scene ${r.sceneName} 切换`),
+						t(`👉 /scene:${r.sceneName} to switch`, `👉 /scene:${r.sceneName} 切换`),
 					].filter(Boolean);
 					ctx.ui.notify(lines.join("\n"), "info");
 				} catch (err: any) {
@@ -1034,8 +906,8 @@ export default function (pi: ExtensionAPI) {
 				if (!sub) {
 					ctx.ui.notify(
 						t(
-							`UI language: ${current === "zh" ? "Chinese" : "English"}\nUsage: /scene config lang en|zh (persisted in scenes.json; overrides PI_SCENES_LANG)`,
-							`界面语言：${current === "zh" ? "中文" : "English"}\n用法：/scene config lang en|zh（持久化到 scenes.json，优先于 PI_SCENES_LANG）`,
+							`UI language: ${current === "zh" ? "Chinese" : "English"}\nUsage: /scene:config:lang en|zh (persisted in scenes.json; overrides PI_SCENES_LANG)`,
+							`界面语言：${current === "zh" ? "中文" : "English"}\n用法：/scene:config:lang en|zh（持久化到 scenes.json，优先于 PI_SCENES_LANG）`,
 						),
 						"info",
 					);
@@ -1059,10 +931,10 @@ export default function (pi: ExtensionAPI) {
 					t(
 						fs.existsSync(core.paths.scenesFile)
 							? `UI language switched to English (persisted in ${core.paths.scenesFile}; overrides PI_SCENES_LANG)`
-							: `UI language switched to English for this session (no scenes.json yet — run /scene init to persist)`,
+							: `UI language switched to English for this session (no scenes.json yet — run /scene:config:init to persist)`,
 						fs.existsSync(core.paths.scenesFile)
 							? `界面语言已切换为中文（持久化到 ${core.paths.scenesFile}，优先于 PI_SCENES_LANG）`
-							: `界面语言本次会话已切换为中文（尚无 scenes.json——运行 /scene init 后再持久化）`,
+							: `界面语言本次会话已切换为中文（尚无 scenes.json——运行 /scene:config:init 后再持久化）`,
 					),
 					"info",
 				);
@@ -1208,6 +1080,49 @@ export default function (pi: ExtensionAPI) {
 		},
 	};
 
+	// 统一冒号命令集（v0.21.3）：公开语法只有一套——分组冒号（/scene:info:doctor）、
+	// 一级冒号（/scene:status）与场景名冒号（/scene:<scene>）。RPC 宿主（T3 Code 等）
+	// 只暴露命令名+描述（get_commands）、不透传 pi TUI 参数补全；把每个子命令和场景名
+	// 注册成真实命令后，在宿主里打 "/scene:" 即可从命令列表补全，原生 pi TUI 的斜杠
+	// 菜单里同样可见。全部委派回同一 handler（内部参数仍以空格形式组织，解析层保留
+	// 空格形式作为隐藏兼容，不再出现在帮助/文档/补全中）。
+	// 注册顺序在主命令之前（测试替身以最后注册的 handler 为准，主命令保持最后）。
+	{
+		const colon: Array<[string, string]> = [
+			["status", "status"], ["off", "off"], ["pristine", "pristine"], ["undo", "undo"], ["help", "help"],
+		];
+		const desc = new Map<string, string>([
+			["status", t("active scene, effective resources, budget (--json)", "当前场景与生效资源、预算（--json）")],
+			["off", t("pristine pi-agent (scenes off; --common = common layer only)", "原始 pi-agent（关闭场景；--common = 仅通用层）")],
+			["pristine", t("return to the original pi-agent (kernel only)", "回到原始 pi-agent（仅内核）")],
+			["undo", t("undo the last switch", "撤销上一次切换")],
+			["help", t("grouped command overview", "分组命令总览")],
+		]);
+		for (const g of getCommandGroups()) {
+			colon.push([g.name, g.name]);
+			desc.set(g.name, g.description);
+			for (const c of g.commands) {
+				colon.push([`${g.name}:${c.name}`, `${g.name} ${c.name}`]);
+				desc.set(`${g.name}:${c.name}`, c.description);
+			}
+		}
+		const taken = new Set(colon.map(([suffix]) => suffix));
+		for (const [suffix, arg] of colon) {
+			pi.registerCommand(`scene:${suffix}`, {
+				description: desc.get(suffix) ?? suffix,
+				handler: async (args: string, ctx: any) => sceneCommand.handler(args?.trim() ? `${arg} ${args.trim()}` : arg, ctx),
+			});
+		}
+		try {
+			for (const [name, def] of Object.entries(core.loadScenes().scenes ?? {})) {
+				if (taken.has(name) || /[\s:/]/.test(name)) continue;
+				pi.registerCommand(`scene:${name}`, {
+					description: displaySceneDescription(name, def.description || name),
+					handler: async (args: string, ctx: any) => sceneCommand.handler(args?.trim() ? `${name} ${args.trim()}` : name, ctx),
+				});
+			}
+		} catch { /* 配置不可读：跳过场景名命令，子命令仍可用 */ }
+	}
 	pi.registerCommand("scene", sceneCommand);
 
 	// ── v0.2：用量采集与自进化 ──────────────────────────────
@@ -1429,7 +1344,7 @@ export default function (pi: ExtensionAPI) {
 		const usage = core.loadUsage();
 		const proposals = computeProposals(cfg, usage, { hasTools: hasToolsForTarget() });
 		if (proposals.length === 0) {
-			ctx.ui.notify(t("No evolution proposals yet (still observing — see /scene stats)", "暂无进化提案（观察积累中，用 /scene stats 查看用量）"), "info");
+			ctx.ui.notify(t("No evolution proposals yet (still observing — see /scene:info:stats)", "暂无进化提案（观察积累中，用 /scene:info:stats 查看用量）"), "info");
 			return;
 		}
 		const accepted: Proposal[] = [];
@@ -1603,8 +1518,8 @@ export default function (pi: ExtensionAPI) {
 				core.saveUserState({ ...user, migrateNotified: true });
 				ctx.ui?.notify(
 					t(
-						`Global scene "${user.active}" detected (pi-scenes ≤0.6 mode, every directory).\nSince v0.7 scenes are project-scoped by default: /scene migrate converts it to this project, or /scene off turns it off.`,
-						`检测到全局场景「${user.active}」（pi-scenes ≤0.6 模式，所有目录生效）。\nv0.7 起场景默认项目级：/scene migrate 转为当前项目场景，或 /scene off 关闭。`,
+						`Global scene "${user.active}" detected (pi-scenes ≤0.6 mode, every directory).\nSince v0.7 scenes are project-scoped by default: /scene:config:migrate converts it to this project, or /scene:off turns it off.`,
+						`检测到全局场景「${user.active}」（pi-scenes ≤0.6 模式，所有目录生效）。\nv0.7 起场景默认项目级：/scene:config:migrate 转为当前项目场景，或 /scene:off 关闭。`,
 					),
 					"info",
 				);
@@ -1624,8 +1539,8 @@ export default function (pi: ExtensionAPI) {
 		const icon = cfg.scenes[name]?.icon?.trim() || "◆";
 		ctx.ui?.notify(
 			t(
-				`${icon} This project last used the "${name}" scene → /scene ${name} to restore (disable with /scene suggest off)`,
-				`${icon} 上次此项目用的是「${name}」场景 → /scene ${name} 恢复（提示可用 /scene suggest off 关闭）`,
+				`${icon} This project last used the "${name}" scene → /scene:${name} to restore (disable with /scene:config:suggest off)`,
+				`${icon} 上次此项目用的是「${name}」场景 → /scene:${name} 恢复（提示可用 /scene:config:suggest off 关闭）`,
 			),
 			"info",
 		);
@@ -1687,8 +1602,8 @@ export default function (pi: ExtensionAPI) {
 			const icon = cfg.scenes?.[hit.name]?.icon?.trim() || "◆";
 			ctx.ui?.notify(
 				t(
-					`💡 This looks like "${icon} ${hit.name}" work → /scene ${hit.name} to enable the scene (disable with /scene suggest off)`,
-					`💡 这条像「${icon} ${hit.name}」的活儿 → /scene ${hit.name} 启用场景（提示可用 /scene suggest off 关闭）`,
+					`💡 This looks like "${icon} ${hit.name}" work → /scene:${hit.name} to enable the scene (disable with /scene:config:suggest off)`,
+					`💡 这条像「${icon} ${hit.name}」的活儿 → /scene:${hit.name} 启用场景（提示可用 /scene:config:suggest off 关闭）`,
 				),
 				"info",
 			);
