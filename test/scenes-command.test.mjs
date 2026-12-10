@@ -234,6 +234,36 @@ test("v0.21 纯净状态下应用 evolve 提案不退出 pristine（通用层不
 	assert.equal(projState.pristine, true, "pristine 标记保住");
 });
 
+test("v0.21.2 首次运行自动 scaffold 模板（不弹窗）并继续执行本次命令", async () => {
+	const gf = path.join(dir, "scenes.json");
+	const pf = path.join(dir, "proj", "scenes.json");
+	for (const f of [gf, pf]) { try { fs.unlinkSync(f); } catch {} }
+	let handler = null;
+	scenesExtension({
+		registerCommand: (_n, def) => {
+			handler = def.handler;
+		},
+		registerTool: () => {},
+		on: () => {},
+	});
+	let confirmCalled = false;
+	let selected = null;
+	const ctx = {
+		ui: {
+			notify: () => {},
+			confirm: async () => { confirmCalled = true; return false; },
+			select: async (_t, items) => { selected = items; return null; },
+			setStatus: () => {},
+			theme: { fg: (_c, s) => s },
+		},
+		reload: async () => {},
+	};
+	await handler("", ctx);
+	assert.equal(confirmCalled, false, "首次运行不弹确认（装完扩展即 init 完成）");
+	assert.ok(fs.existsSync(gf), "scenes.json 已自动生成");
+	assert.ok((selected || []).some((s) => String(s).includes("code-matt-pocock")), "生成后继续执行本次命令：选择器已打开且含预置场景");
+});
+
 test("徽标 icon 定制：scenes.json 配 icon → '💻 coding'，未配 → 回退 ◆", async () => {
 	fs.writeFileSync(
 		path.join(dir, "scenes.json"),

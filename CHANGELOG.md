@@ -5,6 +5,11 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.21.2 (2026-12-10)
+
+- **First run no longer asks.** With no `scenes.json` anywhere, `/scene` auto-scaffolds the template (missing files only, never overwrites) and then continues executing the command you typed — `pi install npm:pi-scenes` followed by `/scene code-matt-pocock` is now a one-step switch (with the usual install confirmation for missing packages). Previously a confirm dialog intercepted the first run and discarded the typed command.
+- 176 tests.
+
 ### v0.21.1 (2026-12-10)
 
 - **Fix: evolve no longer silently exits pristine mode.** Both the confirm-first `/scene config evolve` apply and session-end auto-evolve recomputed their target as common-only when no scene was active, writing the common layer back into settings and clearing the pristine flag — the next startup quietly loaded common again despite `/scene off`. Both paths now preserve pristine (empty target + kernel) exactly like a switch does; proposals still land in `scenes.json`.

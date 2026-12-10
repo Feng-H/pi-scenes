@@ -1,6 +1,6 @@
 {
   "name": "pi-scenes",
-  "version": "0.21.1",
+  "version": "0.21.2",
   "description": "Portable scene switcher for pi: scenes as code with a community registry (/scene search, /scene add), project overlay, export/import, lockfile, budget estimates, history/undo and a stats TUI.",
   "keywords": [
     "pi-package",

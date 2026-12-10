@@ -36,7 +36,7 @@ pi install npm:pi-scenes     # 安装
 | **安全** | 只动自己注入的条目；事务写入；`/scene undo`；`/scene info doctor` |
 | **多语言** | 默认英文；`PI_SCENES_LANG=zh` 切中文 |
 | **平台** | macOS · Linux · Windows（CI 覆盖；Termux 未测试） |
-| **要求** | Node ≥ 22 · pi 1.8+ · 175 个测试 · MIT |
+| **要求** | Node ≥ 22 · pi 1.8+ · 176 个测试 · MIT |
 
 > **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene registry search` 面板、`/scene add`、`/scene registry validate`）、`scenes.lock`、场景 token 预算估算（`/scene status`、`/scene info measure`）、切换历史与 undo、用量驱动自进化、`doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 
@@ -135,7 +135,7 @@ pi install git:github.com/Feng-H/pi-scenes
 
 > **向后兼容**：旧的平铺命令（如 `/scene doctor`、`/scene export …`）仍作为隐藏别名可用，Tab 补全会把它们引导到新位置（`doc<Tab>` → `info doctor`）；场景名永远优先于组名。`/scene help` 打印这份总览。
 
-首次运行 `/scene` 会询问是否生成模板，生成后编辑场景定义。模板内置 **九个预设场景 + 通用层**（包均在 npm 核验存在，2026-09；v0.15 起编码拆为双场景 `code-matt-pocock` / `code-poteto`）：
+首次运行 `/scene` 自动生成模板（不弹窗——你已经装了扩展，init 顺手做完），然后继续执行你敲的命令（如装完直接 `/scene code-matt-pocock`），生成后可按需编辑场景定义。模板内置 **九个预设场景 + 通用层**（包均在 npm 核验存在，2026-09；v0.15 起编码拆为双场景 `code-matt-pocock` / `code-poteto`）：
 
 | 层 | 预设 packages | 理由 |
 |---|---|---|
@@ -443,7 +443,7 @@ PI_SCENES_LANG=zh          # 环境变量
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test，175 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + Windows spawn shim + 搜索载荷/面板 + 注册表校验 + command 层冒烟
+npm test          # node:test，176 用例：注册表/search/add + 项目级安装 + i18n + MCP 环境变量安全 + 预算 + 历史/undo + stats + overlay + 导出/导入 + 锁文件 + 预置合并 + 身份解析 + 事务写入 + doctor/diff + Windows spawn shim + 搜索载荷/面板 + 注册表校验 + command 层冒烟
 npm run health    # 离线预置体检：scaffold/继承/路径/vendored 资产/插件导入
 npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 ```
@@ -452,7 +452,7 @@ npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.21.1**。
+见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.21.2**。
 
 ## 路线图
 

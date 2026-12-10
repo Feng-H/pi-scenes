@@ -36,7 +36,7 @@ pi install npm:pi-scenes     # install
 | **Safe** | Only touches entries it injected; transactional writes; `/scene undo`; `/scene info doctor` |
 | **i18n** | English default; `PI_SCENES_LANG=zh` for Chinese |
 | **Platforms** | macOS · Linux · Windows (CI-tested; Termux untested) |
-| **Requires** | Node ≥ 22 · pi 1.8+ · 175 tests, MIT |
+| **Requires** | Node ≥ 22 · pi 1.8+ · 176 tests, MIT |
 
 > **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene registry search` picker, `/scene registry add`, `/scene registry validate`), `scenes.lock`, approximate token budget per scene (`/scene status`, `/scene info measure`), switch history with undo, usage-driven self-evolution, and a `doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
 
@@ -132,7 +132,7 @@ Group details:
 
 > **Backward compatible:** the old flat commands (`/scene doctor`, `/scene export …`) still work as hidden aliases, and Tab completion offers them at their new grouped location (`doc<Tab>` → `info doctor`). Scene names always win over group names. `/scene help` prints this overview.
 
-First run of `/scene` offers to generate the template. It ships with **nine preset scenes + common** — a curated best-practice collection (all packages verified on npm/GitHub, 2026-09). v0.6.0 upgrades the presets with a full skill layer: git skill bundles install per scene with object-form resource filters, and research/writing ship vendored starter skills. Since v0.15 coding ships as two scenes: `code-matt-pocock` (Matt's grill→spec→tickets workflow) and `code-poteto` (pstack rigor engineering, poteto-mode + 22 principles):
+First run of `/scene` auto-scaffolds the template — no prompt (you installed the extension, so init is done for you) — then continues with the command you typed, e.g. `/scene code-matt-pocock` right after install. It ships with **nine preset scenes + common** — a curated best-practice collection (all packages verified on npm/GitHub, 2026-09). v0.6.0 upgrades the presets with a full skill layer: git skill bundles install per scene with object-form resource filters, and research/writing ship vendored starter skills. Since v0.15 coding ships as two scenes: `code-matt-pocock` (Matt's grill→spec→tickets workflow) and `code-poteto` (pstack rigor engineering, poteto-mode + 22 principles):
 
 | Scene | Extensions | Skills | Prompt templates (v0.8) |
 |---|---|---|---|
@@ -447,7 +447,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, and [docs/PRESET-GUIDE.
 
 ```bash
 git clone https://github.com/Feng-H/pi-scenes && cd pi-scenes
-npm test          # node:test, 175 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, Windows spawn shims, search payload/panel, registry validation, command-layer smoke
+npm test          # node:test, 176 cases: registry/search/add, project install, i18n, MCP env safety, budget, history/undo, stats, overlay, export/import, lock, presets, identity, transactions, doctor/diff, Windows spawn shims, search payload/panel, registry validation, command-layer smoke
 npm run health    # offline preset health: scaffold, extends, paths, vendored assets, plugin import
 npm run health -- --online  # + npm/git reachability and git skill glob matches
 ```
@@ -456,7 +456,7 @@ Tests isolate via the `PI_SCENES_DIR` env var — your real `~/.pi/agent` is nev
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.21.1**.
+See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.21.2**.
 
 ## Roadmap
 

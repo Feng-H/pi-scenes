@@ -536,24 +536,23 @@ export default function (pi: ExtensionAPI) {
 
 			const hasAnyScenes = fs.existsSync(core.paths.scenesFile) || fs.existsSync(core.paths.projectScenesFile);
 			if (!hasAnyScenes) {
-				const ok = await ctx.ui.confirm(
-					t("No scenes.json found", "未找到 scenes.json"),
-					t(
-						`Scaffold a template?\nGlobal: ${core.paths.scenesFile}\nProject: ${core.paths.projectScenesFile} (/scene init --project)`,
-						`是否生成模板？\n全局：${core.paths.scenesFile}\n项目：${core.paths.projectScenesFile}（/scene init --project）`,
-					),
-				);
-				if (ok) {
+				// v0.21.2 首次运行：用户已主动安装扩展，init 不再弹窗确认——自动生成模板后继续执行本次命令
+				// （如装完直接 /scene code-matt-pocock 一步切换）。scaffold 只建缺失文件、永不覆盖已有配置。
+				try {
 					const created = core.scaffold();
-					ctx.ui.notify(
-						t(
-							`Scaffolded:\n${created.map((c) => `  · ${c}`).join("\n")}\nEdit it, then /scene <name> to switch`,
-							`已生成：\n${created.map((c) => `  · ${c}`).join("\n")}\n编辑后用 /scene <name> 切换`,
-						),
-						"info",
-					);
+					if (created.length) {
+						ctx.ui.notify(
+							t(
+								`No scenes.json found — scaffolded a template:\n${created.map((c) => `  · ${c}`).join("\n")}\nEdit it any time, then switch with /scene <name>`,
+								`未找到 scenes.json——已自动生成模板：\n${created.map((c) => `  · ${c}`).join("\n")}\n可随时编辑，然后用 /scene <名> 切换`,
+							),
+							"info",
+						);
+					}
+				} catch (err: any) {
+					ctx.ui.notify(t(`Failed to scaffold template: ${err?.message ?? String(err)}`, `生成模板失败：${err?.message ?? String(err)}`), "error");
+					return;
 				}
-				return;
 			}
 
 			if (arg === "status") {
