@@ -5,6 +5,12 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.20.3 (2026-12-10)
+
+- **Trusted publishing for releases** — new `.github/workflows/publish.yml`: pushing a `vX.Y.Z` tag matching `package.json` runs the test suite, then publishes to npmjs.com with `--provenance` via OIDC trusted publishing (no stored `NPM_TOKEN`, no interactive login). This validates the trusted-publisher registration for `Feng-H/pi-scenes`. Manually triggerable via `workflow_dispatch`.
+- No runtime, scene or CLI behavior changes; the published tarball differs from v0.20.2 only in version metadata.
+- 172 tests.
+
 ### v0.20.2 (2026-12-09)
 
 - **Interactive `/scene search`** — in TUI mode the command opens a two-pane picker: a filterable list on the left, a preview on the right (description, keywords, source, registry, installed state). `↑`/`↓` move, typing filters, `Enter` twice installs through the existing `addFromRepo` pipeline (the panel stays open and marks the row installed), `Esc` cancels/closes. Non-TUI keeps the previous text output; `--json` emits the payload.

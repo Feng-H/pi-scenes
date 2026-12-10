@@ -2,7 +2,7 @@
 
 Public roadmap for pi-scenes. Shipped milestones first, then candidate directions.
 
-- **Current release:** v0.20.2 — see [CHANGELOG.md](CHANGELOG.md)
+- **Current release:** v0.20.3 — see [CHANGELOG.md](CHANGELOG.md)
 - **Cadence:** 0.x semver — minor bumps may change behavior, patches do not
 - **Proposing work:** open a [feature request](https://github.com/Feng-H/pi-scenes/issues/new?template=feature_request.md); preset submissions use the [preset template](https://github.com/Feng-H/pi-scenes/issues/new?template=preset_submission.md)
 
@@ -63,6 +63,10 @@ CJK-aware token estimation (Chinese descriptions were underestimated ~5×), cont
 ### v0.20.2 — Discovery
 
 `/scene search` is now an interactive two-pane picker in TUI mode (filter, preview, installed state, install in place) with the text and `--json` paths preserved. One `searchPayload()` feeds all three surfaces. `/scene registry validate` adds offline schema checks and opt-in `--remote` reachability, so a broken community index is caught before install. Registry CI in the companion repo ([`validate.yml`](https://github.com/Feng-H/pi-scenes-presets/blob/main/.github/workflows/validate.yml)) runs the same rules on every PR.
+
+### v0.20.3 — Trusted publishing
+
+Releases now publish to npm from GitHub Actions via Trusted Publishing (OIDC): pushing a `vX.Y.Z` tag that matches `package.json` runs `.github/workflows/publish.yml`, which tests first and then publishes with provenance — no stored npm token, no interactive WebAuthn login. No runtime or scene behavior changes; the published tarball differs from v0.20.2 only in version metadata.
 
 ## Current focus
 
