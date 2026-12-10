@@ -34,7 +34,6 @@ function getCommandGroups(): Array<{
 				{ name: "diff", args: "<scene>", description: t("switch preview", "切换预览") },
 				{ name: "measure", args: "[scene] [--json]", description: t("budget comparison", "预算对比") },
 				{ name: "stats", description: t("usage dashboard", "用量仪表盘") },
-				{ name: "history", description: t("recent switches", "最近切换") },
 			],
 		},
 		{
@@ -47,7 +46,6 @@ function getCommandGroups(): Array<{
 				{ name: "migrate", description: t("convert a legacy global scene", "迁移遗留全局场景") },
 				{ name: "suggest", args: "on|off", description: t("scene-suggestion hints", "场景意图提示开关") },
 				{ name: "evolve", args: "[auto]", description: t("evolution proposals", "进化提案") },
-				{ name: "update-assets", description: t("sync preset templates/skills", "同步预置模板/skill") },
 				{ name: "lock", description: t("write scenes.lock", "写 scenes.lock") },
 				{ name: "lang", args: "[en|zh]", description: t("switch UI language (persisted)", "切换界面语言（持久化）") },
 			],
@@ -597,26 +595,6 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 
-			if (arg === "update-assets") {
-				const r = core.syncVendoredAssets();
-				const total = r.added.length + r.updated.length + r.conflicts.length + r.removed.length + r.baselineRepaired.length;
-				if (total === 0) {
-					ctx.ui.notify(t("Preset assets are up to date (nothing added/updated/conflicted)", "预置资产已是最新（无新增/更新/冲突）"), "info");
-					return;
-				}
-				const lines = [
-					t(`Preset asset sync (package assets → ~/.pi/agent/scenes/):`, `预置资产同步（包内 assets → ~/.pi/agent/scenes/）：`),
-					r.added.length ? t(`  + added ${r.added.length}: ${r.added.join(", ")}`, `  + 新增 ${r.added.length}：${r.added.join("、")}`) : "",
-					r.updated.length ? t(`  ↻ updated ${r.updated.length} (unmodified, followed the new package version): ${r.updated.join(", ")}`, `  ↻ 更新 ${r.updated.length}（你未修改，已跟随包新版）：${r.updated.join("、")}`) : "",
-					r.conflicts.length ? t(`  ⚠️ conflicts ${r.conflicts.length} (you edited them; kept yours): ${r.conflicts.join(", ")}`, `  ⚠️ 冲突 ${r.conflicts.length}（你改过，保留你的版本）：${r.conflicts.join("、")}`) : "",
-					r.removed.length ? t(`  ✂️ removed upstream ${r.removed.length} (kept locally): ${r.removed.join(", ")}`, `  ✂️ 包内已移除 ${r.removed.length}（本地保留未删）：${r.removed.join("、")}`) : "",
-					r.baselineRepaired.length ? t(`  ∿ baselines recorded ${r.baselineRepaired.length} (first fingerprint pass)`, `  ∿ 补录基线 ${r.baselineRepaired.length}（首次纳入指纹管理）`) : "",
-				].filter(Boolean);
-				if (r.updated.length > 0) lines.push(t("Templates/skills updated; takes effect after /reload", "已更新模板/skill，/reload 后生效"));
-				ctx.ui.notify(lines.join("\n"), "info");
-				return;
-			}
-
 			if (arg === "doctor") {
 				const findings = core.diagnose(core.loadScenes());
 				if (findings.length === 0) {
@@ -844,25 +822,6 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 
-			if (arg === "history") {
-				const h = core.switchHistory();
-				if (h.length === 0) {
-					ctx.ui.notify(t("No switch history yet", "还没有切换历史"), "info");
-					return;
-				}
-				const lines = h
-					.slice(-10)
-					.reverse()
-					.map((r) =>
-						t(
-							`${r.at.slice(0, 19).replace("T", " ")}  ${r.from ?? "common only"} → ${r.to ?? "common only"} (${r.scope === "project" ? "project" : "global"})`,
-							`${r.at.slice(0, 19).replace("T", " ")}  ${r.from ?? "仅通用层"} → ${r.to ?? "仅通用层"}（${r.scope === "project" ? "项目" : "全局"}）`,
-						),
-					);
-				ctx.ui.notify(lines.join("\n"), "info");
-				return;
-			}
-
 			if (arg === "undo") {
 				const last = core.lastSwitch();
 				if (!last) {
@@ -963,34 +922,49 @@ export default function (pi: ExtensionAPI) {
 			if (arg === "presets") {
 				const cfg = core.loadScenes();
 				const missing = core.missingPresets(cfg);
+				const lines: string[] = [];
 				if (missing.length === 0) {
-					ctx.ui.notify(t("All presets are present; nothing to merge", "预置场景已齐全，无需合并"), "info");
-					return;
+					lines.push(t("All presets are present; nothing to merge", "预置场景已齐全，无需合并"));
+				} else {
+					const ok = await ctx.ui.confirm(
+						t("New presets available", "新增预置场景"),
+						t(
+							`These presets are not in your config:\n${missing.map((n) => `  · ${n}`).join("\n")}\n\nAdd them? (missing ones only — existing definitions are never overwritten)`,
+							`以下预置场景不在你的配置里：\n${missing.map((n) => `  · ${n}`).join("\n")}\n\n加入吗？（只补缺失，绝不覆盖已有定义）`,
+						),
+					);
+					if (!ok) return;
+					const raw = core.loadRawGlobal();
+					const { cfg: next, added } = core.mergePresets(raw, missing);
+					if (added.length === 0) {
+						lines.push(t("No presets to add", "没有可加入的预置场景"));
+					} else {
+						backupScenes();
+						core.saveScenes(next);
+						core.scaffold(); // 建目录 + 同步 vendored 资产；不覆盖 scenes.json
+						lines.push(t(`Added presets: ${added.join(", ")} (takes effect after /reload)`, `已加入预置：${added.join("、")}（/reload 后生效）`));
+					}
 				}
-				const ok = await ctx.ui.confirm(
-					t("New presets available", "新增预置场景"),
-					t(
-						`These presets are not in your config:\n${missing.map((n) => `  · ${n}`).join("\n")}\n\nAdd them? (missing ones only — existing definitions are never overwritten)`,
-						`以下预置场景不在你的配置里：\n${missing.map((n) => `  · ${n}`).join("\n")}\n\n加入吗？（只补缺失，绝不覆盖已有定义）`,
-					),
-				);
-				if (!ok) return;
-				const raw = core.loadRawGlobal();
-				const { cfg: next, added } = core.mergePresets(raw, missing);
-				if (added.length === 0) {
-					ctx.ui.notify(t("No presets to add", "没有可加入的预置场景"), "info");
-					return;
+				// #80 并入原 update-assets：无缺失预置时也同步 vendored 预置资产（你改过的保留并报告冲突）
+				const r = core.syncVendoredAssets();
+				const total = r.added.length + r.updated.length + r.conflicts.length + r.removed.length + r.baselineRepaired.length;
+				if (total === 0) {
+					if (lines.length === 0) lines.push(t("Preset assets are up to date (nothing added/updated/conflicted)", "预置资产已是最新（无新增/更新/冲突）"));
+				} else {
+					lines.push(t(`Preset asset sync (package assets → ~/.pi/agent/scenes/):`, `预置资产同步（包内 assets → ~/.pi/agent/scenes/）：`));
+					if (r.added.length) lines.push(t(`  + added ${r.added.length}: ${r.added.join(", ")}`, `  + 新增 ${r.added.length}：${r.added.join("、")}`));
+					if (r.updated.length) lines.push(t(`  ↻ updated ${r.updated.length} (unmodified, followed the new package version): ${r.updated.join(", ")}`, `  ↻ 更新 ${r.updated.length}（你未修改，已跟随包新版）：${r.updated.join("、")}`));
+					if (r.conflicts.length) lines.push(t(`  ⚠️ conflicts ${r.conflicts.length} (you edited them; kept yours): ${r.conflicts.join(", ")}`, `  ⚠️ 冲突 ${r.conflicts.length}（你改过，保留你的版本）：${r.conflicts.join("、")}`));
+					if (r.removed.length) lines.push(t(`  ✂️ removed upstream ${r.removed.length} (kept locally): ${r.removed.join(", ")}`, `  ✂️ 包内已移除 ${r.removed.length}（本地保留未删）：${r.removed.join("、")}`));
+					if (r.baselineRepaired.length) lines.push(t(`  ∿ baselines recorded ${r.baselineRepaired.length} (first fingerprint pass)`, `  ∿ 补录基线 ${r.baselineRepaired.length}（首次纳入指纹管理）`));
+					if (r.updated.length > 0) lines.push(t("Templates/skills updated; takes effect after /reload", "已更新模板/skill，/reload 后生效"));
 				}
-				backupScenes();
-				core.saveScenes(next);
-				core.scaffold(); // 建目录 + 同步 vendored 资产；不覆盖 scenes.json
-				ctx.ui.notify(t(`Added presets: ${added.join(", ")} (takes effect after /reload)`, `已加入预置：${added.join("、")}（/reload 后生效）`), "info");
+				ctx.ui.notify(lines.join("\n"), "info");
 				return;
 			}
-
 			{
 				const offTokens = arg.split(/\s+/).filter(Boolean);
-				if (offTokens[0] === "off" || offTokens[0] === "none") {
+				if (offTokens[0] === "off") {
 					// v0.21：off 默认 pristine（场景+通用层全卸、仅留内核），回到原始 pi-agent；--common 回到旧「仅通用层」。无论 scope 都摘两层；资产锚点保留。（#79：pristine 只是模式名，不再是独立命令）
 					const commonOnly = offTokens.includes("--common");
 					await doSwitch(ctx, null, scope, { mode: commonOnly ? "common" : "pristine" });
@@ -1098,8 +1072,6 @@ export default function (pi: ExtensionAPI) {
 			["help", t("grouped command overview", "分组命令总览")],
 		]);
 		for (const g of getCommandGroups()) {
-			colon.push([g.name, g.name]);
-			desc.set(g.name, g.description);
 			for (const c of g.commands) {
 				colon.push([`${g.name}:${c.name}`, `${g.name} ${c.name}`]);
 				desc.set(`${g.name}:${c.name}`, c.description);

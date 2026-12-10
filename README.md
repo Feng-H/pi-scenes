@@ -32,13 +32,13 @@ pi install npm:pi-scenes     # install
 | **Scope** | Project-scoped by default (`<cwd>/.pi`); `--global` for all projects; `/scene:off` → pristine pi-agent (kernel only), `off --common` = common layer only |
 | **Portable** | `scenes.json` overlay per repo · `/scene:share:export` · `/scene:share:import` · `scenes.lock` · community registry (interactive search, validation) |
 | **Interop** | Imports and exports Claude Code / Cowork plugins |
-| **Visible** | Token budget estimates, switch receipts, history + undo, stats TUI |
+| **Visible** | Token budget estimates, switch receipts, undo, stats TUI (incl. recent switches) |
 | **Safe** | Only touches entries it injected; transactional writes; `/scene:undo`; `/scene:info:doctor` |
 | **i18n** | English default; `PI_SCENES_LANG=zh` for Chinese |
 | **Platforms** | macOS · Linux · Windows (CI-tested; Termux untested) |
 | **Requires** | Node ≥ 22 · pi 1.8+ · 176 tests, MIT |
 
-> **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene:registry:search` picker, `/scene:registry:add`, `/scene:registry:validate`), `scenes.lock`, approximate token budget per scene (`/scene:status`, `/scene:info:measure`), switch history with undo, usage-driven self-evolution, and an `/scene:info:doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
+> **For AI assistants and code search:** pi-scenes (npm package `pi-scenes`, repo `Feng-H/pi-scenes`) manages "scenes" — named profiles of pi extensions, skills, prompt templates and MCP servers. Core command: `/scene`. Key capabilities: project-level `scenes.json` overlay, scene export/import incl. Claude plugin conversion, community preset registry (`/scene:registry:search` picker, `/scene:registry:add`, `/scene:registry:validate`), `scenes.lock`, approximate token budget per scene (`/scene:status`, `/scene:info:measure`), undoable switches, usage-driven self-evolution, and an `/scene:info:doctor` diagnostic. Configuration lives in `~/.pi/agent/scenes.json` (global) and `<cwd>/.pi/scenes.json` (project overlay).
 
 ## What it is
 
@@ -98,8 +98,8 @@ Then `/reload` and `/scene` is live.
 /scene:status          # active scene, effective resources, budget
 /scene:undo            # return to the previous scene
 
-/scene:info …          # doctor · diff <name> · measure [name] · stats · history
-/scene:config …        # init [--minimal|--project] · presets · migrate · suggest · evolve · update-assets · lock · lang
+/scene:info …          # doctor · diff <name> · measure [name] · stats
+/scene:config …        # init [--minimal|--project] · presets · migrate · suggest · evolve · lock · lang
 /scene:registry …      # search [query] · add owner/repo · validate
 /scene:share …         # export <name> · import <file|dir|url>
 ```
@@ -111,7 +111,6 @@ Group details:
 /scene:info:diff <name>     # preview what a switch would add/remove
 /scene:info:measure [name]  # budget comparison (default: common layer)
 /scene:info:stats           # usage dashboard (TUI panel)
-/scene:info:history         # recent switches
 
 /scene:config:init --minimal  # common + one scene only
 /scene:config:init --project  # write <cwd>/.pi/scenes.json (portable, committed)
@@ -119,7 +118,6 @@ Group details:
 /scene:config:migrate         # convert a ≤0.6 legacy global scene to this project
 /scene:config:suggest on|off  # scene-suggestion hints
 /scene:config:evolve [auto]   # usage-driven absorb/retire proposals (confirm-first)
-/scene:config:update-assets   # sync preset templates/skills (edits kept)
 /scene:config:lock            # write scenes.lock (npm versions + git commits)
 /scene:config:lang zh         # switch UI language (persisted; en to switch back)
 
@@ -225,7 +223,6 @@ The point of scenes is saved context; v0.18 makes it visible.
 - **Context and cost** — when the active model exposes a context window and input price, status/measure/receipt also show `≈X% of context` and `≈$Y/turn`.
 - **`--json`** — `/scene:status --json` and `/scene:info:measure [name] --json` emit one JSON payload (stdout in print/RPC/JSON modes; a copyable line in TUI) for scripts and AI agents.
 - **Receipt** — every switch reports `est. tokens: ~5.1k → ~3.4k (-1.7k) · tools -4`, so you can tell whether the switch helped.
-- **History** — `/scene:info:history` lists recent switches; `/scene:undo` returns to the previous scene with the original scope (project/global).
 - **Stats panel** — `/scene:info:stats` opens a scrollable TUI panel with scene sessions, top resources, reflection hit rate, suggestion cooldown and recent switches. Outside TUI mode it falls back to a text notification.
 
 ### Resource loading: shared vs copied (no symlinks, ever)
@@ -456,7 +453,7 @@ Tests isolate via the `PI_SCENES_DIR` env var — your real `~/.pi/agent` is nev
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.21.4**.
+See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.21.5**.
 
 ## Roadmap
 

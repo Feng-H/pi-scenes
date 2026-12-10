@@ -5,6 +5,11 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.21.5 (2026-12-10)
+
+- **Streamlined colon command set (#80).** Removed the group-entry commands (`/scene:info`, `/scene:config`, `/scene:registry`, `/scene:share` — they only printed a list now covered by completion and `/scene:help`), the duplicate `none` off-alias, `/scene:info:history` (recent switches are in `/scene:info:stats`), and `/scene:config:update-assets` (folded into `/scene:config:presets`, which now also syncs vendored preset assets and reports conflicts). `migrate` and hidden space-form parsing are unchanged.
+- 176 tests.
+
 ### v0.21.4 (2026-12-10)
 
 - **Removed the duplicate `/scene:pristine` command (#79).** It was an exact alias of `/scene:off` (both land on pristine; `--common` even resolved the same on both). `/scene:off` is now the single command for leaving scenes — pristine by default, `--common` for the legacy common-only mode. "Pristine" remains the mode name in status output.

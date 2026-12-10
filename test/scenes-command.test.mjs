@@ -334,16 +334,18 @@ test("冒号命令注册：分组子命令与场景名齐全并委派生效", as
 
 	for (const n of [
 		"scene:status", "scene:off", "scene:undo", "scene:help",
-		"scene:info", "scene:info:doctor", "scene:info:diff", "scene:info:measure", "scene:info:stats", "scene:info:history",
-		"scene:config", "scene:config:init", "scene:config:presets", "scene:config:migrate", "scene:config:suggest",
-		"scene:config:evolve", "scene:config:update-assets", "scene:config:lock", "scene:config:lang",
-		"scene:registry", "scene:registry:search", "scene:registry:add", "scene:registry:validate",
-		"scene:share", "scene:share:export", "scene:share:import",
+		"scene:info:doctor", "scene:info:diff", "scene:info:measure", "scene:info:stats",
+		"scene:config:init", "scene:config:presets", "scene:config:migrate", "scene:config:suggest",
+		"scene:config:evolve", "scene:config:lock", "scene:config:lang",
+		"scene:registry:search", "scene:registry:add", "scene:registry:validate",
+		"scene:share:export", "scene:share:import",
 		"scene:coding", "scene:office",
 	]) {
 		assert.ok(regs.has(n), `missing colon command ${n}`);
 	}
 	assert.ok(!regs.has("scene:doctor"), "不再注册平铺冒号别名（统一为分组冒号）");
+	assert.ok(!regs.has("scene:info") && !regs.has("scene:config") && !regs.has("scene:registry") && !regs.has("scene:share"), "#80：分组入口命令已删除");
+	assert.ok(!regs.has("scene:info:history") && !regs.has("scene:config:update-assets"), "#80：history 并入 stats、update-assets 并入 presets");
 	assert.ok(!regs.has("scene:pristine"), "#79：pristine 不是独立命令，与 off 重复已删除");
 	assert.ok(regs.has("scene"), "主命令保留（裸 /scene 选择器）");
 
@@ -358,8 +360,8 @@ test("冒号命令注册：分组子命令与场景名齐全并委派生效", as
 	await regs.get("scene:info:doctor").handler("", ctx);
 	assert.ok(notes.some(([m]) => String(m).includes("Scene doctor")), JSON.stringify(notes));
 	notes.length = 0;
-	await regs.get("scene:info").handler("", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("/scene:info:doctor")), JSON.stringify(notes));
+	await regs.get("scene:config:presets").handler("", ctx);
+	assert.ok(notes.some(([m]) => String(m).includes("Added presets") || String(m).includes("All presets are present")), JSON.stringify(notes));
 });
 
 test("/scene doctor 与 /scene diff 可调用并渲染", async () => {
@@ -536,7 +538,7 @@ test("/scene measure 显示预算差值", async () => {
 	assert.ok(notes.some(([m]) => String(m).includes("Delta")), JSON.stringify(notes));
 });
 
-test("/scene history 与 /scene undo 使用切换历史", async () => {
+test("/scene:undo 使用切换历史；最近切换已并入 /scene:info:stats", async () => {
 	fs.writeFileSync(
 		path.join(dir, "scenes.json"),
 		JSON.stringify({ common: { packages: [], skills: [] }, scenes: { office: { description: "o", packages: [], skills: [] } } }),
@@ -556,11 +558,9 @@ test("/scene history 与 /scene undo 使用切换历史", async () => {
 	);
 
 	const notes = [];
-	let handler = null;
+	const regs = new Map();
 	scenesExtension({
-		registerCommand: (_n, def) => {
-			handler = def.handler;
-		},
+		registerCommand: (n, def) => regs.set(n, def),
 		registerTool: () => {},
 		on: () => {},
 	});
@@ -569,11 +569,12 @@ test("/scene history 与 /scene undo 使用切换历史", async () => {
 		reload: async () => notes.push(["RELOADED", "x"]),
 	};
 
-	await handler("history", ctx);
+	assert.ok(!regs.has("scene:info:history"), "#80：history 命令已删除");
+	await regs.get("scene:info:stats").handler("", ctx);
 	assert.ok(notes.some(([m]) => String(m).includes("office")), JSON.stringify(notes));
 
 	notes.length = 0;
-	await handler("undo", ctx);
+	await regs.get("scene:undo").handler("", ctx);
 	assert.ok(notes.some(([m]) => String(m).includes("Switched to")), JSON.stringify(notes));
 	assert.ok(notes.some(([m]) => m === "RELOADED"), "undo 应触发 reload");
 });
@@ -812,7 +813,7 @@ test("/scene 分组：场景名优先于组名（info 既是场景也是组名�
 	assert.ok(notes.some(([m]) => m === "RELOADED"), "场景名优先：应触发切换而非列组");
 });
 
-test("冒号命令：分组入口已注册、场景同名时引擎仍优先切场景", async () => {
+test("冒号命令：场景与组同名时 scene:<name> 切场景", async () => {
 	fs.writeFileSync(
 		path.join(dir, "scenes.json"),
 		JSON.stringify({
@@ -829,19 +830,16 @@ test("冒号命令：分组入口已注册、场景同名时引擎仍优先切�
 		on: () => {},
 	});
 
-	assert.ok(regs.has("scene:info"), "分组入口 scene:info 已注册");
+	assert.ok(regs.has("scene:info"), "名为 info 的场景注册为 scene:info（分组入口已删，不再占用）");
 	assert.ok(regs.has("scene:config:evolve"), "scene:config:evolve 已注册");
-	assert.ok(!regs.has("scene:doctor"), "无平铺冒号别名");
+	assert.ok(regs.has("scene:registry:search"), "scene:registry:search 已注册");
+	assert.ok(!regs.has("scene:registry"), "#80：分组入口 scene:registry 已删除");
 
 	const notes = [];
 	const ctx = {
 		ui: { notify: (m, l) => notes.push([m, l]), confirm: async () => true, select: async () => null },
 		reload: async () => {},
 	};
-	await regs.get("scene:registry").handler("", ctx);
-	assert.ok(notes.some(([m]) => String(m).includes("/scene:registry:search") && String(m).includes("/scene:registry:add")), JSON.stringify(notes));
-	notes.length = 0;
-	// 场景名与组名同为 info：委派进引擎后场景仍优先（切换而非列组）
 	await regs.get("scene:info").handler("", ctx);
 	assert.ok(notes.some(([m]) => String(m).includes("Switched to")), JSON.stringify(notes));
 });

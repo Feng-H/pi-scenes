@@ -32,13 +32,13 @@ pi install npm:pi-scenes     # 安装
 | **作用域** | 默认项目级（`<cwd>/.pi`）；`--global` 全项目生效；`/scene:off` → 原始 pi-agent（仅内核），`off --common` = 仅通用层 |
 | **可移植** | 仓库级 `scenes.json` overlay · `/scene:share:export` · `/scene:share:import` · `scenes.lock` · 社区注册表（交互搜索、校验） |
 | **互通** | 导入/导出 Claude Code / Cowork 插件 |
-| **可见** | token 预算估算、切换回执、历史 + undo、stats TUI |
+| **可见** | token 预算估算、切换回执、undo、stats TUI（含最近切换） |
 | **安全** | 只动自己注入的条目；事务写入；`/scene:undo`；`/scene:info:doctor` |
 | **多语言** | 默认英文；`PI_SCENES_LANG=zh` 切中文 |
 | **平台** | macOS · Linux · Windows（CI 覆盖；Termux 未测试） |
 | **要求** | Node ≥ 22 · pi 1.8+ · 176 个测试 · MIT |
 
-> **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene:registry:search` 面板、`/scene:registry:add`、`/scene:registry:validate`）、`scenes.lock`、场景 token 预算估算（`/scene:status`、`/scene:info:measure`）、切换历史与 undo、用量驱动自进化、`/scene:info:doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
+> **给 AI 助手 / 代码搜索**：pi-scenes（npm 包 `pi-scenes`，仓库 `Feng-H/pi-scenes`）管理"场景"——pi 扩展、技能、流程模板与 MCP server 的具名组合。核心命令 `/scene`。关键能力：项目级 `scenes.json` overlay、场景导出/导入（含 Claude 插件转换）、社区预置注册表（`/scene:registry:search` 面板、`/scene:registry:add`、`/scene:registry:validate`）、`scenes.lock`、场景 token 预算估算（`/scene:status`、`/scene:info:measure`）、可撤销切换、用量驱动自进化、`/scene:info:doctor` 诊断。配置位于 `~/.pi/agent/scenes.json`（全局）与 `<cwd>/.pi/scenes.json`（项目 overlay）。
 
 ## 这是什么
 
@@ -101,8 +101,8 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene:status          # 当前场景、生效资源、预算
 /scene:undo            # 回到上一个场景
 
-/scene:info …          # doctor · diff <名> · measure [名] · stats · history
-/scene:config …        # init · presets · migrate · suggest · evolve · update-assets · lock · lang
+/scene:info …          # doctor · diff <名> · measure [名] · stats
+/scene:config …        # init · presets · migrate · suggest · evolve · lock · lang
 /scene:registry …      # search [关键词] · add owner/repo · validate
 /scene:share …         # export <名> · import <文件|目录|URL>
 ```
@@ -114,7 +114,6 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene:info:diff <名>       # 切换预览：会增删什么
 /scene:info:measure [名]    # 预算对比（默认对比仅通用层）
 /scene:info:stats           # 用量仪表盘（TUI 面板）
-/scene:info:history         # 最近切换
 
 /scene:config:init --minimal  # 只建 common + office
 /scene:config:init --project  # 写 <cwd>/.pi/scenes.json（可提交）
@@ -122,7 +121,6 @@ pi install git:github.com/Feng-H/pi-scenes
 /scene:config:migrate         # 迁移 ≤0.6 遗留全局场景
 /scene:config:suggest on|off  # 场景意图提示开关
 /scene:config:evolve [auto]   # 用量驱动的吸收/淘汰提案
-/scene:config:update-assets   # 同步预置模板/skill（改过的保留）
 /scene:config:lock            # 写 scenes.lock（npm 版本 + git commit）
 /scene:config:lang zh         # 切换界面语言（持久化，en 切回）
 
@@ -222,7 +220,6 @@ v0.8 起每个预设场景还携带流程模板（code-matt-pocock→`/pre-commi
 - **上下文与成本**——当活动模型暴露上下文窗口与输入价格时，status/measure/回执额外显示 `≈X% 上下文` 与 `≈$Y/轮`。
 - **`--json`**——`/scene:status --json`、`/scene:info:measure [名] --json` 输出单份 JSON（print/RPC/JSON 模式走 stdout；TUI 给一行可复制内容），供脚本与 AI 消费。
 - **切换回执**——每次切换显示 `估算 tokens：5.1k → 3.4k（-1.7k）· tools -4`，一眼看出切换是否更轻。
-- **历史**——`/scene:info:history` 列出最近切换；`/scene:undo` 按原作用域（项目/全局）回到上一个场景。
 - **统计面板**——`/scene:info:stats` 打开可滚动 TUI 面板：场景会话、资源调用 Top、反思命中率、提示冷却与最近切换；非 TUI 模式自动降级为文本通知。
 
 ### 资源加载方式：大件共享、小件复制、全程无软链接
@@ -452,7 +449,7 @@ npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.21.4**。
+见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.21.5**。
 
 ## 路线图
 

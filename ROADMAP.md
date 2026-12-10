@@ -2,7 +2,7 @@
 
 Public roadmap for pi-scenes. Shipped milestones first, then candidate directions.
 
-- **Current release:** v0.21.4 — see [CHANGELOG.md](CHANGELOG.md)
+- **Current release:** v0.21.5 — see [CHANGELOG.md](CHANGELOG.md)
 - **Cadence:** 0.x semver — minor bumps may change behavior, patches do not
 - **Proposing work:** open a [feature request](https://github.com/Feng-H/pi-scenes/issues/new?template=feature_request.md); preset submissions use the [preset template](https://github.com/Feng-H/pi-scenes/issues/new?template=preset_submission.md)
 
@@ -87,6 +87,10 @@ Public syntax is unified on hierarchical colon commands (`/scene:info:doctor`, `
 ### v0.21.4 — One off command
 
 Removed the duplicate `/scene:pristine` alias (#79): `/scene:off` is the single way back to a pristine pi-agent (with `--common` for the legacy mode).
+
+### v0.21.5 — Streamlined commands
+
+Removed duplicate/overlapping commands (#80): group-entry list commands, the `none` alias, `info:history` (covered by stats), and `config:update-assets` (folded into `config:presets`).
 
 ## Current focus
 
