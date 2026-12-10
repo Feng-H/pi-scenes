@@ -5,6 +5,11 @@ Versions follow 0.x semver: breaking changes bump the minor, fixes/features bump
 
 > Full release history before v0.8.0: see the [git tag list](https://github.com/Feng-H/pi-scenes/tags).
 
+### v0.21.4 (2026-12-10)
+
+- **Removed the duplicate `/scene:pristine` command (#79).** It was an exact alias of `/scene:off` (both land on pristine; `--common` even resolved the same on both). `/scene:off` is now the single command for leaving scenes — pristine by default, `--common` for the legacy common-only mode. "Pristine" remains the mode name in status output.
+- 176 tests.
+
 ### v0.21.3 (2026-12-10)
 
 - **One colon command set (closes #77).** Every subcommand and scene name is now registered as a hierarchical colon command (`/scene:info:doctor`, `/scene:config:init`, `/scene:registry:search`, `/scene:share:export`, `/scene:<scene>`), so RPC hosts such as T3 Code — which expose only the command list (`get_commands`) and cannot forward pi TUI argument completion — complete everything after typing `/scene:`. The space-argument completion menu on bare `/scene` is removed (bare `/scene` still opens the picker; colon commands appear in the native slash menu). Help text and docs present only colon syntax; the parser still accepts the previous space forms as hidden compatibility.

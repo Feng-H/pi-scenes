@@ -364,13 +364,13 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify(
 					t(
 						[
-							"Level 1: /scene:<name> · /scene:off · /scene:pristine · /scene:status · /scene:undo · /scene:help",
+							"Level 1: /scene:<name> · /scene:off · /scene:status · /scene:undo · /scene:help",
 							"Colon commands (type /scene: to complete in any host):",
 							...lines.map((l) => `  ${l}`),
 						].join("\n"),
 						[
-							"一级：/scene:<场景名> · /scene:off · /scene:pristine · /scene:status · /scene:undo · /scene:help",
-							"分组（旧的平铺命令仍可用）：",
+							"一级：/scene:<场景名> · /scene:off · /scene:status · /scene:undo · /scene:help",
+							"冒号命令（在任意宿主输入 /scene: 即可补全）：",
 							...lines.map((l) => `  ${l}`),
 						].join("\n"),
 					),
@@ -990,8 +990,8 @@ export default function (pi: ExtensionAPI) {
 
 			{
 				const offTokens = arg.split(/\s+/).filter(Boolean);
-				if (offTokens[0] === "off" || offTokens[0] === "none" || offTokens[0] === "pristine") {
-					// v0.21：off 默认 pristine（场景+通用层全卸、仅留内核），回到原始 pi-agent；--common 回到旧「仅通用层」。无论 scope 都摘两层；资产锚点保留
+				if (offTokens[0] === "off" || offTokens[0] === "none") {
+					// v0.21：off 默认 pristine（场景+通用层全卸、仅留内核），回到原始 pi-agent；--common 回到旧「仅通用层」。无论 scope 都摘两层；资产锚点保留。（#79：pristine 只是模式名，不再是独立命令）
 					const commonOnly = offTokens.includes("--common");
 					await doSwitch(ctx, null, scope, { mode: commonOnly ? "common" : "pristine" });
 					return;
@@ -1089,12 +1089,11 @@ export default function (pi: ExtensionAPI) {
 	// 注册顺序在主命令之前（测试替身以最后注册的 handler 为准，主命令保持最后）。
 	{
 		const colon: Array<[string, string]> = [
-			["status", "status"], ["off", "off"], ["pristine", "pristine"], ["undo", "undo"], ["help", "help"],
+			["status", "status"], ["off", "off"], ["undo", "undo"], ["help", "help"],
 		];
 		const desc = new Map<string, string>([
 			["status", t("active scene, effective resources, budget (--json)", "当前场景与生效资源、预算（--json）")],
 			["off", t("pristine pi-agent (scenes off; --common = common layer only)", "原始 pi-agent（关闭场景；--common = 仅通用层）")],
-			["pristine", t("return to the original pi-agent (kernel only)", "回到原始 pi-agent（仅内核）")],
 			["undo", t("undo the last switch", "撤销上一次切换")],
 			["help", t("grouped command overview", "分组命令总览")],
 		]);

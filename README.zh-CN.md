@@ -452,7 +452,7 @@ npm run health -- --online  # 追加 npm/git 可达性与 git 技能 glob 命中
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.21.3**。
+见 [CHANGELOG.md](CHANGELOG.md)（英文为主）。当前版本：**v0.21.4**。
 
 ## 路线图
 

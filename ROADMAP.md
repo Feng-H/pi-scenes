@@ -2,7 +2,7 @@
 
 Public roadmap for pi-scenes. Shipped milestones first, then candidate directions.
 
-- **Current release:** v0.21.3 — see [CHANGELOG.md](CHANGELOG.md)
+- **Current release:** v0.21.4 — see [CHANGELOG.md](CHANGELOG.md)
 - **Cadence:** 0.x semver — minor bumps may change behavior, patches do not
 - **Proposing work:** open a [feature request](https://github.com/Feng-H/pi-scenes/issues/new?template=feature_request.md); preset submissions use the [preset template](https://github.com/Feng-H/pi-scenes/issues/new?template=preset_submission.md)
 
@@ -83,6 +83,10 @@ First `/scene` run with no `scenes.json` now auto-scaffolds the template and con
 ### v0.21.3 — Colon command set
 
 Public syntax is unified on hierarchical colon commands (`/scene:info:doctor`, `/scene:<scene>`): subcommands and scene names are registered as real commands, so RPC hosts (T3 Code) complete after `/scene:` from the command list alone. Space-argument completion is removed; bare `/scene` still opens the picker. (Implements #77.)
+
+### v0.21.4 — One off command
+
+Removed the duplicate `/scene:pristine` alias (#79): `/scene:off` is the single way back to a pristine pi-agent (with `--common` for the legacy mode).
 
 ## Current focus
 

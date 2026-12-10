@@ -333,7 +333,7 @@ test("冒号命令注册：分组子命令与场景名齐全并委派生效", as
 	});
 
 	for (const n of [
-		"scene:status", "scene:off", "scene:pristine", "scene:undo", "scene:help",
+		"scene:status", "scene:off", "scene:undo", "scene:help",
 		"scene:info", "scene:info:doctor", "scene:info:diff", "scene:info:measure", "scene:info:stats", "scene:info:history",
 		"scene:config", "scene:config:init", "scene:config:presets", "scene:config:migrate", "scene:config:suggest",
 		"scene:config:evolve", "scene:config:update-assets", "scene:config:lock", "scene:config:lang",
@@ -344,6 +344,7 @@ test("冒号命令注册：分组子命令与场景名齐全并委派生效", as
 		assert.ok(regs.has(n), `missing colon command ${n}`);
 	}
 	assert.ok(!regs.has("scene:doctor"), "不再注册平铺冒号别名（统一为分组冒号）");
+	assert.ok(!regs.has("scene:pristine"), "#79：pristine 不是独立命令，与 off 重复已删除");
 	assert.ok(regs.has("scene"), "主命令保留（裸 /scene 选择器）");
 
 	const notes = [];
