@@ -6,7 +6,7 @@ token economics visible.
 
 > **Why the seeded setup below:** the session_start preset migration once wrote a fake
 > `scenes.json` (only `code-poteto`, no `common`) into fresh directories, which broke
-> `/scene init --minimal` → `/scene office` — an earlier hero GIF actually captured
+> `/scene:config:init --minimal` → `/scene:office` — an earlier hero GIF actually captured
 > that red error on camera and had to be unwired and re-recorded
 > ([#43](https://github.com/Feng-H/pi-scenes/issues/43), fixed in v0.19.3). The tape
 > seeds a legal `scenes.json` (curated coding + office scenes) and boots pi from a
@@ -20,16 +20,16 @@ earn its place by demonstrating one of those three things.
 
 | # | Shot | Command | What it proves | Must be visible |
 |---|---|---|---|---|
-| 1 | Baseline | `/scene status` | Clean start: common layer only, small budget | `Effective scene: (none, common layer only)` + low `Estimated prompt tokens` |
-| 2 | The switch | `/scene code-matt-pocock` | One command brings the whole coding workspace | Receipt `+2 pkgs +21 skills · templates 1/1 · est. tokens +…` and the 🍖 badge |
+| 1 | Baseline | `/scene:status` | Clean start: common layer only, small budget | `Effective scene: (none, common layer only)` + low `Estimated prompt tokens` |
+| 2 | The switch | `/scene:code-matt-pocock` | One command brings the whole coding workspace | Receipt `+2 pkgs +21 skills · templates 1/1 · est. tokens +…` and the 🍖 badge |
 | 3 | **Proof** | type `/pre` (don't run) | The scene's workflow template now exists in context — the AI's checklist arrived with the scene | Completion popup showing `/pre-commit` |
-| 4 | The contrast | `/scene info measure office` | A different job wants a different (lighter) workspace | `Current: code-matt-pocock …` → `office …` with the token delta |
-| 5 | Right tools | `/scene office` | Switching again is instant; the workspace swaps | Receipt (skills/tools/token delta flips) and the 📄 badge |
-| 6 | Zero residue | `/scene off` | Back to baseline; nothing left behind | Baseline budget + badge cleared |
+| 4 | The contrast | `/scene:info:measure office` | A different job wants a different (lighter) workspace | `Current: code-matt-pocock …` → `office …` with the token delta |
+| 5 | Right tools | `/scene:office` | Switching again is instant; the workspace swaps | Receipt (skills/tools/token delta flips) and the 📄 badge |
+| 6 | Zero residue | `/scene:off` | Back to baseline; nothing left behind | Baseline budget + badge cleared |
 
 Anti-goals (what previous footage got wrong):
 
-- **Setup on camera** (`/scene init`) is mechanics, not value — the seed makes a real
+- **Setup on camera** (`/scene:config:init`) is mechanics, not value — the seed makes a real
   scaffold unnecessary, and what little remains is hidden.
 - **A status tour without a story** — panels alone don't show workspaces changing.
 - **Numbers without contrast** — `measure` only tells a story next to a real switch.
@@ -37,7 +37,7 @@ Anti-goals (what previous footage got wrong):
 Shot 3 is the keystone: it proves the scene delivered *capabilities* (a workflow
 template the editor completes against), not just settings entries. Never submit it —
 `Escape` closes the popup, then clear the line. If the popup misbehaves on your
-terminal, the fallback proof is `/scene info diff office` (lists the skills/templates
+terminal, the fallback proof is `/scene:info:diff office` (lists the skills/templates
 that arrive).
 
 ## 0. Prepare
@@ -85,13 +85,13 @@ Show
 Sleep 500ms
 
 # Double-Enter on every command (see Pitfalls)
-Type "/scene status"
+Type "/scene:status"
 Enter
 Sleep 200ms
 Enter
 Sleep 2400ms
 
-Type "/scene code-matt-pocock"
+Type "/scene:code-matt-pocock"
 Enter
 Sleep 200ms
 Enter
@@ -107,19 +107,19 @@ Backspace
 Backspace
 Sleep 300ms
 
-Type "/scene info measure office"
+Type "/scene:info:measure office"
 Enter
 Sleep 200ms
 Enter
 Sleep 2400ms
 
-Type "/scene office"
+Type "/scene:office"
 Enter
 Sleep 200ms
 Enter
 Sleep 4500ms
 
-Type "/scene off"
+Type "/scene:off"
 Enter
 Sleep 200ms
 Enter
@@ -163,7 +163,7 @@ slower — the shown section is ~23 s.)
 - **Double-Enter on every command.** An exact scene name keeps pi's
   argument-completion popup open, so a single Enter is intercepted as
   "accept completion" and the next command concatenates into the same input line
-  (`office/scene status`). The second Enter submits; with no popup open it is an
+  (`office/scene:status`). The second Enter submits; with no popup open it is an
   empty submit — a harmless no-op.
 - **Popup state after Shot 3.** `Escape` closes the `/pre` popup; the four
   `Backspace`s clear the line so `/pre` is never submitted (submitting would start an
